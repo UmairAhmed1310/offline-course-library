@@ -427,13 +427,30 @@ function backupNotice(last,prog,now,persistent){const n=progressCount(prog);
   if(days>=(persistent===false?7:14))return{show:true,reason:'age',days,n};
   if(since>=10)return{show:true,reason:'progress',days,n};
   return{show:false,reason:'',days,n}}
+/* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
+   - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
+   - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
+   - a write that throws, rejects or does not answer within timeoutMs counts as false and releases the queue (a hung write must not stop all later saves);
+   - dirty is true from a save() until a write that started after it has succeeded. The page-hide flush uses it, so a hide with nothing unconfirmed writes nothing.
+   opts (tests only): {timeoutMs, setTimeout, clearTimeout}. Pure: no DOM, no storage. */
+function makeWriter(write,opts){
+  const o=opts||{},ms=o.timeoutMs||8000;
+  let busy=null,again=false,req=0,okSeq=0,last=null;
+  const once=()=>new Promise(res=>{let done=false,t;const st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout,fin=v=>{if(!done){done=true;ct(t);res(v===true)}};
+    t=st(()=>fin(false),ms);
+    try{Promise.resolve(write()).then(fin,()=>fin(false))}catch(e){fin(false)}});
+  const run=()=>{busy=(async()=>{let ok;do{again=false;const s=req;ok=await once();if(ok&&s>okSeq)okSeq=s}while(again);last=ok;busy=null;return ok})();return busy};
+  return{save(){req++;if(busy){again=true;return busy}return run()},
+    get dirty(){return okSeq<req},get busy(){return !!busy},get ok(){return last}}}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
   open(){return new Promise(r=>{try{const q=indexedDB.open('olib',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})},
   async h(){if(this.d===undefined)this.d=await this.open();return this.d},
   async get(){const d=await this.h();if(!d)return this.m;return new Promise(r=>{try{const q=d.transaction('kv').objectStore('kv').get('s');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}})},
-  async set(s){this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})}};
+  async set(s){this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
+  /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
+  flush(){const d=this.d;if(!d)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
 let S={profiles:[{id:'p1',name:'Me'}],active:'p1',courses:[],prog:{},cats:[],roads:[],gone:{},unl:{},cfg:{lock:true}};
 const V={n:'lib',cid:null,tab:'read',sid:null,q:'',f:'',res:null,imp:null,run:null,fi:0,tot:0,hp:''};
 const $=s=>document.querySelector(s);
@@ -445,7 +462,12 @@ const recOK=(c,m)=>{const p=pool(c,m);if(!p.length){const cp=CP(c.id);return !!c
 const unl=(c,s)=>{const m=mods(c),i=m.indexOf(s);return !S.cfg.lock||s.kind!=='module'||i<1||recOK(c,m[i-1])};
 const starsOf=c=>mods(c).reduce((a,m)=>a+stars((CP(c.id).rec[m.id]||{}).best||0),0);
 const dl=c=>{const d=diffOf(c.qs);return d?d.i+' '+d.n+' ('+d.share+'% higher-order)':'Difficulty not rated'};
-const save=async()=>{const ok=await db.set(S);$('#st').textContent=ok?'':'Saving is unavailable here, so progress lasts only until you close this page.'};
+const W=makeWriter(()=>db.set(S));
+/* T1.11: on hide, write once more if a change is not confirmed yet (best-effort: browsers do not promise to finish a write during unload). */
+const flushNow=()=>{if(W.dirty)db.flush()};
+addEventListener('pagehide',flushNow);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushNow()});
+const save=async()=>{const ok=await W.save();$('#st').textContent=ok?'':'Saving is unavailable here, so progress lasts only until you close this page.'};
 
 function bar(){
   $('#bar').innerHTML=`<label class="mut">Profile <select id="pf">${S.profiles.map(p=>`<option value="${esc(p.id)}"${p.id===S.active?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>

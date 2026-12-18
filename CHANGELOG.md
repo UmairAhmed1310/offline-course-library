@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Courses with titles that have no Latin letters get their own stable id instead of sharing an empty one; the import screen says when a file will replace a course in the library (T1.22).
 - Numeric keys with an exponent are read correctly; repeated module numbers give a warning; very long option lines no longer slow the import; “(about 1 hour)” is accepted (T1.23).
 - The floating, hover-only "?" help button is replaced by visible "ⓘ" buttons (44 px, with a text name) next to each help topic (T1.20).
+- Saving is now a queue: one write at a time, with rapid changes merged into one follow-up write that holds the latest state (50 quick saves made 50 writes before, 2 now). A write that gets no answer after 8 seconds is given up on, so one stuck write cannot stop later saves. When the page is hidden or closed and a change is not confirmed yet, the app writes once more (best effort: the browser does not promise to finish a write while a page unloads). No stored-data change (T1.11).
 
 ### Security
 - Rotated Vercel OIDC token (old `.env.local` removed)
