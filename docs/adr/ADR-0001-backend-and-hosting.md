@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Accepted with a free-tier constraint (rev 2, 18 Dec 2026).** The owner stated in chat that no paid plan will be used, and that the other open decisions are accepted by Ali and Ahmed. That acceptance is recorded here from the owner's message; it is not a signed review. |
+| **Status** | **Accepted with a free-tier constraint (rev 2, 18 Dec 2026).** The owner stated in chat that no paid plan will be used, and that the other open decisions are accepted by the project reviewers. That acceptance is recorded here from the owner's message; it is not a signed review. |
 | **Date** | 18 December 2026 |
 | **Task** | API-01 (blueprint Phase 4) |
 | **Decision owner** | The owner (technical owner per the blueprint's open-decision table) |
@@ -160,7 +160,7 @@ These are **proposals** consistent with the blueprint; they become decisions onl
 
 ## 8. Exit gate for API-01
 
-API-01 is complete when: this ADR is Accepted (done on the owner's word, see Status); the threat model has been reviewed by Ahmed; open decisions 2 and 5 below are answered; and the first Phase 4 tasks (API-02 to API-04) reference the accepted ADR.
+API-01 is complete when: this ADR is Accepted (done on the owner's word, see Status); the threat model has been reviewed by the security reviewer; open decisions 2 and 5 below are answered; and the first Phase 4 tasks (API-02 to API-04) reference the accepted ADR.
 
 ## 9. Open decisions for the owner (each with a recommended default)
 
