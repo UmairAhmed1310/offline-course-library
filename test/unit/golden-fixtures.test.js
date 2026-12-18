@@ -99,10 +99,16 @@ describe('T7.20c: v1_course.md (Course Schema v1 with Library Data; the full cou
     assert.ok(c.qs.every(q => /\[M\d-[A-Z]+\]/.test(q.stem)));
   });
 
-  it('KNOWN LIMIT (T7.1): the diagnostic key is read from an "Answers:" line, which this fixture does not have (it has the | P | Ans | Domain | table), so no diagnostic item is usable', () => {
-    assert.equal(c.diag.items.length, 0);
-    assert.equal(c.diag.bad, 3);
-    assert.ok(has(r.rep.info, /Diagnostic: 0 items read, 3 without a key/));
+  it('T7.1: the diagnostic key is read from the | P | Ans | Domain | table because this fixture has no Answers line: three usable items, none without a key', () => {
+    assert.equal(c.diag.items.length, 3);
+    assert.equal(c.diag.bad, 0);
+    same(c.diag.items.map(i => [i.id, Array.from(i.key), i.dom]), [['P1', ['A'], 'D1'], ['P2', ['B'], 'D2'], ['P3', ['A'], 'D1']]);
+    assert.ok(has(r.rep.info, /Diagnostic: 3 items read\./));
+    assert.ok(has(r.rep.info, /3 answers were read from the \| P \| Ans \| Domain \| table/));
+  });
+
+  it('T7.1: because the diagnostic is usable, section 0.6 (questions and the answer table) is kept out of the reader text', () => {
+    assert.ok(!c.secs.some(s => /Which control tells people what to do/.test(s.md) || /\| P1 \| A \| D1 \|/.test(s.md)));
   });
 });
 

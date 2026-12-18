@@ -33,12 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wording about hiding courses and about privacy is honest: a hidden course is hidden from other profiles on this device, not secured; Help has a new Privacy section; the footer says profiles have no passwords (T1.14).
 
 ### Fixed
+- The diagnostic answer key is now also read from the `| P | Ans | Domain |` table of section 0.6, for items the `Answers:` line does not cover. The line wins if they disagree; the import report says when the table was used and warns about conflicts and unreadable rows. A table-only diagnostic is now usable, so its questions and answer table no longer show in the About page (T7.1, PKG-01).
 - Existing learners are no longer locked out of course modules that have no scored questions (T1.2b). The one-time repair runs for every profile on the device.
 - Quiz answers are kept if the screen redraws; submitting with unanswered questions now asks first, and unanswered items show as "Not answered" in the results (T1.8).
 - A file that cannot be read now says so and adds nothing; an unexpected error shows a banner with Reload and Dismiss instead of failing silently (T1.17).
 - Screen readers get names, roles and states for progress bars, navigation, the current page and section, locked modules and path pills, and a skip link is the first tab stop; nothing changes visually (T1.21).
 - Typing in “Find in this course” no longer redraws the page: the caret, selection and scroll position stay where they are (T1.5).
 - The module recap test prefers questions you have not seen; an import warns when a module has fewer than 3 scored questions (T1.7).
+- A course keeps the course_id of its Library Data as an alias; a roadmap step finds a course by its id or its alias; a roadmap with a non-Latin title and no id gets a stable id (T1.22b).
 - Diagnostic questions and their answer key no longer appear inside module text (reader, find-in-course, PDF and Word export) for newly imported courses (T1.4). Courses already imported keep the old text until the stored-source update (T1.12).
 - Roadmaps now show how many of their courses are in your library, and the roadmap Help text matches how missing courses are counted (T1.1b).
 - Course files with Windows (CRLF) or old Mac line endings now import instead of stopping with “No Module N sections were found” (T1.4b).
@@ -46,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Courses with titles that have no Latin letters get their own stable id instead of sharing an empty one; the import screen says when a file will replace a course in the library (T1.22).
 - Numeric keys with an exponent are read correctly; repeated module numbers give a warning; very long option lines no longer slow the import; “(about 1 hour)” is accepted (T1.23).
 - The floating, hover-only "?" help button is replaced by visible "ⓘ" buttons (44 px, with a text name) next to each help topic (T1.20).
+- Saving is now a queue: one write at a time, with rapid changes merged into one follow-up write that holds the latest state (50 quick saves made 50 writes before, 2 now). A write that gets no answer after 8 seconds is given up on, so one stuck write cannot stop later saves. When the page is hidden or closed and a change is not confirmed yet, the app writes once more (best effort: the browser does not promise to finish a write while a page unloads). No stored-data change (T1.11).
 
 ### Security
 - Rotated Vercel OIDC token (old `.env.local` removed)
