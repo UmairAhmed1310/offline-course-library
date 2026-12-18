@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A Backup screen: "Back up everything" saves one full backup file (all profiles, courses, progress, categories, roadmaps, settings) after checking that the file can be read back. Restore checks a chosen file first, shows what it holds, and offers Merge or Replace everything. Replace needs a full backup, a ticked confirmation, and prepares a safety copy of the current data as a download first. A reminder on the Library screen appears when no backup exists, the last one is old, or much new progress has been made. The Import screen's "Backup file (JSON)" choice uses the same check and restore (T1.9b, BASE-06).
 - MIT License
 - Branch protection on `main` (PR required, linear history)
 - Vercel preview deployments per PR
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A pure function that selects the unscored questions for the self-check section (T1.3a).
 
 ### Changed
+- Export screen: the progress backup row now says what it holds (the progress of every profile, without courses) instead of "the current profile". The file itself is unchanged (T1.9b).
 - `.gitignore` normalized (LF, deduped, added test output dirs)
 - Deploy workflow documented as PR-based
 - docs: METRICS.md v0.2: the owner's decisions, the dated records the app stores today, and M3 and M6 made precise (T6.1b).

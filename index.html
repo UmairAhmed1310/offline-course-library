@@ -473,6 +473,28 @@ function makeWriter(write,opts){
   const run=()=>{busy=(async()=>{let ok;do{again=false;const s=req;ok=await once();if(ok&&s>okSeq)okSeq=s}while(again);last=ok;busy=null;return ok})();return busy};
   return{save(){req++;if(busy){again=true;return busy}return run()},
     get dirty(){return okSeq<req},get busy(){return !!busy},get ok(){return last}}}
+/* T1.9b: pure helpers for the backup screens. No DOM, no storage, no clock. */
+const bkPad=n=>String(n).padStart(2,'0');
+// File name stamp in UTC, e.g. 2026-12-18-1430. kind "safety" is the copy made before "Replace everything".
+function bkFileName(kind,now){const d=new Date(bkNum(now));
+  return(kind==='safety'?'olib-safety-copy-':'olib-backup-')+d.getUTCFullYear()+'-'+bkPad(d.getUTCMonth()+1)+'-'+bkPad(d.getUTCDate())+'-'+bkPad(d.getUTCHours())+bkPad(d.getUTCMinutes())+'.json'}
+// The reminder sentence for a backupNotice result (empty when no notice is due). last = cfg.lastBackup.
+function backupNoticeText(nt,last){
+  if(!bkObj(nt)||!nt.show)return'';
+  if(nt.reason==='never')return'You have not made a backup yet. Your progress is stored only in this browser, and clearing the site data would delete it.';
+  if(nt.reason==='age')return'Your last backup is '+nt.days+' day'+(nt.days===1?'':'s')+' old.';
+  const k=Math.max(0,bkNum(nt.n)-bkNum(bkObj(last)?last.n:0));
+  return'You have made '+k+' new progress item'+(k===1?'':'s')+' since your last backup.'}
+// Plain-language lines for the restoreBackup report.
+function restoreSummary(rep){const r=bkObj(rep)?rep:{},n=k=>bkNum(r[k]),pl=(x,a,b)=>x+' '+(x===1?a:b),L=[];
+  if(r.mode==='replace')L.push('Everything on this device was replaced by the backup: '+pl(n('addedProfiles'),'profile','profiles')+' and '+pl(n('addedCourses'),'course','courses')+'.');
+  else{
+    L.push(pl(n('addedProfiles'),'profile','profiles')+' added.');
+    L.push(pl(n('addedCourses'),'course','courses')+' added; '+n('keptCourses')+' already in your library and kept as they are.');
+    L.push('Progress records: '+n('progressAdded')+' added, '+n('progressReplaced')+' replaced by a record with more completed work, '+n('progressKept')+' kept as they were.');
+    if(n('addedCats')||n('addedRoads'))L.push(pl(n('addedCats'),'category','categories')+' and '+pl(n('addedRoads'),'roadmap','roadmaps')+' added.')}
+  if(n('marked'))L.push(pl(n('marked'),'module','modules')+' without questions marked as done, because a later module was already done.');
+  return L}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
@@ -498,12 +520,12 @@ const W=makeWriter(()=>db.set(S));
 const flushNow=()=>{if(W.dirty)db.flush()};
 addEventListener('pagehide',flushNow);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushNow()});
-const save=async()=>{const ok=await W.save();$('#st').textContent=ok?'':'Saving is unavailable here, so progress lasts only until you close this page.'};
+const save=async()=>{const ok=await W.save();$('#st').textContent=ok?'':'Saving is unavailable here, so progress lasts only until you close this page.';return ok};
 
 function bar(){
   $('#bar').innerHTML=`<label class="mut">Profile <select id="pf">${S.profiles.map(p=>`<option value="${esc(p.id)}"${p.id===S.active?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
   <input id="np" placeholder="New profile name" aria-label="New profile name" size="14"><button data-a="addp">Add profile</button>
-  <button data-a="nav" data-id="lib" class="${V.n==='lib'||V.n==='course'?'on':''}">Library</button><button data-a="nav" data-id="imp" class="${V.n==='imp'?'on':''}">Import</button><button data-a='nav' data-id='help' class='${V.n==='help'?'on':''}'>Help</button><button data-a='nav' data-id='exp' class='${V.n==='exp'?'on':''}'>Export</button><button data-a='nav' data-id='hist' data-help='history' class='${V.n==='hist'?'on':''}'>History</button><button data-a='nav' data-id='ach' data-help='achievements' class='${V.n==='ach'?'on':''}'>Achievements</button>`;
+  <button data-a="nav" data-id="lib" class="${V.n==='lib'||V.n==='course'?'on':''}">Library</button><button data-a="nav" data-id="imp" class="${V.n==='imp'?'on':''}">Import</button><button data-a='nav' data-id='help' class='${V.n==='help'?'on':''}'>Help</button><button data-a='nav' data-id='exp' class='${V.n==='exp'?'on':''}'>Export</button><button data-a='nav' data-id='bk' class='${V.n==='bk'?'on':''}'>Backup</button><button data-a='nav' data-id='hist' data-help='history' class='${V.n==='hist'?'on':''}'>History</button><button data-a='nav' data-id='ach' data-help='achievements' class='${V.n==='ach'?'on':''}'>Achievements</button>`;
 }
 function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;return m.length?Math.round(100*m.filter(s=>d[s.id]).length/m.length):0}
 function listHTML(){
@@ -584,7 +606,7 @@ function histHTML(c){
   return'<table><tr><th>Date</th><th>Score</th><th>Percent</th></tr>'+a.slice().reverse().map(x=>`<tr><td>${esc(new Date(x.t).toLocaleString())}</td><td>${x.got} / ${x.max}</td><td>${x.max?Math.round(100*x.got/x.max):0}%</td></tr>`).join('')+'</table>';
 }
 function impHTML(){return impNew()}
-const IK={course:'Course (.md)',cats:'Categories and sub-categories',road:'Roadmap(s)',backup:'Progress backup (JSON)'};
+const IK={course:'Course (.md)',cats:'Categories and sub-categories',road:'Roadmap(s)',backup:'Backup file (JSON)'};
 const TPL={cats:['# Categories','','| Field | Value |','| --- | --- |','| pack_type | category |','| schema_version | 1 |','','| ID | Name | Parent | Description |','| --- | --- | --- | --- |','| tech | Technology | | Computing and IT |','| cyber | Cybersecurity | tech | Security courses |',''].join(NL),
  road:['# Roadmap: My Career Path','','| Field | Value |','| --- | --- |','| pack_type | roadmap |','| id | my-career-path |','| version | 1.0.0 |','| region | general |','','## Level 1 · Foundations','','| Step | Course ID | Required | Covers | Note |','| --- | --- | --- | --- | --- |','| 1 | first-course-id | yes | all | Use the ID shown on the course card |','| 2 | second-course-id | yes | Module 1, Module 2 | |','','## Level 2 · Practice','','| Step | Course ID | Required | Covers | Note |','| --- | --- | --- | --- | --- |','| 1 | second-course-id | no | D3, D4 | Optional deep dive |',''].join(NL)};
 const dlf=(n,t,m)=>{const u=URL.createObjectURL(new Blob([t],{type:m||'text/markdown'})),l=document.createElement('a');l.href=u;l.download=n;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)};
@@ -603,6 +625,7 @@ function checkRoads(t){const r=parseRoads(t),rep={errors:[],warns:r.warns.slice(
 function impNew(){
   const p=V.imp,k=V.ik||'course';
   let h=`<h2>Import</h2><div class='row'><label>What are you importing? <select id='ik' data-help='import'>${Object.entries(IK).map(([a,b])=>`<option value='${a}'${a===k?' selected':''}>${b}</option>`).join('')}</select></div><input type='file' id='file' accept='.md,.markdown,.txt,.json' aria-label='File to import'><p class='mut'>Not sure about the format? Open Help to see the columns and download a template.</p>`;
+  if(k==='backup')return h+`<p class='mut'>Backups are made and restored on the <button data-a='nav' data-id='bk'>Backup</button> screen. The check below is the same.</p>`+restoreHTML();
   if(p&&p.kind===k){
     if(p.bad){
       h+=`<h3>Check result for ${esc(p.name)}</h3><p class='bd'>✖ This file could not be read: ${esc(p.bad)}</p><p class='bd'>Nothing was added to the library.</p>`;
@@ -639,6 +662,66 @@ function impNew(){
   }
   return h;
 }
+// ---- T1.9b: Backup screen and the restore panel (shared with Import > Backup file) ----
+// State: V.imp (kind 'backup': {name,r:validateBackup result} or {name,bad}), V.bkmode ('merge'|'replace'), V.bkc (replace confirmed),
+// V.bkmsg ({ok,t}: result of "Back up everything"), V.bkdone ({ok,lines,safety,saved} or {ok:false,err}: result of a restore), V.bkbusy.
+const plr=(n,a,b)=>n+' '+(n===1?a:b);
+function bkNoticeHTML(){const last=S.cfg.lastBackup,t=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last);
+  return t?`<p class='toast w'>${esc(t)} <button data-a='nav' data-id='bk'>Back up now</button></p>`:''}
+function restoreHTML(){
+  const d=V.bkdone,p=V.imp&&V.imp.kind==='backup'?V.imp:null;let h='';
+  if(d){
+    if(d.ok){
+      h+=`<h3>Restore finished</h3><ul>${d.lines.map(x=>`<li>✔ ${esc(x)}</li>`).join('')}</ul>`;
+      if(d.safety)h+=`<p class='mut'>A safety copy of the data that was on this device was prepared as <b>${esc(d.safety)}</b>. Check that it is in your Downloads folder: the app cannot see whether the save finished. To undo this restore, restore that file with “Replace everything”.</p>`;
+      if(!d.saved)h+=`<p class='bd'>⚠ The restored data could not be saved in this browser (storage is blocked or full), so it lasts only until you close this page. Make a backup now.</p>`}
+    else h+=`<h3>Restore did not run</h3><p class='bd'>✖ ${esc(d.err)}</p><p class='bd'>Nothing was changed on this device.</p>`}
+  if(!p)return h;
+  h+=`<h3>Check result for ${esc(p.name)}</h3>`;
+  if(p.bad)return h+`<p class='bd'>✖ This file could not be read: ${esc(p.bad)}</p><p class='bd'>Nothing was changed on this device.</p>`;
+  const r=p.r;
+  if(!r.ok)return h+`<p class='bd'>✖ ${esc(r.err)}</p><p class='bd'>Nothing was changed on this device.</p>`;
+  const v=r.preview,full=v.kind==='olib-backup',mode=full&&V.bkmode==='replace'?'replace':'merge';
+  h+=`<ul><li>✔ ${full?'A full backup':'An older progress-only file'}${v.date?', made '+esc(new Date(v.date).toLocaleString()):''}${r.clean.appVersion?' by app version '+esc(r.clean.appVersion):''}.</li><li>Profiles in the file: ${v.profiles.map(esc).join(', ')}.</li><li>${plr(v.courses,'course','courses')} and ${plr(v.attempts,'practice attempt','practice attempts')}.</li>${r.notes.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('')}</ul>`;
+  h+=`<fieldset><legend>How should it be restored?</legend><label><input type='radio' name='bkm' value='merge' ${mode==='merge'?'checked':''}> <b>Merge</b> (recommended). Adds the profiles, courses, categories and roadmaps that are missing here and keeps everything that is already on this device. If both have progress for the same profile and course, the record with more completed modules is kept. Settings and the active profile stay as they are.</label><label><input type='radio' name='bkm' value='replace' ${mode==='replace'?'checked':''} ${full?'':'disabled'}> <b>Replace everything</b>. Deletes everything on this device and uses only the backup.${full?'':' Not available: this file only holds progress.'}</label></fieldset>`;
+  if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
+  return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
+function bkHTML(){
+  const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last),m=V.bkmsg;
+  return`<h2>Backup and restore</h2><p>Your courses and progress are stored only in this browser. Clearing the site data, a browser clean-up or losing this device deletes them. A backup file is the only copy that survives that, so save one regularly and keep it somewhere safe.</p>`+
+  `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
+  `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
+  `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
+  `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
+async function bkRestore(){
+  const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
+  const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
+  if(mode==='replace'&&!V.bkc)return;
+  V.bkbusy=1;
+  try{
+    const now=Date.now();let safety=null;
+    if(mode==='replace'){
+      const sb=buildBackup(S,{now});
+      if(!sb.ok){V.bkdone={ok:false,err:'The safety copy of your current data could not be made. '+sb.err};return}
+      safety=bkFileName('safety',now);dlf(safety,JSON.stringify(sb.backup),'application/json')}
+    const r=restoreBackup(S,p.r.clean,{mode,poolOf:pool,now});
+    if(!r.ok){V.bkdone={ok:false,err:r.err};return}
+    const next=r.state;
+    next.cfg??={lock:true};next.cats??=[];next.roads??=[];next.gone??={};next.unl??={};
+    next.courses.forEach(c=>{c.owner??=next.profiles[0].id;c.vis??='public'});
+    if(mode==='replace')next.cfg.lastBackup=noteBackup(p.r.clean.exportedAt||now,next.prog);
+    S=next;V.cid=null;V.res=null;V.run=null;V.bkmsg=null;
+    V.bkdone={ok:true,lines:restoreSummary(r.report),safety,saved:await save()};
+    V.imp=null;V.bkc=false;V.bkmode='merge'}
+  catch(err){V.bkdone={ok:false,err:errText(err)}}
+  finally{V.bkbusy=0;render()}}
+async function bkMake(){
+  V.bkdone=null;const now=Date.now(),b=buildBackup(S,{now});let err=b.ok?'':b.err,txt='';
+  if(b.ok){txt=JSON.stringify(b.backup);const chk=validateBackup(txt);if(!chk.ok)err='The file could not be checked after it was built: '+chk.err}
+  if(err){V.bkmsg={ok:false,t:'No backup file was made. '+err};render();return}
+  const name=bkFileName('backup',now);dlf(name,txt,'application/json');
+  S.cfg.lastBackup=noteBackup(now,S.prog);await save();
+  V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'};render()}
 function roadHTML(){
   if(!S.roads.length)return'';
   return`<h3 data-help='roadmaps'>Career roadmaps</h3>`+S.roads.map(r=>{const st=roadStat(r,id=>findCourse(S.courses,id,vis),c=>CP(c.id).done);
@@ -690,7 +773,7 @@ function achHTML(){
     if(c){const m=mods(c),n=m.filter(s=>cp.done[s.id]).length,run=cp.run||1,b=Math.max(0,...(cp.att||[]).filter(a=>(a.run||1)===run).map(a=>a.max?Math.round(100*a.got/a.max):0));if(!(cp.ach||[]).some(a=>a.run===run)&&(n||b))wip.push([t,n,m.length,b])}});
   got.sort((a,b)=>b.t-a.t);
   return`<h2>Achievements</h2><p class='mut'>A course counts as completed when every module recap is passed (80% or more) and a practice test scores 80% or more in the same attempt of the course. Profile: <b>${esc(S.profiles.find(p=>p.id===S.active).name)}</b>.</p>`+(got.length?got.map(a=>`<div class='hero'><b>🏆 ${esc(a.title)}</b><div class='mut'>Completed ${esc(new Date(a.t).toLocaleDateString())} · attempt ${a.run} · ⭐ ${a.stars} · best practice score ${a.best}%</div></div>`).join(''):`<p class='mut'>No completed courses yet.</p>`)+(wip.length?'<h3>Working toward</h3>'+wip.map(w=>`<p>${esc(w[0])}: ${w[1]} of ${w[2]} modules passed · best practice score ${w[3]}%</p>`).join(''):'')}
-function expHTML(){return`<h2>Export</h2><p class='mut'>Files are saved to your device. Categories and roadmaps can be imported again, here or on another device.</p>`+[['cats','categories and sub-categories','a .md table you can edit and import again',!S.cats.length],['roads','roadmaps','one .md file with all roadmaps',!S.roads.length],['prog','my progress report','modules, stars and practice tests of the current profile',!S.courses.length],['lib','library index','every course with its ID, hours, modules, questions and difficulty',!S.courses.length],['backup','progress backup (JSON)','complete progress data for the current profile — can be restored on another device',!S.courses.length]].map(([k,t,d,off])=>`<div class='row'><button data-a='exp' data-id='${k}' data-help='exports' ${off?'disabled':''}>Export ${t}</button><span class='mut'>${d}${off?' (nothing to export yet)':''}</span></div>`).join('')+`<p class='mut'>Course files are exported from inside each course (Save as PDF, Word).</p>`}
+function expHTML(){return`<h2>Export</h2><p class='mut'>Files are saved to your device. Categories and roadmaps can be imported again, here or on another device.</p>`+[['cats','categories and sub-categories','a .md table you can edit and import again',!S.cats.length],['roads','roadmaps','one .md file with all roadmaps',!S.roads.length],['prog','my progress report','modules, stars and practice tests of the current profile',!S.courses.length],['lib','library index','every course with its ID, hours, modules, questions and difficulty',!S.courses.length],['backup','progress backup (JSON)','the progress of every profile on this device, without the courses. For a complete backup use the Backup screen.',!S.courses.length]].map(([k,t,d,off])=>`<div class='row'><button data-a='exp' data-id='${k}' data-help='exports' ${off?'disabled':''}>Export ${t}</button><span class='mut'>${d}${off?' (nothing to export yet)':''}</span></div>`).join('')+`<p class='mut'>Course files are exported from inside each course (Save as PDF, Word).</p>`}
 function impOld(){
   const p=V.imp;
   let h='<h2>Import a course</h2><p class="mut">Choose a course .md file. It is checked before anything is added to the library.</p><input type="file" id="file" accept=".md,.markdown,.txt" aria-label="Course file">';
@@ -705,18 +788,19 @@ function render0(){
   if(V.n==='hist'){a.innerHTML=histAll();return}
   if(V.n==='ach'){a.innerHTML=achHTML();return}
   if(V.n==='exp'){a.innerHTML=expHTML();return}
+  if(V.n==='bk'){a.innerHTML=bkHTML();return}
   if(V.n==='help'){a.innerHTML=helpHTML();const e=$('#h-'+V.hp);if(e)e.scrollIntoView();return}
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b>${esc(c.title)}</b><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button><button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='nav'){V.n=id;V.res=null;V.run=null;if(id==='help')V.hp='';render()}
+  if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render()}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;render()}
   else if(a==='tab'){V.tab=id;V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;render()}
   else if(a==='info'){V.n='help';V.hp=id;render()}
@@ -725,7 +809,8 @@ document.addEventListener('click',async e=>{
   else if(a==='addp'){const n=$('#np').value.trim();if(n){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);S.active=p.id;await save();render()}}
   else if(a==='commit'&&V.imp.kind==='cats'){V.imp.r.cats.forEach(x=>{const i=S.cats.findIndex(y=>y.id===x.id);i>=0?S.cats[i]=x:S.cats.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
-  else if(a==='commit'&&V.imp.kind==='backup'){S.prog=V.imp.r.prog;await save();V.imp=null;V.n='lib';render()}
+  else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
+  else if(a==='bkmake'){await bkMake()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
     const i=S.courses.findIndex(x=>x.id===c.id),o=S.courses[i];if(o){c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);await save();V.imp=null;V.n='lib';render()}
   else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
@@ -780,9 +865,11 @@ document.addEventListener('change',async e=>{
   if(e.target.id==='ik'){V.ik=e.target.value;V.imp=null;render()}
   else if(e.target.id==='lk'){S.cfg.lock=e.target.checked;await save();render()}
   else if(e.target.id==='pf'){S.active=e.target.value;await save();render()}
-  else if(e.target.id==='file'){const f=e.target.files[0];if(!f)return;const k=V.ik||'course';
+  else if(e.target.name==='bkm'){V.bkmode=e.target.value==='replace'?'replace':'merge';V.bkc=false;render();const r=document.querySelector('#app [name=bkm]:checked');if(r)r.focus()}
+  else if(e.target.id==='bkc'){V.bkc=e.target.checked;const b=document.querySelector('#app [data-a=commit]');if(b)b.disabled=!V.bkc}
+  else if(e.target.id==='file'||e.target.id==='bkfile'){const f=e.target.files[0];if(!f)return;const k=e.target.id==='bkfile'?'backup':(V.ik||'course');
     // T1.17: a file that cannot be read or checked never leaves a blank screen and never touches the library
-    try{const tx=await f.text();if(k==='backup'){V.imp={name:f.name,kind:k,r:restoreProg(tx,S.prog,S.profiles,S.active)}}else{V.imp={name:f.name,kind:k,r:k==='course'?parseCourse(tx):k==='cats'?checkCats(tx):checkRoads(tx)}}}
+    try{if(k==='backup'){V.bkmode='merge';V.bkc=false;V.bkdone=null;if(f.size>BK.chars*4)V.imp={name:f.name,kind:k,r:{ok:false,err:'This file is too large to be a backup.'}};else V.imp={name:f.name,kind:k,r:validateBackup(await f.text())}}else{const tx=await f.text();V.imp={name:f.name,kind:k,r:k==='course'?parseCourse(tx):k==='cats'?checkCats(tx):checkRoads(tx)}}}
     catch(err){V.imp={name:f.name,kind:k,bad:errText(err)}}
     try{render()}catch(err){V.imp={name:f.name,kind:k,bad:errText(err)};render()}}
 });
@@ -829,7 +916,8 @@ areas:['Parts of the library','Library: your courses grouped by category, with p
 imports:['Import: what each choice expects','Course: a .md course file from the course generator. Categories: a .md file with a table whose columns are ID, Name, Parent and Description. Roadmap: a .md file with one or more roadmaps. Each file is checked first, and nothing is added if the check is blocked. Importing again with the same ID updates the old item.'],
 categories:['Categories file format',`Columns: ID (a short unique code), Name (shown in the library), Parent (the ID of a parent category, or empty for a top-level one) and Description. A course joins a category when you type its name or ID at import. Template:<pre>${esc(TPL.cats)}</pre><button data-a='tpl' data-id='cats'>Download this template</button>`],
 roadmaps:['Roadmap file format',`A roadmap starts with a line like # Roadmap: Title, then a Field and Value table (id, version, region and so on), then one ## Level heading per level, each with a table. Columns: Step (1, 2, 3), Course ID (the ID shown on the course card), Required (yes or no), Covers (all, or modules such as Module 3 or m5, or exam domains such as D3) and Note. Only required steps count toward the percentage, which is the share of covered modules you have completed. A required course that is not in the library shows as Missing and counts as one module not yet done, so the percentage stays below 100% and the roadmap is marked Incomplete until you import it. Optional courses are not part of the percentage. Each roadmap also shows how many of its courses are in your library, for example 2 of 5. A ## Sources section is ignored. Template:<pre>${esc(TPL.road)}</pre><button data-a='tpl' data-id='road'>Download this template</button>`],
-exports:['Export','Categories and roadmaps are saved in the same format you import, so they can be edited and imported again. The progress report lists, for the current profile, the modules done, stars and practice tests per course. The library index lists every course with its ID, hours, modules, questions and difficulty.'],
+exports:['Export','Categories and roadmaps are saved in the same format you import, so they can be edited and imported again. The progress report lists, for the current profile, the modules done, stars and practice tests per course. The library index lists every course with its ID, hours, modules, questions and difficulty. The progress backup holds the progress of every profile on this device, without the courses; for a complete backup use the Backup screen.'],
+backup:['Backup and restore','Back up everything saves one JSON file with all profiles, courses (with their text and answers), progress, categories, roadmaps and settings. Hidden courses are included with their password hashes, and the file is plain text, so keep it somewhere safe. The app records the date when it prepares the file; it cannot see whether the browser finished saving it, so check your Downloads folder. To restore, choose the file on the Backup screen: it is checked first, and you pick Merge (adds what is missing, keeps what is here) or Replace everything (needs a full backup; a safety copy of the current data is prepared first). Older progress-only files can be merged, not used to replace everything. The reminder on the Library screen appears when you have no backup yet, the last one is 14 days old, or you have made 10 or more new progress items since.'],
 diagnostic:['Diagnostic','If a course has a diagnostic (usually before Module 1), answer its short questions without looking anything up. It is a starting point, not a grade. Domains with two or more misses are flagged with the modules that need extra time, and the app shows the course’s own advice. The answer key and any domain labels are read from the course file.'],
 flashcards:['Recall flashcards','Each module’s Recall check is split into cards. Say the answer from memory, show the module notes to check, then rate yourself: Got it, Partly or Again. Finished modules return after 1, 3 and 7 days (the course plan), then 14 and 30 days. Again sends a module back to day 1.'],
 reset:['Reset and remove a course','Reset starts the course again for the current profile: modules lock again and stars, recap results and the review schedule are cleared. Your history and achievements stay. Remove (owner profile only) deletes the course content from the device for everyone; each profile keeps its history and achievements, marked as removed, and importing the course again reconnects them.'],

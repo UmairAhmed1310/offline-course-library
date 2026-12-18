@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const KINDS = ['course', 'cats', 'road', 'backup'];
 // The function each kind of file goes through (all are plain global functions on the page)
-const PARSER = { course: 'parseCourse', cats: 'checkCats', road: 'checkRoads', backup: 'restoreProg' };
+const PARSER = { course: 'parseCourse', cats: 'checkCats', road: 'checkRoads', backup: 'validateBackup' };
 const SAMPLE = readFileSync('examples/sample-course.md', 'utf8');
 
 async function chooseFile(page, kind, name, content) {
@@ -46,7 +46,7 @@ test.describe('Import errors and the error banner (T1.17)', () => {
       await page.evaluate(fn => { window[fn] = () => { throw new Error('boom ' + fn); }; }, PARSER[kind]);
       await chooseFile(page, kind, 'x.txt', 'anything');
       await expect(page.locator('#app')).toContainText('This file could not be read: boom ' + PARSER[kind]);
-      await expect(page.locator('#app')).toContainText('Nothing was added to the library');
+      await expect(page.locator('#app')).toContainText(kind === 'backup' ? 'Nothing was changed on this device' : 'Nothing was added to the library');
       await expect(page.locator('#file')).toBeVisible();
     });
   }
