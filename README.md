@@ -63,7 +63,7 @@ docs/PILOT-EXPORT.md   pilot results file: format, consent text and reader rules
 
 ## Where data lives
 
-State is one JSON object in IndexedDB (`olib` → `kv` → key `s`), with an in-memory fallback when storage is blocked. Clearing site data deletes the library, so use **Export** for backups.
+State is one JSON object in IndexedDB (`olib` → `kv` → key `s`), with an in-memory fallback when storage is blocked. Clearing site data deletes the library, so use the **Backup** screen to save a full backup file and to restore it (merge or replace). **Export** only saves progress reports, categories, roadmaps and a progress-only file.
 
 ## Course file format (short version)
 
