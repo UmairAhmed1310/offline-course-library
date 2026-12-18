@@ -1,0 +1,62 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-game-memory",
+  "type": "game",
+  "module": "mod-attacks",
+  "bloom": "M2-CRF",
+  "title": "Memory match: attack and defence",
+  "instructions": "Turn two cards. Find each attack and its defence.",
+  "est_minutes": 4,
+  "scored": true,
+  "points": 3,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "Memory match: attack and defence. Turn two cards. Find each attack and its defence. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "template": "memory-match",
+    "pairs": [
+      [
+        {
+          "id": "a1",
+          "text": "Phishing"
+        },
+        {
+          "id": "d1",
+          "text": "Check the sender"
+        }
+      ],
+      [
+        {
+          "id": "a2",
+          "text": "Weak password"
+        },
+        {
+          "id": "d2",
+          "text": "Use a manager"
+        }
+      ],
+      [
+        {
+          "id": "a3",
+          "text": "Old software"
+        },
+        {
+          "id": "d3",
+          "text": "Update it"
+        }
+      ]
+    ]
+  },
+  "solution": null
+}

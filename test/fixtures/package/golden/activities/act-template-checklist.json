@@ -1,0 +1,36 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-template-checklist",
+  "type": "template",
+  "module": "mod-attacks",
+  "bloom": "M2-CAP",
+  "title": "Incident checklist template",
+  "instructions": "Print or fill in this checklist when something looks wrong.",
+  "est_minutes": 5,
+  "scored": false,
+  "points": 0,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "Incident checklist template. Print or fill in this checklist when something looks wrong. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "asset": "assets/incident-checklist.md",
+    "use": "Open it when you meet a suspicious message and tick each step.",
+    "checklist": [
+      "Stop and do not click",
+      "Write down what you saw",
+      "Report it to the right person"
+    ]
+  },
+  "solution": null
+}

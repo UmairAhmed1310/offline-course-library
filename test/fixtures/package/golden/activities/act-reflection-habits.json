@@ -1,0 +1,40 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-reflection-habits",
+  "type": "reflection",
+  "module": "mod-attacks",
+  "bloom": "M2-AV",
+  "title": "My safe habits",
+  "instructions": "Think about your own habits.",
+  "est_minutes": 5,
+  "scored": false,
+  "points": 0,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "My safe habits. Think about your own habits. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "prompt": "Which safe habit will you start this week, and why?",
+    "criteria": [
+      "I can name one habit",
+      "I know why it matters",
+      "I know when I will do it"
+    ],
+    "scale": [
+      "not yet",
+      "partly",
+      "yes"
+    ]
+  },
+  "solution": null
+}

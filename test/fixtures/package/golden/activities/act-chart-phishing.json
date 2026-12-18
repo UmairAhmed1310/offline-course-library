@@ -1,0 +1,91 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-chart-phishing",
+  "type": "chart",
+  "module": "mod-foundations",
+  "bloom": "M1-CAC",
+  "title": "Read the chart",
+  "instructions": "Look at the chart, then answer.",
+  "est_minutes": 5,
+  "scored": true,
+  "points": 2,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "Bar chart of phishing reports: January 12, February 18, March 9, April 21. April is highest and March lowest.",
+    "read_aloud": true
+  },
+  "fallback_text": "Read the chart. Look at the chart, then answer. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "chart": {
+      "kind": "bar",
+      "title": "Reported phishing emails by month",
+      "categories": [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr"
+      ],
+      "series": [
+        {
+          "name": "Reports",
+          "values": [
+            12,
+            18,
+            9,
+            21
+          ]
+        }
+      ],
+      "unit": "emails",
+      "x_label": "Month",
+      "y_label": "Reports"
+    },
+    "questions": [
+      {
+        "id": "i1",
+        "kind": "mcq",
+        "stem": "Which month had the most reports?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Jan"
+          },
+          {
+            "id": "B",
+            "text": "Feb"
+          },
+          {
+            "id": "C",
+            "text": "Mar"
+          },
+          {
+            "id": "D",
+            "text": "Apr"
+          }
+        ]
+      },
+      {
+        "id": "i2",
+        "kind": "numeric",
+        "stem": "How many more reports were there in April than in March?"
+      }
+    ]
+  },
+  "solution": {
+    "answers": {
+      "i1": "D",
+      "i2": {
+        "value": 12,
+        "tolerance": 0
+      }
+    }
+  }
+}

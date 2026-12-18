@@ -1,0 +1,65 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-game-basket",
+  "type": "game",
+  "module": "mod-attacks",
+  "bloom": "M2-CAC",
+  "title": "Basket game: strong or weak",
+  "instructions": "Drag each password to the right basket.",
+  "est_minutes": 4,
+  "scored": true,
+  "points": 4,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "Basket game: strong or weak. Drag each password to the right basket. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "template": "drag-to-basket",
+    "buckets": [
+      {
+        "id": "b1",
+        "label": "Strong"
+      },
+      {
+        "id": "b2",
+        "label": "Weak"
+      }
+    ],
+    "items": [
+      {
+        "id": "p1",
+        "text": "blue-train-coffee-river"
+      },
+      {
+        "id": "p2",
+        "text": "123456"
+      },
+      {
+        "id": "p3",
+        "text": "password"
+      },
+      {
+        "id": "p4",
+        "text": "plum!sofa7wind"
+      }
+    ]
+  },
+  "solution": {
+    "map": {
+      "p1": "b1",
+      "p2": "b2",
+      "p3": "b2",
+      "p4": "b1"
+    }
+  }
+}

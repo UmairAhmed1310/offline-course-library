@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lockout simulation</title>
+<style>body{font:17px system-ui,sans-serif;margin:1rem}label{display:block;margin:.5rem 0}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+</head><body>
+<h1>Account lockout</h1>
+<label for="n">Failed tries before lockout: <output id="o">5</output></label>
+<input id="n" type="range" min="1" max="10" step="1" value="5" aria-label="Failed tries before lockout">
+<p id="msg" role="status"></p>
+<script>
+(function () {
+  var n = document.getElementById('n'), o = document.getElementById('o'), msg = document.getElementById('msg');
+  function post(m) { m.type = 'olib-sim'; window.parent.postMessage(m, '*'); }
+  function update() { o.textContent = n.value; var v = Number(n.value);
+    msg.textContent = v <= 3 ? 'Strict: attackers are stopped quickly.' : 'Loose: attackers get more guesses.';
+    post({event: 'progress', value: v / 10}); if (v === 3) post({event: 'result', score: 1, max: 1, passed: true}); }
+  n.addEventListener('input', update);
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.type === 'olib-sim' && d.event === 'init' && d.params && d.params.tries) { n.value = d.params.tries; update(); } });
+  post({event: 'ready'}); update();
+})();
+</script></body></html>

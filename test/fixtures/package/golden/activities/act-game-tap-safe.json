@@ -1,0 +1,77 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-game-tap-safe",
+  "type": "game",
+  "module": "mod-attacks",
+  "bloom": "M2-CRF",
+  "title": "Tap the safe choice",
+  "instructions": "Tap the safe choice in each round.",
+  "est_minutes": 3,
+  "scored": true,
+  "points": 3,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "Tap the safe choice. Tap the safe choice in each round. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "template": "tap-correct",
+    "rounds": [
+      {
+        "prompt": "A stranger asks for your password.",
+        "choices": [
+          {
+            "id": "x1",
+            "text": "Say no"
+          },
+          {
+            "id": "x2",
+            "text": "Tell them"
+          }
+        ]
+      },
+      {
+        "prompt": "A pop-up says you won a prize.",
+        "choices": [
+          {
+            "id": "y1",
+            "text": "Click it"
+          },
+          {
+            "id": "y2",
+            "text": "Close it"
+          }
+        ]
+      },
+      {
+        "prompt": "Your app wants an update.",
+        "choices": [
+          {
+            "id": "z1",
+            "text": "Update"
+          },
+          {
+            "id": "z2",
+            "text": "Ignore it forever"
+          }
+        ]
+      }
+    ]
+  },
+  "solution": {
+    "correct": [
+      "x1",
+      "y2",
+      "z1"
+    ]
+  }
+}

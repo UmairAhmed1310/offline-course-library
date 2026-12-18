@@ -1,0 +1,72 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-task-report",
+  "type": "task",
+  "module": "mod-attacks",
+  "bloom": "M2-CAP",
+  "title": "Write a short incident report",
+  "instructions": "Write a one-page report about a suspicious email you receive.",
+  "est_minutes": 20,
+  "scored": false,
+  "points": 0,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "",
+    "read_aloud": true
+  },
+  "fallback_text": "Write a short incident report. Write a one-page report about a suspicious email you receive. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "goal": "Produce a clear one-page incident report.",
+    "subtasks": [
+      {
+        "id": "st1",
+        "text": "Describe what you saw",
+        "evidence": "Two sentences in the report"
+      },
+      {
+        "id": "st2",
+        "text": "List the warning signs",
+        "evidence": "At least three signs"
+      },
+      {
+        "id": "st3",
+        "text": "Say what you did next",
+        "evidence": "One action, with the reason"
+      }
+    ],
+    "deliverable": "A one-page report using the template.",
+    "template": "assets/incident-checklist.md",
+    "rubric": [
+      {
+        "criterion": "Clarity",
+        "meets": "A reader can follow it without questions",
+        "partly": "Mostly clear",
+        "not_yet": "Hard to follow"
+      },
+      {
+        "criterion": "Evidence",
+        "meets": "Three or more signs named",
+        "partly": "One or two signs",
+        "not_yet": "No signs named"
+      },
+      {
+        "criterion": "Action",
+        "meets": "A sensible next step with a reason",
+        "partly": "A step without a reason",
+        "not_yet": "No step"
+      }
+    ],
+    "feedback_source": "rubric-self",
+    "supervised": false,
+    "exemplar": "I received an email that asked me to pay urgently..."
+  },
+  "solution": null
+}
