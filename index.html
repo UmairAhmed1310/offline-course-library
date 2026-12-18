@@ -166,7 +166,7 @@ function parseCourse(t){
     if(n>0&&n<3)rep.warns.push(`${s.title}: only ${n} scored ${n===1?'question':'questions'} for its recap test, so the same ${n===1?'question comes':'questions come'} back every time.`)});
   const mods=secs.filter(s=>s.kind==='module').length,sc=Q.filter(q=>q.scored).length;
   rep.info.push(`${mods} modules, ${Q.length} questions (${sc} scored by rules, ${Q.length-sc} self-check or unreadable), ${hm?hm[1]:'unknown'} estimated hours.`);
-  const dg=parseDiag(t);rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');return{rep,course:{id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg}};
+  const dgn=[],dg=parseDiag(t,dgn);dgn.forEach(n=>(n.lvl==='warn'?rep.warns:rep.info).push(n.m));rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');return{rep,course:{id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg}};
 }
 function grade(q,r){
   if(q.type==='numeric'){const v=parseFloat(String(r||'').replace(/,/g,''));return isNaN(v)?null:Math.abs(v-q.val)<=q.tol+1e-9}
@@ -224,13 +224,37 @@ const catsMd=a=>['# Categories','','| Field | Value |','| --- | --- |','| pack_t
 const roadsMd=a=>a.map(r=>['# Roadmap: '+r.title,'','| Field | Value |','| --- | --- |',...Object.entries({id:r.id,...r.meta}).map(([k,v])=>`| ${k} | ${v} |`),'',...r.levels.flatMap(l=>['## '+l.name,'','| Step | Course ID | Required | Covers | Note |','| --- | --- | --- | --- | --- |',...l.steps.map((s,i)=>`| ${i+1} | ${s.course} | ${s.req?'yes':'no'} | ${s.covers} | ${s.note} |`),''])].join(NL)).join(NL);
 function stripDiag(md){const L=md.split(NL),i=L.findIndex(l=>/^### 0[.]6/.test(l));if(i<0)return md;
   const j=L.findIndex((l,k)=>k>i&&/^### /.test(l));return L.slice(0,i).concat(j<0?[]:L.slice(j)).join(NL).trim()}
-function parseDiag(t){
+/* T7.1: the | P | Ans | Domain | table of section 0.6. Pure: S is the array of lines of the section. Returns {pipes: any table line seen, header: the P/Ans header was found, rows: [{id,ans,dom}]}. Answer cells are read leniently (**B**, B. and b all give B). */
+function diagTable(S){
+  const cells=l=>l.trim().replace(/^[|]/,'').replace(/[|]$/,'').split('|').map(x=>x.trim()),isRow=l=>/^\s*[|]/.test(l);
+  let hi=-1,dc=2,pipes=false;
+  for(let k=0;k<S.length;k++){if(!isRow(S[k]))continue;pipes=true;const c=cells(S[k]);
+    if(/^p$/i.test(c[0])&&/^ans/i.test(c[1]||'')){hi=k;const d=c.findIndex(x=>/^domain$/i.test(x));dc=d<0?2:d;break}}
+  const rows=[];
+  if(hi>=0)for(let k=hi+1;k<S.length&&isRow(S[k]);k++){const c=cells(S[k]);if(c.every(x=>/^:?-+:?$/.test(x)))continue;
+    const m=(c[0]||'').match(/^([PD][0-9]+)$/i);if(!m)continue;
+    rows.push({id:m[1].toUpperCase(),ans:(c[1]||'').replace(/[*_. ]/g,'').toUpperCase(),dom:(c[dc]||'').replace(/[()*_ ]/g,'').toUpperCase()})}
+  return{pipes,header:hi>=0,rows}}
+/* notes (optional array) receives {lvl:'warn'|'info',m} messages for the import report. The returned shape is unchanged: {items,advice,bad}. */
+function parseDiag(t,notes){
   const L=t.split(NL),i=L.findIndex(l=>/^### 0[.]6/.test(l));if(i<0)return null;
   const j=L.findIndex((l,k)=>k>i&&/^### /.test(l)),S=L.slice(i+1,j<0?L.length:j),items=[];
   S.forEach(l=>{const m=l.match(/^[*][*]([PD][0-9]+)[.][*][*] *(.*)/);if(m){const so=splitOptions(m[2],3);if(Object.keys(so.opts).length>=3)items.push({id:m[1],stem:so.stem,opts:so.opts})}});
   if(!items.length)return null;
   const kl=S.filter(l=>/(Answers:|key:)/i.test(l)).join(' '),re=/([PD][0-9]+) ([A-E])|[(](D[0-9]+)[)]/g;let m,pend=[],last=0;
   while(m=re.exec(kl)){if(m[1]){const it=items.find(x=>x.id===m[1]);if(it){it.key=[m[2]];pend.push(it)}last=re.lastIndex}else{pend.forEach(x=>x.dom=m[3]);pend=[];last=re.lastIndex}}
+  /* T7.1: items with no key on the Answers line take it from the table. The Answers line always wins (CONTRACTS section 5). */
+  const nt=(lvl,m)=>{if(notes)notes.push({lvl,m})},tb=diagTable(S),tr={};let ft=0,nohdr=false;
+  tb.rows.forEach(r=>{if(tr[r.id]){if(tr[r.id].ans!==r.ans)nt('warn',`${r.id} appears twice in the diagnostic table with different answers. The first row is used.`);return}tr[r.id]=r});
+  Object.keys(tr).filter(id=>!items.some(x=>x.id===id)).forEach(id=>nt('warn',`The diagnostic table has a row for ${id}, but there is no readable question ${id}.`));
+  items.forEach(it=>{const r=tr[it.id];
+    if(it.key){if(r){if(/^[A-E]$/.test(r.ans)&&r.ans!==it.key[0])nt('warn',`${it.id}: the Answers line says ${it.key[0]} but the table says ${r.ans}. The Answers line is used.`);
+      if(r.dom&&it.dom&&r.dom!==it.dom)nt('warn',`${it.id}: the Answers line puts it in ${it.dom} but the table says ${r.dom}. The Answers line is used.`)}return}
+    if(!r){if(tb.pipes&&!tb.header&&!nohdr){nohdr=true;nt('warn','The table in section 0.6 does not have the header | P | Ans | Domain |, so it was not read.')}return}
+    if(!/^[A-E]$/.test(r.ans)){nt('warn',`${it.id}: the diagnostic table has no usable answer (${r.ans?'"'+r.ans+'"':'empty'}), so this item has no key.`);return}
+    if(!it.opts[r.ans]){nt('warn',`${it.id}: the diagnostic table says ${r.ans}, but this question has no option ${r.ans}, so this item has no key.`);return}
+    it.key=[r.ans];if(r.dom)it.dom=r.dom;ft++});
+  if(ft)nt('info',`Diagnostic: ${ft} ${ft===1?'answer was':'answers were'} read from the | P | Ans | Domain | table because there is no Answers line for ${ft===1?'it':'them'}.`);
   const ok=items.filter(x=>x.key&&x.opts[x.key[0]]);return{items:ok,advice:kl.slice(last).replace(/^[. ]+/,'').trim(),bad:items.length-ok.length}}
 function recallCards(md){
   const i=md.indexOf('### Recall check');if(i<0)return[];const o=[];for(const l of md.slice(i+16).split(NL)){if(/^(### |---)/.test(l))break;o.push(l)}
