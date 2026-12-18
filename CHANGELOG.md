@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - docs: ADR-0001 (accepted, free-tier only) for the first hosted backend and hosting, and a backend threat model with a named test per control. Docs only; nothing is built (API-01).
+- A package validator in the CORE block (`pkValidate`, `pkHashes`, `pkVerify`): checks a list of already-read archive entries against Package Schema v2 (safe paths, layout, size and ratio limits, manifest, activity envelopes, pointer lines, asset rules, SVG and simulation safety). It reads no ZIP, stores nothing and has no screen yet; the signature is not checked. A golden package from the generator's own builder is added as a test fixture (PKG-03a).
 - A Backup screen: "Back up everything" saves one full backup file (all profiles, courses, progress, categories, roadmaps, settings) after checking that the file can be read back. Restore checks a chosen file first, shows what it holds, and offers Merge or Replace everything. Replace needs a full backup, a ticked confirmation, and prepares a safety copy of the current data as a download first. A reminder on the Library screen appears when no backup exists, the last one is old, or much new progress has been made. The Import screen's "Backup file (JSON)" choice uses the same check and restore (T1.9b, BASE-06).
 - MIT License
 - Branch protection on `main` (PR required, linear history)

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "res-001",
+    "kind": "textbook",
+    "title": "Example Open Text on Online Safety (synthetic fixture)",
+    "creator": "Fixture Author",
+    "why": "Covers the same ground in more depth, with extra exercises.",
+    "maps_to": [
+      "mod-foundations",
+      "mod-attacks"
+    ],
+    "free": true,
+    "offline": true,
+    "status": "verified",
+    "checked_on": "2026-11-05",
+    "url": "https://example.org/open-text",
+    "isbn": "9780000000002",
+    "edition": "1st",
+    "year": 2026
+  },
+  {
+    "id": "res-002",
+    "kind": "video",
+    "title": "How phishing works (synthetic fixture)",
+    "creator": "Fixture Studio",
+    "why": "Shows the clues in a real-looking message, step by step.",
+    "maps_to": [
+      "mod-attacks"
+    ],
+    "free": true,
+    "offline": false,
+    "status": "verified",
+    "checked_on": "2026-11-05",
+    "url": "https://example.org/phishing-video"
+  },
+  {
+    "id": "res-003",
+    "kind": "video",
+    "title": "Strong passwords in five minutes (synthetic fixture)",
+    "creator": "Fixture Studio",
+    "why": "A short walk-through of passphrases and managers.",
+    "maps_to": [
+      "mod-foundations"
+    ],
+    "free": true,
+    "offline": false,
+    "status": "verified",
+    "checked_on": "2026-11-05",
+    "url": "https://example.org/passwords-video"
+  }
+]

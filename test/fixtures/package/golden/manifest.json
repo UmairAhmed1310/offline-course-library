@@ -1,0 +1,158 @@
+{
+  "package_schema": "olib-package/2",
+  "course_id": "safe-browsing-basics",
+  "course_version": "1.0",
+  "title": "Safe Browsing Basics Mastery Course",
+  "language": "en",
+  "audience": "tertiary-adult",
+  "mode": "standard",
+  "generated_on": "2026-11-05",
+  "generator": "mastery-course-builder 0.7.0",
+  "course_file": "course.md",
+  "budget_mb": 50,
+  "activities": [
+    {
+      "id": "act-quiz-layers",
+      "file": "activities/act-quiz-layers.json",
+      "module": "mod-foundations",
+      "type": "quiz"
+    },
+    {
+      "id": "act-match-controls",
+      "file": "activities/act-match-controls.json",
+      "module": "mod-foundations",
+      "type": "match"
+    },
+    {
+      "id": "act-sort-incident-steps",
+      "file": "activities/act-sort-incident-steps.json",
+      "module": "mod-foundations",
+      "type": "sort"
+    },
+    {
+      "id": "act-categorize-signals",
+      "file": "activities/act-categorize-signals.json",
+      "module": "mod-foundations",
+      "type": "categorize"
+    },
+    {
+      "id": "act-label-browser",
+      "file": "activities/act-label-browser.json",
+      "module": "mod-foundations",
+      "type": "label"
+    },
+    {
+      "id": "act-worksheet-password",
+      "file": "activities/act-worksheet-password.json",
+      "module": "mod-foundations",
+      "type": "worksheet"
+    },
+    {
+      "id": "act-chart-phishing",
+      "file": "activities/act-chart-phishing.json",
+      "module": "mod-foundations",
+      "type": "chart"
+    },
+    {
+      "id": "act-flowchart-report",
+      "file": "activities/act-flowchart-report.json",
+      "module": "mod-foundations",
+      "type": "flowchart"
+    },
+    {
+      "id": "act-sheet-risk",
+      "file": "activities/act-sheet-risk.json",
+      "module": "mod-attacks",
+      "type": "sheet-check"
+    },
+    {
+      "id": "act-code-ale",
+      "file": "activities/act-code-ale.json",
+      "module": "mod-attacks",
+      "type": "code"
+    },
+    {
+      "id": "act-sim-lockout",
+      "file": "activities/act-sim-lockout.json",
+      "module": "mod-attacks",
+      "type": "sim"
+    },
+    {
+      "id": "act-game-memory",
+      "file": "activities/act-game-memory.json",
+      "module": "mod-attacks",
+      "type": "game"
+    },
+    {
+      "id": "act-game-tap-safe",
+      "file": "activities/act-game-tap-safe.json",
+      "module": "mod-attacks",
+      "type": "game"
+    },
+    {
+      "id": "act-game-basket",
+      "file": "activities/act-game-basket.json",
+      "module": "mod-attacks",
+      "type": "game"
+    },
+    {
+      "id": "act-task-report",
+      "file": "activities/act-task-report.json",
+      "module": "mod-attacks",
+      "type": "task"
+    },
+    {
+      "id": "act-template-checklist",
+      "file": "activities/act-template-checklist.json",
+      "module": "mod-attacks",
+      "type": "template"
+    },
+    {
+      "id": "act-media-video",
+      "file": "activities/act-media-video.json",
+      "module": "mod-attacks",
+      "type": "media"
+    },
+    {
+      "id": "act-reflection-habits",
+      "file": "activities/act-reflection-habits.json",
+      "module": "mod-attacks",
+      "type": "reflection"
+    }
+  ],
+  "assets": [
+    {
+      "path": "assets/browser-bar.svg",
+      "sha256": "fee0cc750b05fdf615175726a6724b21e02fdd684fb6cba8993e7feba68d6c18",
+      "bytes": 392,
+      "mime": "image/svg+xml",
+      "licence": "original",
+      "source": "",
+      "alt": "A browser address bar with a padlock, a web address and a menu button."
+    },
+    {
+      "path": "assets/incident-checklist.md",
+      "sha256": "58b5e651e28702cd202fc5cbc76def470f70ab77f0c90055fcff081dba59682b",
+      "bytes": 116,
+      "mime": "text/markdown",
+      "licence": "original",
+      "source": ""
+    },
+    {
+      "path": "assets/risk-template.csv",
+      "sha256": "d36d83f8aeaa34c5c359500368431f74d4be45f06154feb15615242c7a61de5f",
+      "bytes": 71,
+      "mime": "text/csv",
+      "licence": "original",
+      "source": ""
+    },
+    {
+      "path": "sims/lockout-sim.html",
+      "sha256": "3fa8efba9428e0f9f3262baba41d5cb7420147ef7be27a1d1c4ceca1ef446e6c",
+      "bytes": 1402,
+      "mime": "text/html",
+      "licence": "original",
+      "source": ""
+    }
+  ]
+}

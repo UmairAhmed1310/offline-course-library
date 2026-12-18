@@ -1,0 +1,115 @@
+{
+  "schema": "olib-diagnostic/1",
+  "course_id": "safe-browsing-basics",
+  "adaptive": false,
+  "items": [
+    {
+      "p": "P1",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "policy-vs-control",
+      "tier": "foundation",
+      "parallel": "Q1",
+      "misconception": "Confuses a policy with a technical control"
+    },
+    {
+      "p": "P2",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "attack-names",
+      "tier": "foundation",
+      "parallel": "Q3",
+      "misconception": "Mixes up spraying and stuffing"
+    },
+    {
+      "p": "P3",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "mfa-meaning",
+      "tier": "core",
+      "parallel": "Q2",
+      "misconception": "Thinks two passwords make two factors"
+    },
+    {
+      "p": "P4",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "tailgating",
+      "tier": "core",
+      "parallel": "",
+      "misconception": "Treats a door problem as a digital one"
+    },
+    {
+      "p": "P5",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "device-loss",
+      "tier": "stretch",
+      "parallel": "Q5",
+      "misconception": "Believes prevention is the only protection"
+    },
+    {
+      "p": "P6",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "backup-purpose",
+      "tier": "foundation",
+      "parallel": "",
+      "misconception": "Sees a backup as storage, not recovery"
+    },
+    {
+      "p": "P7",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "verify-sender",
+      "tier": "core",
+      "parallel": "Q4",
+      "misconception": "Trusts the link in the message"
+    },
+    {
+      "p": "P8",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "padlock-meaning",
+      "tier": "core",
+      "parallel": "",
+      "misconception": "Reads a padlock as proof of honesty"
+    },
+    {
+      "p": "P9",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "spot-attack",
+      "tier": "stretch",
+      "parallel": "Q6",
+      "misconception": "Does not link failed logins to an attack"
+    },
+    {
+      "p": "P10",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "phishing-definition",
+      "tier": "foundation",
+      "parallel": "",
+      "misconception": "Confuses phishing with a network feature"
+    },
+    {
+      "p": "P11",
+      "module": "mod-foundations",
+      "domain": "D1",
+      "skill": "strong-passwords",
+      "tier": "core",
+      "parallel": "",
+      "misconception": "Prefers short complex-looking passwords"
+    },
+    {
+      "p": "P12",
+      "module": "mod-attacks",
+      "domain": "D2",
+      "skill": "risk-decision",
+      "tier": "stretch",
+      "parallel": "Q7",
+      "misconception": "Chooses by convenience, not risk"
+    }
+  ]
+}

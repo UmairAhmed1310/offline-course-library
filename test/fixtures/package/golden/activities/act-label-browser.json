@@ -1,0 +1,71 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-label-browser",
+  "type": "label",
+  "module": "mod-foundations",
+  "bloom": "M1-CRF",
+  "title": "Label the address bar",
+  "instructions": "Drag each name onto the right part of the picture.",
+  "est_minutes": 4,
+  "scored": true,
+  "points": 3,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "A browser bar with a padlock on the left, the web address in the middle and a menu button on the right.",
+    "read_aloud": true
+  },
+  "fallback_text": "Label the address bar. Drag each name onto the right part of the picture. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "image": "assets/browser-bar.svg",
+    "targets": [
+      {
+        "id": "t1",
+        "x": 12,
+        "y": 50
+      },
+      {
+        "id": "t2",
+        "x": 45,
+        "y": 50
+      },
+      {
+        "id": "t3",
+        "x": 88,
+        "y": 50
+      }
+    ],
+    "labels": [
+      {
+        "id": "x1",
+        "text": "Padlock"
+      },
+      {
+        "id": "x2",
+        "text": "Web address"
+      },
+      {
+        "id": "x3",
+        "text": "Menu"
+      },
+      {
+        "id": "x4",
+        "text": "Search box"
+      }
+    ]
+  },
+  "solution": {
+    "map": {
+      "t1": "x1",
+      "t2": "x2",
+      "t3": "x3"
+    }
+  }
+}

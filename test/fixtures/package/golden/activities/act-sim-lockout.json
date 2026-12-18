@@ -1,0 +1,51 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-sim-lockout",
+  "type": "sim",
+  "module": "mod-attacks",
+  "bloom": "M2-CAP",
+  "title": "Set the lockout",
+  "instructions": "Move the slider until attackers are stopped quickly.",
+  "est_minutes": 6,
+  "scored": true,
+  "points": 1,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "A slider sets how many failed sign-in tries are allowed before an account locks. Three tries stops attackers quickly.",
+    "read_aloud": true
+  },
+  "fallback_text": "Set the lockout. Move the slider until attackers are stopped quickly. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "file": "sims/lockout-sim.html",
+    "contract": "olib-sim/1",
+    "params": [
+      {
+        "id": "tries",
+        "label": "Failed tries before lockout",
+        "min": 1,
+        "max": 10,
+        "step": 1,
+        "default": 5,
+        "unit": "tries"
+      }
+    ],
+    "outcome": {
+      "kind": "target",
+      "description": "Choose 3 failed tries before lockout."
+    }
+  },
+  "solution": {
+    "tries": {
+      "value": 3,
+      "tolerance": 0
+    }
+  }
+}

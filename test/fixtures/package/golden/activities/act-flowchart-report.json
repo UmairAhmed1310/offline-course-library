@@ -1,0 +1,97 @@
+{
+  "schema": "olib-activity/1",
+  "id": "act-flowchart-report",
+  "type": "flowchart",
+  "module": "mod-foundations",
+  "bloom": "M1-CAP",
+  "title": "Complete the reporting flow",
+  "instructions": "Fill the empty boxes with the right words.",
+  "est_minutes": 6,
+  "scored": true,
+  "points": 2,
+  "hints": [
+    "Read the question again.",
+    "Think about what each choice protects."
+  ],
+  "feedback": {
+    "correct": "Yes. That is right.",
+    "incorrect": "Not quite. Look at the hint and try again."
+  },
+  "a11y": {
+    "keyboard_ok": true,
+    "text_alternative": "1. Receive an email. 2. Ask: does it look suspicious? 3. If yes, report it. 4. If no, read it as normal. 5. Done.",
+    "read_aloud": true
+  },
+  "fallback_text": "Complete the reporting flow. Fill the empty boxes with the right words. (Printable version: work through the items in order and check with the key.)",
+  "data": {
+    "nodes": [
+      {
+        "id": "n1",
+        "label": "Receive email",
+        "shape": "start"
+      },
+      {
+        "id": "n2",
+        "label": "Looks suspicious?",
+        "shape": "decision"
+      },
+      {
+        "id": "n3",
+        "label": "Report it",
+        "shape": "process"
+      },
+      {
+        "id": "n4",
+        "label": "Read as normal",
+        "shape": "process"
+      },
+      {
+        "id": "n5",
+        "label": "Done",
+        "shape": "end"
+      }
+    ],
+    "edges": [
+      {
+        "from": "n1",
+        "to": "n2"
+      },
+      {
+        "from": "n2",
+        "to": "n3",
+        "label": "yes"
+      },
+      {
+        "from": "n2",
+        "to": "n4",
+        "label": "no"
+      },
+      {
+        "from": "n3",
+        "to": "n5"
+      },
+      {
+        "from": "n4",
+        "to": "n5"
+      }
+    ],
+    "exercise": {
+      "kind": "fill",
+      "hidden": [
+        "n3",
+        "n4"
+      ],
+      "choices": [
+        "Report it",
+        "Read as normal",
+        "Forward to everyone"
+      ]
+    }
+  },
+  "solution": {
+    "hidden": {
+      "n3": "Report it",
+      "n4": "Read as normal"
+    }
+  }
+}
