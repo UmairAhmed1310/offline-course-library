@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
 export const upSql = readFileSync(join(dir, '0001_tenant_membership.up.sql'), 'utf8');
 export const downSql = readFileSync(join(dir, '0001_tenant_membership.down.sql'), 'utf8');
+export const up2Sql = readFileSync(join(dir, '0002_tenant_authorisation.up.sql'), 'utf8');
+export const down2Sql = readFileSync(join(dir, '0002_tenant_authorisation.down.sql'), 'utf8');
 
 export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_members'];
 
@@ -15,12 +17,13 @@ export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_membe
 export async function freshDb() {
   const db = new PGlite();
   await db.exec(upSql);
+  await db.exec(up2Sql);
   const t = {};
   for (const slug of ['tenant-a', 'tenant-b']) {
     t[slug] = (await db.query(`insert into app.tenants (slug, name) values ($1, $2) returning id`, [slug, slug.toUpperCase()])).rows[0].id;
   }
   const u = {};
-  for (const sub of ['u1', 'u2', 'u3']) {
+  for (const sub of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6']) {
     u[sub] = (await db.query(`insert into app.users (auth_issuer, auth_subject) values ('https://idp.example.test', $1) returning id`, [sub])).rows[0].id;
   }
   const m = {};
@@ -30,12 +33,17 @@ export async function freshDb() {
   await mk('a_admin', t['tenant-a'], u.u1, 'org_admin');
   await mk('a_learner', t['tenant-a'], u.u2, 'learner');
   await mk('b_learner', t['tenant-b'], u.u3, 'learner');
+  await mk('b_admin', t['tenant-b'], u.u4, 'org_admin');
+  await mk('a_instructor', t['tenant-a'], u.u5, 'instructor');
+  await mk('a_learner2', t['tenant-a'], u.u6, 'learner');
   const g = {};
-  for (const [k, tenant, name] of [['a_class', t['tenant-a'], 'Class A1'], ['b_class', t['tenant-b'], 'Class B1']]) {
+  for (const [k, tenant, name] of [['a_class', t['tenant-a'], 'Class A1'], ['a_class2', t['tenant-a'], 'Class A2'], ['b_class', t['tenant-b'], 'Class B1']]) {
     g[k] = (await db.query(`insert into app.groups (tenant_id, kind, name) values ($1, 'class', $2) returning id`, [tenant, name])).rows[0].id;
   }
   await db.query(`insert into app.group_members (tenant_id, group_id, membership_id) values ($1, $2, $3)`, [t['tenant-a'], g.a_class, m.a_learner]);
   await db.query(`insert into app.group_members (tenant_id, group_id, membership_id) values ($1, $2, $3)`, [t['tenant-b'], g.b_class, m.b_learner]);
+  await db.query(`insert into app.group_members (tenant_id, group_id, membership_id) values ($1, $2, $3), ($1, $4, $5)`, [t['tenant-a'], g.a_class, m.a_instructor, g.a_class2, m.a_learner2]);
+  db.fx = { t, u, m, g };
   return { db, t, u, m, g };
 }
 
@@ -53,3 +61,15 @@ export async function as(db, role, tenantId, fn) {
 export async function errorOf(fn) {
   try { await fn(); return null; } catch (e) { return String(e.message || e); }
 }
+
+// Start a request the way the API will: as app_request, with the context derived by app.begin_request.
+export async function asMember(db, userId, tenantId, fn) {
+  return db.transaction(async (tx) => {
+    await tx.exec('set local role app_request');
+    await tx.query('select app.begin_request($1, $2)', [userId, tenantId]);
+    return fn(tx);
+  });
+}
+// Shortcuts for the fixture's admin of tenant 'a' or 'b'.
+export const asAdmin = (db, which, fn) =>
+  asMember(db, which === 'a' ? db.fx.u.u1 : db.fx.u.u4, db.fx.t[which === 'a' ? 'tenant-a' : 'tenant-b'], fn);
