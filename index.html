@@ -662,6 +662,66 @@ async function pkHashes(entries,sha256){ // sha256(Uint8Array)->Promise<hex>. Re
   let h;try{h=await sha256(e.data)}catch(x){out.push({code:'HASH_FAILED',path:a.path,msg:'The hash could not be computed.'});continue}
   if(h!==a.sha256)out.push({code:'HASH_MISMATCH',path:a.path,msg:'The file does not match its sha256 in the manifest.'})}
  return out}
+/* INT-03: embed protocol olib-embed/1 (docs/EMBED-PROTOCOL.md). Pure: no DOM, no window, no storage.
+   NOT WIRED: nothing in the app calls these functions yet. Embed mode needs INT-01 (launch code) and INT-02 (parent-origin policy) first, so this changes no behaviour.
+   Rules: exact origins only (no wildcard, https only, http only for localhost when dev is true); a message is accepted only from the expected source AND an allowed origin;
+   exact keys, exact versions, a fixed event list per direction, a strict payload per event, no free text, own data properties only; replies never echo what the sender wrote. */
+const EM={id:/^[A-Za-z0-9._-]{1,64}$/,view:/^[a-z0-9-]{1,32}$/,loc:/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/,host:/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/,max:2147483647};
+const emInt=(a,b)=>v=>typeof v==='number'&&Number.isInteger(v)&&v>=a&&v<=b,emNum=(a,b)=>v=>typeof v==='number'&&isFinite(v)&&v>=a&&v<=b,emRe=r=>v=>typeof v==='string'&&r.test(v),
+  emEnum=l=>v=>typeof v==='string'&&l.indexOf(v)>=0,emBool=v=>typeof v==='boolean',emList=(f,n)=>v=>Array.isArray(v)&&v.length>=1&&v.length<=n&&v.every(f);
+const EMBED={
+  toParent:{ // the embedded app tells the parent page
+    ready:{req:{versions:emList(emInt(1,99),5)},opt:{}},
+    resize:{req:{height:emInt(0,20000)},opt:{}},
+    navigation:{req:{view:emRe(EM.view)},opt:{course_id:emRe(EM.id)}},
+    'progress-updated':{req:{course_id:emRe(EM.id),percent:emNum(0,100)},opt:{}},
+    'assignment-completed':{req:{assignment_id:emRe(EM.id),course_id:emRe(EM.id),status:emEnum(['completed','passed','not-passed'])},opt:{score_percent:emNum(0,100)}},
+    error:{req:{code:emEnum(['launch_failed','storage_unavailable','unsupported_version','internal']),retryable:emBool},opt:{}}},
+  toApp:{ // the parent page tells the embedded app (display preferences only)
+    init:{req:{locale:emRe(EM.loc),reduce_motion:emBool},opt:{}}}};
+const embedEvents=dir=>EMBED[dir]&&Object.prototype.hasOwnProperty.call(EMBED,dir)?Object.keys(EMBED[dir]):[];
+function embedOrigin(s,dev){ // canonical origin ('https://host' or 'https://host:port'), or '' when it is not an acceptable exact origin
+  if(typeof s!=='string'||s.length>300)return'';
+  s=s.toLowerCase();const m=s.match(/^(https?):\/\/([^\/?#@:\s]+)(?::([0-9]{1,5}))?$/);if(!m)return'';
+  const sch=m[1],h=m[2],p=m[3];let port='';
+  if(p!==undefined){const n=+p;if(n<1||n>65535||/^0/.test(p))return'';if(!((sch==='https'&&n===443)||(sch==='http'&&n===80)))port=':'+n}
+  if(sch==='http')return dev===true&&(h==='localhost'||h==='127.0.0.1')?'http://'+h+port:'';
+  if(h==='localhost')return dev===true?'https://localhost'+port:'';
+  if(h.length>253||!EM.host.test(h)||h.indexOf('.')<0||/^[0-9]+$/.test(h.slice(h.lastIndexOf('.')+1)))return'';
+  return'https://'+h+port}
+function embedAllowlist(list,dev){ // {origins: canonical, unique; rejected: entries that are not acceptable exact origins (shortened)}
+  const origins=[],rejected=[];(Array.isArray(list)?list:[]).forEach(x=>{const o=embedOrigin(x,dev);if(!o)rejected.push(String(x).slice(0,100));else if(origins.indexOf(o)<0)origins.push(o)});return{origins,rejected}}
+const embedTarget=(origin,allow,dev)=>{const o=embedOrigin(origin,dev);return o&&embedAllowlist(allow,dev).origins.indexOf(o)>=0?o:''}; // the only value to pass as targetOrigin; '' means do not send; never '*'
+const emPlain=x=>{if(Object.prototype.toString.call(x)!=='[object Object]')return false;const q=Object.getPrototypeOf(x);return q===null||Object.getPrototypeOf(q)===null};
+function emRead(o){ // own data properties of a plain object, copied onto a bare object; null if it has symbols or getters or is not plain
+  if(!emPlain(o)||Object.getOwnPropertySymbols(o).length)return null;
+  const r=Object.create(null);for(const k of Object.keys(o)){const d=Object.getOwnPropertyDescriptor(o,k);if(!d||!('value' in d))return null;r[k]=d.value}return r}
+const emHas=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),emNo=(code,why)=>({ok:false,code,why});
+function emShape(data,dir){ // shape check only (no origin, no source, no replay check); ok:true gives a clean copy in msg
+  if(!emHas(EMBED,dir))return emNo('bad_dir','unknown direction');
+  const m=emRead(data);if(!m)return emNo('foreign','not a plain object');
+  if(m.type!=='olib-embed')return emNo('foreign','not an olib-embed message');
+  const ks=Object.keys(m);if(ks.length!==5||['type','v','event','seq','payload'].some(k=>!emHas(m,k)))return emNo('bad_shape','keys must be exactly type, v, event, seq, payload');
+  if(typeof m.v!=='number'||!Number.isInteger(m.v)||m.v<1)return emNo('bad_shape','v must be a whole number from 1');
+  if(m.v!==1)return emNo('unsupported_version','only version 1 is understood');
+  if(typeof m.event!=='string'||!emHas(EMBED[dir],m.event))return emNo(embedEvents(dir==='toApp'?'toParent':'toApp').indexOf(m.event)>=0?'wrong_direction':'unknown_event','event not allowed in this direction');
+  if(!emInt(0,EM.max)(m.seq))return emNo('bad_seq','seq must be a whole number from 0 to 2147483647');
+  const sp=EMBED[dir][m.event],pl=emRead(m.payload);if(!pl)return emNo('bad_payload','payload must be a plain object');
+  const out={};
+  for(const k of Object.keys(pl)){if(!emHas(sp.req,k)&&!emHas(sp.opt,k))return emNo('bad_payload','unexpected field')}
+  for(const g of [sp.req,sp.opt])for(const k of Object.keys(g)){
+    if(!emHas(pl,k)){if(g===sp.req)return emNo('bad_payload','missing field '+k);continue}
+    if(!g[k](pl[k]))return emNo('bad_payload','invalid field '+k);out[k]=Array.isArray(pl[k])?pl[k].slice():pl[k]}
+  return{ok:true,msg:{type:'olib-embed',v:1,event:m.event,seq:m.seq,payload:out}}}
+/* ev = {data, origin, fromExpected}: fromExpected is true only when event.source is the window we expect (the parent for the app; the embedded frame for the parent).
+   ctx = {allow: [origins], dir: 'toApp' (app receiving) or 'toParent' (parent receiving), lastSeq (optional: last accepted seq from this sender), dev}.
+   Failure codes: bad_source, bad_origin, foreign (drop silently), bad_shape, unsupported_version, unknown_event, wrong_direction, bad_seq, bad_payload, replay, bad_dir. */
+function embedAccept(ev,ctx){
+  const c=ctx||{};if(!ev||ev.fromExpected!==true)return emNo('bad_source','not from the expected window');
+  const o=embedOrigin(ev.origin,c.dev);if(!o||o!==ev.origin||embedAllowlist(c.allow,c.dev).origins.indexOf(o)<0)return emNo('bad_origin','origin not allowed');
+  const r=emShape(ev.data,c.dir);if(!r.ok)return r;
+  if(Number.isInteger(c.lastSeq)&&r.msg.seq<=c.lastSeq)return emNo('replay','seq not newer than the last accepted one');return r}
+function embedMake(dir,event,payload,seq){return emShape({type:'olib-embed',v:1,event,seq,payload},dir)} // build a message; it is checked by the same rules the receiver uses
 /* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
    - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
    - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
@@ -689,6 +749,36 @@ function backupNoticeText(nt,last){
   if(nt.reason==='age')return'Your last backup is '+nt.days+' day'+(nt.days===1?'':'s')+' old.';
   const k=Math.max(0,bkNum(nt.n)-bkNum(bkObj(last)?last.n:0));
   return'You have made '+k+' new progress item'+(k===1?'':'s')+' since your last backup.'}
+// T1.10: storage helpers. They take the browser's storage object as a parameter (no globals), so they are pure enough to test with fakes.
+// fmtBytes: 1536 -> "1.5 KB"; empty string for anything that is not a non-negative number.
+function fmtBytes(n){if(typeof n!=='number'||!Number.isFinite(n)||n<0)return'';
+  const u=['B','KB','MB','GB','TB'];let i=0,x=n;while(x>=1024&&i<u.length-1){x/=1024;i++}
+  return(i===0||x>=10?Math.round(x):Math.round(x*10)/10)+' '+u[i]}
+// est = {usage,quota} (bytes) or missing; persisted = true | false | undefined (unknown). low = at least 80% of the quota is used.
+function storageSummary(est,persisted){
+  const e=bkObj(est)?est:{},u=typeof e.usage==='number'&&Number.isFinite(e.usage)&&e.usage>=0?e.usage:null,q=typeof e.quota==='number'&&Number.isFinite(e.quota)&&e.quota>0?e.quota:null,
+    pct=u!==null&&q!==null?Math.min(100,Math.round(u/q*100)):null;
+  return{persist:persisted===true?true:persisted===false?false:null,usage:u,quota:q,pct,usageText:fmtBytes(u===null?NaN:u),quotaText:fmtBytes(q===null?NaN:q),low:pct!==null&&pct>=80}}
+// Reads the current state without asking for anything. st = the browser's storage manager or undefined. Never throws.
+async function readStorage(st){
+  const out={supported:!!st,canPersist:!!st&&typeof st.persist==='function',persisted:undefined,est:null};
+  if(!st)return out;
+  try{if(typeof st.persisted==='function'){const p=await st.persisted();if(typeof p==='boolean')out.persisted=p}}catch(e){}
+  try{if(typeof st.estimate==='function'){const e=await st.estimate();if(bkObj(e))out.est={usage:e.usage,quota:e.quota}}}catch(e){}
+  return out}
+// Asks the browser to keep the data. Resolves 'already' | 'granted' | 'denied' | 'unsupported' | 'error'. Never throws. A grant is a best effort, not a backup.
+async function requestPersist(st){
+  if(!st||typeof st.persist!=='function')return'unsupported';
+  try{
+    if(typeof st.persisted==='function'&&await st.persisted()===true)return'already';
+    return(await st.persist())===true?'granted':'denied'}
+  catch(e){return'error'}}
+function persistText(state){
+  if(state==='granted')return'The browser agreed to keep this app\u2019s data. That makes it less likely to be cleared when space is low. It does not protect against you clearing the site data, and it is not a backup.';
+  if(state==='already')return'The browser is already keeping this app\u2019s data. This is not a backup.';
+  if(state==='denied')return'The browser did not agree. It may clear this app\u2019s data when space is low. Make backups regularly; the reminder now comes after 7 days.';
+  if(state==='unsupported')return'This browser does not offer this option. Make backups regularly.';
+  return'The request failed and nothing changed. Make backups regularly.'}
 // Plain-language lines for the restoreBackup report.
 function restoreSummary(rep){const r=bkObj(rep)?rep:{},n=k=>bkNum(r[k]),pl=(x,a,b)=>x+' '+(x===1?a:b),L=[];
   if(r.mode==='replace')L.push('Everything on this device was replaced by the backup: '+pl(n('addedProfiles'),'profile','profiles')+' and '+pl(n('addedCourses'),'course','courses')+'.');
@@ -870,7 +960,7 @@ function impNew(){
 // State: V.imp (kind 'backup': {name,r:validateBackup result} or {name,bad}), V.bkmode ('merge'|'replace'), V.bkc (replace confirmed),
 // V.bkmsg ({ok,t}: result of "Back up everything"), V.bkdone ({ok,lines,safety,saved} or {ok:false,err}: result of a restore), V.bkbusy.
 const plr=(n,a,b)=>n+' '+(n===1?a:b);
-function bkNoticeHTML(){const last=S.cfg.lastBackup,t=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last);
+function bkNoticeHTML(){const last=S.cfg.lastBackup,t=backupNoticeText(backupNotice(last,S.prog,Date.now(),V.per),last);
   return t?`<p class='toast w'>${esc(t)} <button data-a='nav' data-id='bk'>Back up now</button></p>`:''}
 function restoreHTML(){
   const d=V.bkdone,p=V.imp&&V.imp.kind==='backup'?V.imp:null;let h='';
@@ -891,12 +981,30 @@ function restoreHTML(){
   if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
   return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
 function bkHTML(){
-  const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last),m=V.bkmsg;
+  const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),V.per),last),m=V.bkmsg;
   return`<h2>Backup and restore</h2><p>Your courses and progress are stored only in this browser. Clearing the site data, a browser clean-up or losing this device deletes them. A backup file is the only copy that survives that, so save one regularly and keep it somewhere safe.</p>`+
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
+  storageHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
+function storageHTML(){
+  const s=storageSummary(V.est,V.per),m=V.permsg;
+  let h=`<h3>Storage on this device</h3><p>Kept by the browser: <b>${s.persist===true?'yes':s.persist===false?'no':'not known'}</b>. ${s.persist===true?'The browser has agreed not to clear this app\u2019s data when space is low.':s.persist===false?'The browser may clear this app\u2019s data when space is low, so the backup reminder comes after 7 days instead of 14.':'This browser does not say.'}</p>`;
+  h+=s.usageText?`<p>About ${esc(s.usageText)} used${s.quotaText?` of about ${esc(s.quotaText)} that the browser allows for this site (${s.pct}%)`:''}. These are the browser\u2019s estimates.</p>`:`<p class='mut'>This browser does not report how much storage is used.</p>`;
+  if(s.low)h+=`<p class='wn'>⚠ Storage is nearly full. Make a backup and remove courses you no longer need.</p>`;
+  if(V.pcan&&s.persist!==true)h+=`<div class='row'><button data-a='bkper' ${V.perbusy?'disabled':''}>${V.perbusy?'Asking the browser…':'Ask the browser to keep this data'}</button></div>`;
+  if(m)h+=`<p class='toast${m.state==='granted'||m.state==='already'?'':' w'}'>${esc(persistText(m.state))}</p>`;
+  return h+`<p class='mut'>Even when the browser keeps the data, clearing the site data or losing this device still deletes it. Only a backup file survives that.</p>`}
+async function refreshStorage(){
+  const r=await readStorage(typeof navigator!=='undefined'?navigator.storage:undefined),changed=V.per!==r.persisted;
+  V.per=r.persisted;V.est=r.est;V.pcan=r.canPersist;
+  if(V.n==='bk'||changed)render()}
+async function bkPersist(){
+  if(V.perbusy)return;V.perbusy=1;V.permsg=null;render();
+  try{const state=await requestPersist(typeof navigator!=='undefined'?navigator.storage:undefined);await refreshStorage();V.permsg={state}}
+  catch(e){V.permsg={state:'error'}}
+  finally{V.perbusy=0;render()}}
 async function bkRestore(){
   const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
   const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
@@ -1004,7 +1112,7 @@ const isQ=e=>/^q\d+$/.test(e.name||'');
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render()}
+  if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;render()}
   else if(a==='tab'){V.tab=id;V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;render()}
   else if(a==='info'){V.n='help';V.hp=id;render()}
@@ -1015,6 +1123,7 @@ document.addEventListener('click',async e=>{
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
   else if(a==='bkmake'){await bkMake()}
+  else if(a==='bkper'){await bkPersist()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
     const i=S.courses.findIndex(x=>x.id===c.id),o=S.courses[i];if(o){c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);await save();V.imp=null;V.n='lib';render()}
   else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
@@ -1146,7 +1255,7 @@ function addInfo(){
   // T1.2b migration (replaces the T1.2 block, which never changed anything): for EVERY profile, a module without scored questions is marked done when a later module has progress. New flag name, because S.migratedEmptyPool is already true on devices that loaded the PR #5 build. S.migEmptyPool2.marked lists every mark added, so it can be undone by hand.
   if(!S.migEmptyPool2){try{const now=Date.now(),marked=migrateEmptyPoolDone(S.prog,S.courses,pool,now);S.migEmptyPool2={t:now,marked};await save()}catch(e){console.error('T1.2b migration skipped:',e)}}
 
-  render();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
+  render();refreshStorage();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
 </script>
 <script>
 /* Offline shell: cache the page so a hosted copy still opens without a network (T1.13a).
