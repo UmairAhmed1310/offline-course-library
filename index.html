@@ -187,6 +187,11 @@ function selfItems(qs,m,n,seen){
   const r=a.filter(q=>!sn.includes(k(q))).concat(a.filter(q=>sn.includes(k(q))));
   return n==null?r:r.slice(0,Math.max(0,n));
 }
+/* T1.3b: how many self-check items a test adds after its scored questions: a module recap (m given) or a course practice test. Never scored. One place to change it. */
+const SELF_N={mod:2,course:3};
+const selfRun=(qs,m,seen)=>selfItems(qs,m,m?SELF_N.mod:SELF_N.course,seen);
+/* T1.3b: the model answer of a self-check item for the results. The key's Answer column holds a generic label for these ("Model answer", "Rubric", "Tests"); that is not an answer, so only the reason or criteria (why) is shown then. */
+const selfModel=q=>{const a=String((q&&q.ans)||'').trim();return{lead:/^(model answers?|rubric|tests?|n\/a|-)?$/i.test(a)?'':a,why:String((q&&q.why)||'').trim()}};
 const shuf=a=>{a=a.slice();for(let i=a.length;i>1;i--){const j=Math.floor(Math.random()*i);[a[i-1],a[j]]=[a[j],a[i-1]]}return a};
 function pick(pool,n,seen,lv){
   const k=q=>q.uid||q.n,fr=a=>shuf(a.filter(q=>!seen.includes(k(q)))).concat(shuf(a.filter(q=>seen.includes(k(q)))));
@@ -953,7 +958,7 @@ function heroHTML(c){
   return`<div class='hero'><div class='row'><span class='xp'>⭐ ${st}/${m.length*3}</span><span class='xp'>🔥 ${xp} XP</span><span class='xp'>🏅 ${lv}</span><span class='mut'>${n} of ${m.length} modules complete · ${p}% covered</span></div><span class='bar'><i style='width:${p}%'></i></span><div class='path'>${m.map((s,i)=>{const d=cp.done[s.id],u=unl(c,s);return`<span class='pill ${d?'d':u?'c':''}' title='${esc(s.title)}'>${d?'★'.repeat(Math.max(1,stars((cp.rec[s.id]||{}).best||0))):u?i+1:'🔒'}</span>`}).join('')}</div></div>`}
 function testHTML(c){
   if(V.res)return resHTML(c,V.res);
-  if(V.run)return formHTML({qs:V.run.qs,d:V.run.d||{},conf:V.run.conf});
+  if(V.run)return formHTML({qs:V.run.qs,self:V.run.self||[],d:V.run.d||{},conf:V.run.conf});
   const p=c.qs.filter(q=>q.scored),t=p.some(q=>q.bloom);
   if(!p.length)return'<p class="mut">This course has no questions that can be scored.</p>';
   return`<h2>Practice test</h2><p>Each test draws <b>${Math.min(30,p.length)}</b> random questions from a pool of <b>${p.length}</b>, in random order. Questions you have not seen come first.</p><div>`+DIFF.map((d,i)=>`<button data-a='start' data-id='${i}' data-help='difficulty' ${t?'':'disabled'}>${d.i} ${d.n} · about ${Math.round(d.hi*100)}% higher-order</button> `).join('')+`<button class='pri' data-a='start' data-id='-1'>🎲 Mixed (all levels)</button></div>`+(t?'':`<p class='mut'>Difficulty levels need Bloom’s-level tags (Schema v1). This course has none, so only Mixed is available.</p>`)}
@@ -965,17 +970,19 @@ function readOld(c){
   return`<input id="f" placeholder="Search inside this course" aria-label="Search inside this course" value="${esc(V.f)}"><div class="split"><nav>${ss.map(x=>`<button class="nav${x===s?' on':''}" data-a="sec" data-id="${esc(x.id)}">${x.kind==='module'&&cp.done[x.id]?'✔ ':''}${esc(x.title)}</button>`).join('')}</nav><article>${s?`<h2>${esc(s.title)}</h2>`+md(s.md)+(s.kind==='module'?`<p><button data-a="done" data-id="${esc(s.id)}">${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`:''):'<p class="mut">No section matches.</p>'}</article></div>`;
 }
 function formHTML(c){
-  if(!c.qs.length)return'<p class="mut">This course has no practice questions.</p>';
-  const sc=c.qs.filter(q=>q.scored).length;
-  return`<p class="mut">${sc} of ${c.qs.length} questions are scored by rules. The others are self-check items. Select-two questions need both answers.</p>`+c.qs.map(q=>{
+  const sf=c.self||[];
+  if(!c.qs.length&&!sf.length)return'<p class="mut">This course has no practice questions.</p>';
+  /* T1.3b: scored questions first, then the self-check ones in their own section; same fieldset for both. */
+  const fs=qs=>qs.map(q=>{
     const own=Object.keys(q.opts).length>=4&&(q.type==='mcq'||q.type==='select-two'),d=c.d||{};
-    return`<fieldset><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
+    return`<fieldset><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('');
+  return`<p class="mut">${c.qs.length} ${c.qs.length===1?'question is':'questions are'} scored by rules.${sf.length?' '+sf.length+' self-check '+(sf.length===1?'question follows':'questions follow')+' (not scored).':''} Select-two questions need both answers.</p>`+fs(c.qs)+(sf.length?`<h3 id="selfh">Self-check (not scored)</h3><p class="mut">Answer in your own words. After you submit you can compare your answer with the model answer. These questions never change your score and can be left empty.</p>`+fs(sf):'')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
 }
 function resHTML(c,r){
   const dm=Object.entries(r.dom).map(([d,[g,m]])=>`<tr><td>${esc(d)}</td><td>${g} / ${m}</td></tr>`).join('');
   return`${banner(r)}<h2>Score: ${r.got} / ${r.max}</h2><p class="mut">Judge: rules. Self-check items are not included.${r.miss.some(q=>q.na)?' '+r.miss.filter(q=>q.na).length+' not answered (scored as incorrect).':''}</p><table><tr><th>Domain</th><th>Correct</th></tr>${dm}</table>`+
   (r.miss.length?'<h3>To review</h3>'+r.miss.map(q=>`<p><b>Q${q.n}</b> — ${q.na?(q.given?'Not answered (“'+esc(q.given)+'” is not a number)':'Not answered'):'your answer: '+esc(q.given||'none')}. Correct: ${esc(q.ans)}.<br>${inl(q.why)}</p>`).join(''):'<p class="ok">Every scored answer was correct.</p>')+
-  (r.self.length?'<h3>Self-check items</h3>'+r.self.map(q=>`<details><summary>Q${q.n}: compare with the model answer</summary><p>${inl(q.ans)}. ${inl(q.why)}</p></details>`).join(''):'')+
+  (r.self.length?'<h3>Self-check items (not scored)</h3><p class="mut">Compare your own answer with the model answer. These items do not change your score.</p>'+r.self.map(q=>{const m=selfModel(q);return`<details><summary>Q${q.n}: ${inl(q.stem)}</summary><p><b>Your answer:</b> ${q.given?esc(q.given):'<i>none written</i>'}</p><p><b>Model answer or criteria:</b> ${m.lead||m.why?(m.lead?inl(m.lead)+(m.why?'. ':''):'')+(m.why?inl(m.why):''):'<i>none given in the course</i>'}</p></details>`}).join(''):'')+
   '<p><button data-a="again">Try again</button></p>';
 }
 function histHTML(c){
@@ -1192,6 +1199,8 @@ function render0(){
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
+/* T1.3b: what the learner wrote or picked for a self-check item (read from the form, trimmed). Only shown back to them in the results; never graded or stored. */
+function selfGiven(q){const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];if(!els.length)return'';return(els[0].type==='radio'||els[0].type==='checkbox'?els.filter(x=>x.checked).map(x=>x.value).join(', '):els[0].value).trim()}
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
@@ -1215,13 +1224,16 @@ document.addEventListener('click',async e=>{
     V.run.qs.forEach(q=>{
       const els=[...document.querySelectorAll(`[name="q${q.n}"]`)],val=q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value);
       const ok=grade(q,val),d=(r.dom[q.dom||'General']??=[0,0]);r.max++;d[1]++;if(ok){r.got++;d[0]++}else r.miss.push({...q,given:Array.isArray(val)?val.join(', '):val,na:ok===null})});
-    const cp=CP(c.id),p=r.max?Math.round(100*r.got/r.max):0;r.pct=p;r.scope=V.run.scope;V.run.qs.forEach(q=>{const k=q.uid||q.n;if(!cp.seen.includes(k))cp.seen.push(k)});
+    const cp=CP(c.id),p=r.max?Math.round(100*r.got/r.max):0;r.pct=p;r.scope=V.run.scope;
+    /* T1.3b: self-check items are shown back after the scored result and never counted: r.max, r.got, r.dom, r.miss, cp.rec and cp.att stay scored-only. Their ids join the existing cp.seen so the next run offers other ones first. */
+    r.self=(V.run.self||[]).map(q=>({...q,given:selfGiven(q)}));
+    V.run.qs.concat(V.run.self||[]).forEach(q=>{const k=q.uid||q.n;if(!cp.seen.includes(k))cp.seen.push(k)});
     if(V.run.scope){const m=c.secs.find(x=>x.id===V.run.scope),o=cp.rec[m.id]||{best:0,tries:0};o.tries++;o.best=Math.max(o.best,p);cp.rec[m.id]=o;if(p>=80){const nw=!cp.done[m.id];cp.done[m.id]=1;cp.dt[m.id]??=Date.now();r.ok=1;if(nw)r.msg='🎉 Module complete! +'+(10+15*stars(p))+' XP'}}
     else cp.att.push({t:Date.now(),got:r.got,max:r.max,ev:'rules-0.2',lv:V.run.lv,run:cp.run});
     const am=chkAch(c);if(am)r.msg=(r.msg?r.msg+' ':'')+am;await save();V.res=r;V.run=null;render();window.scrollTo(0,0)}
   else if(a==='again'){V.res=null;V.run=null;render()}
-  else if(a==='start'){const c=C(),p=c.qs.filter(q=>q.scored);V.run={qs:pick(p,Math.min(30,p.length),CP(c.id).seen,+id<0?null:DIFF[+id].hi),scope:null,lv:+id};V.res=null;render()}
-  else if(a==='recap'){const c=C(),s=c.secs.find(x=>x.id===id),p=pool(c,s);V.run={qs:pick(p,Math.min(10,p.length),CP(c.id).seen,null),scope:id};V.tab='test';V.res=null;render();window.scrollTo(0,0)}
+  else if(a==='start'){const c=C(),p=c.qs.filter(q=>q.scored);V.run={qs:pick(p,Math.min(30,p.length),CP(c.id).seen,+id<0?null:DIFF[+id].hi),self:selfRun(c.qs,null,CP(c.id).seen),scope:null,lv:+id};V.res=null;render()}
+  else if(a==='recap'){const c=C(),s=c.secs.find(x=>x.id===id),p=pool(c,s);V.run={qs:pick(p,Math.min(10,p.length),CP(c.id).seen,null),self:selfRun(c.qs,s,CP(c.id).seen),scope:id};V.tab='test';V.res=null;render();window.scrollTo(0,0)}
   else if(a==='fn'){jump(1)}else if(a==='fp'){jump(-1)}
   else if(a==='exp'){const d=new Date().toISOString().slice(0,10),pn=slug(S.profiles.find(p=>p.id===S.active).name);if(id==='backup'){dlf('progress-backup-'+pn+'-'+d+'.json',backupProg(S.prog,S.profiles,S.active))}else{const o={cats:['categories.md',catsMd(S.cats)],roads:['roadmaps.md',roadsMd(S.roads)],prog:['progress-'+pn+'-'+d+'.md',progMd()],lib:['library-index.md',libMd()]}[id];dlf(o[0],o[1])}}
   else if(a==='tpl'){dlf(id==='cats'?'categories-template.md':'roadmap-template.md',TPL[id])}

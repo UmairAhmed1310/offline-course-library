@@ -145,9 +145,9 @@ test.describe('Offline Course Library E2E', () => {
     await page.click('[data-a="start"][data-id="-1"]');
     await page.waitForTimeout(200);
 
-    // Should render questions (4 questions in sample: 3 scored + 1 self-check)
+    // Should render questions (sample: 4 scored + 1 self-check, T1.3b)
     const fieldsets = page.locator('#app fieldset');
-    await expect(fieldsets).toHaveCount(4);
+    await expect(fieldsets).toHaveCount(5);
   });
 
   test('diagnostic runs', async ({ page }) => {
