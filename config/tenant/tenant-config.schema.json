@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tenant configuration",
+  "description": "CFG-01. Contract olib-tenant-config/1. Nothing in the app reads this yet. Never put secrets here: the file may be public.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "revision", "product"],
+  "properties": {
+    "schema": { "const": "olib-tenant-config/1" },
+    "revision": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^<>\\u0000-\\u001f]*\\S[^<>\\u0000-\\u001f]*$" },
+        "attribution": { "type": "boolean", "default": true }
+      }
+    },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$", "default": "en" },
+        "timeZone": { "type": "string", "maxLength": 64, "pattern": "^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$", "default": "UTC" }
+      }
+    },
+    "branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "primaryColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#1f5fbf" },
+        "logo": { "type": "string", "maxLength": 200, "pattern": "^$|^assets/([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.(png|webp|svg)$", "default": "" }
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "practiceTests": { "type": "boolean", "default": true },
+        "categories": { "type": "boolean", "default": true },
+        "roadmaps": { "type": "boolean", "default": true }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "passPercent": { "type": "integer", "minimum": 1, "maximum": 100, "default": 80 }
+      }
+    },
+    "embed": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "allowedOrigins": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "default": [],
+          "items": { "type": "string", "maxLength": 300, "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(:[1-9][0-9]{0,3})?$" }
+        }
+      }
+    }
+  }
+}

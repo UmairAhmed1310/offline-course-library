@@ -1,0 +1,8 @@
+{
+  "schema": "olib-tenant-config/1",
+  "revision": 1,
+  "product": { "name": "Example Learning Centre" },
+  "locale": { "language": "en", "timeZone": "Asia/Karachi" },
+  "branding": { "primaryColor": "#14532d" },
+  "embed": { "allowedOrigins": ["https://portal.example.org"] }
+}
