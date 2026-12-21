@@ -722,6 +722,89 @@ function embedAccept(ev,ctx){
   const r=emShape(ev.data,c.dir);if(!r.ok)return r;
   if(Number.isInteger(c.lastSeq)&&r.msg.seq<=c.lastSeq)return emNo('replay','seq not newer than the last accepted one');return r}
 function embedMake(dir,event,payload,seq){return emShape({type:'olib-embed',v:1,event,seq,payload},dir)} // build a message; it is checked by the same rules the receiver uses
+/* ---- PKG-03b: ZIP reader (ADR-0002, option C). Pure: no DOM, no storage, no network, no dependency.
+   zipScan(u8): reads the central directory ONLY, applies every archive-level rule, returns entry facts. It inflates nothing.
+   zipExtract(u8,scan,inflate): inflates each entry with a hard output cap, then checks the size and CRC-32 of the result.
+   zipInflateNative: the default inflate, the browser's DecompressionStream('deflate-raw'). inflate(compressedBytes,maxBytes)->Promise<Uint8Array>.
+   pkOpen(u8,sha256,inflate): scan, extract, then pkVerify. The one call the importer makes. Any failure rejects the whole package; nothing is repaired. ---- */
+const ZP={maxEntry:25e6,maxTotal:1e8,eocdSig:0x06054b50,cdSig:0x02014b50,lfSig:0x04034b50,loc64:0x07064b50};
+let ZCRC=null;
+function zipCrc(u){if(!ZCRC){ZCRC=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xedb88320:c>>>1;ZCRC[n]=c}}
+ let c=-1;for(let i=0;i<u.length;i++)c=(c>>>8)^ZCRC[(c^u[i])&255];return(c^-1)>>>0}
+function zipScan(u){
+ const E=[],er=(code,path,msg)=>E.push({code,path:path||'',msg}),R={errors:E,entries:[]};
+ if(!u||typeof u.length!=='number'||u.length<22){er('ZIP_TOO_SMALL','','The file is too small to be a ZIP archive.');return R}
+ const dv=new DataView(u.buffer,u.byteOffset,u.length),n=u.length;
+ const sig=(p,s)=>p>=0&&p+4<=n&&dv.getUint32(p,true)===s;
+ let p=-1;const lo=Math.max(0,n-22-65535);
+ for(let i=n-22;i>=lo;i--)if(sig(i,ZP.eocdSig)){if(p<0)p=i;else{er('ZIP_EOCD_AMBIGUOUS','','More than one end-of-archive record was found.');return R}}
+ if(p<0){er('ZIP_NO_EOCD','','This is not a ZIP archive (no end-of-archive record).');return R}
+ if(p+22+dv.getUint16(p+20,true)!==n){er('ZIP_TRAILING_DATA','','Extra bytes follow the end-of-archive record, or its comment length is wrong.');return R}
+ if(sig(p-20,ZP.loc64)){er('ZIP_ZIP64','','ZIP64 archives are not accepted.');return R}
+ const disk=dv.getUint16(p+4,true),cdDisk=dv.getUint16(p+6,true),cnt=dv.getUint16(p+10,true),total=dv.getUint16(p+8,true),cdSize=dv.getUint32(p+12,true),cdOff=dv.getUint32(p+16,true);
+ if(disk||cdDisk||cnt!==total){er('ZIP_MULTIDISK','','Archives split over several files are not accepted.');return R}
+ if(cnt===0xffff||cdSize===0xffffffff||cdOff===0xffffffff){er('ZIP_ZIP64','','ZIP64 archives are not accepted.');return R}
+ if(cnt<1||cnt>PK.maxEntries){er('ZIP_COUNT','','The archive has '+cnt+' entries; the limit is '+PK.maxEntries+'.');return R}
+ if(cdOff+cdSize!==p){er('ZIP_CD_BOUNDS','','The central directory is not where the end record says.');return R}
+ let q=cdOff,sum=0;const rng=[];
+ const td=new TextDecoder('utf-8',{fatal:true});
+ for(let i=0;i<cnt;i++){
+  if(q+46>p||!sig(q,ZP.cdSig)){er('ZIP_CD_BAD','','The central directory is damaged (entry '+(i+1)+').');return R}
+  const made=dv.getUint16(q+4,true),flags=dv.getUint16(q+8,true),method=dv.getUint16(q+10,true),crc=dv.getUint32(q+16,true),cs=dv.getUint32(q+20,true),sz=dv.getUint32(q+24,true),nl=dv.getUint16(q+28,true),xl=dv.getUint16(q+30,true),cl=dv.getUint16(q+32,true),dsk=dv.getUint16(q+34,true),ext=dv.getUint32(q+38,true),lo2=dv.getUint32(q+42,true);
+  if(nl>PK.maxPath||q+46+nl+xl+cl>p){er('ZIP_CD_BAD','','An entry name or field is too long or runs past the central directory.');return R}
+  let name;try{name=td.decode(u.subarray(q+46,q+46+nl))}catch(e){er('ZIP_NAME','','An entry name is not valid UTF-8.');return R}
+  q+=46+nl+xl+cl;
+  const e={path:name,size:sz,csize:cs,method,crc,flags,offset:lo2,dir:false,link:false,enc:false,start:0};
+  if(dsk){er('ZIP_MULTIDISK',name,'Archives split over several files are not accepted.');return R}
+  if(cs===0xffffffff||sz===0xffffffff||lo2===0xffffffff){er('ZIP_ZIP64',name,'ZIP64 archives are not accepted.');return R}
+  if(flags&0x2041)e.enc=true; // bit 0 encrypted, bit 6 strong encryption, bit 13 masked local headers
+  if(method!==0&&method!==8){er('ZIP_METHOD',name,'Only stored and deflate entries are accepted (method '+method+').');return R}
+  if(method===0&&cs!==sz){er('ZIP_SIZE',name,'A stored entry has different packed and unpacked sizes.');return R}
+  if(name.charAt(name.length-1)==='/'){e.dir=true;e.path=name.slice(0,-1);if(sz||cs>2){er('ZIP_SIZE',name,'A folder entry holds data.');return R}}
+  if((made>>8)===3){const t=(ext>>>16)&0xf000;if(t!==0&&t!==0x8000&&t!==0x4000)e.link=true} // Unix mode: only regular files and folders
+  if(sz>ZP.maxEntry){er('ZIP_SIZE',name,'An entry claims to unpack to '+sz+' bytes; the limit is '+ZP.maxEntry+'.');return R}
+  sum+=sz;if(sum>ZP.maxTotal){er('ZIP_SIZE','','The archive claims to unpack to more than '+ZP.maxTotal/1e6+' MB.');return R}
+  // the local header must agree with the central directory
+  if(!sig(lo2,ZP.lfSig)||lo2+30>cdOff){er('ZIP_LOCAL_BAD',name,'An entry points to a damaged or missing local header.');return R}
+  const lfl=dv.getUint16(lo2+6,true),lm=dv.getUint16(lo2+8,true),ln=dv.getUint16(lo2+26,true),lx=dv.getUint16(lo2+28,true);
+  if(lo2+30+ln>cdOff){er('ZIP_LOCAL_BAD',name,'A local header runs past the data area.');return R}
+  let lname;try{lname=td.decode(u.subarray(lo2+30,lo2+30+ln))}catch(e2){er('ZIP_NAME',name,'A local name is not valid UTF-8.');return R}
+  if(lname!==name||lm!==method||(lfl&0x2041)!==(flags&0x2041)){er('ZIP_LOCAL_MISMATCH',name,'The local header disagrees with the central directory.');return R}
+  if(!(flags&8)&&(dv.getUint32(lo2+14,true)!==crc||dv.getUint32(lo2+18,true)!==cs||dv.getUint32(lo2+22,true)!==sz)){er('ZIP_LOCAL_MISMATCH',name,'The local header sizes or CRC disagree with the central directory.');return R}
+  e.start=lo2+30+ln+lx;
+  if(e.start+cs>cdOff){er('ZIP_LOCAL_BAD',name,'An entry\'s data runs into the central directory.');return R}
+  rng.push([lo2,e.start+cs]);
+  R.entries.push(e)}
+ if(q!==p){er('ZIP_CD_BAD','','The central directory has unused bytes.');return R}
+ rng.sort((a,b)=>a[0]-b[0]);
+ for(let i=1;i<rng.length;i++)if(rng[i][0]<rng[i-1][1]){er('ZIP_OVERLAP','','Two entries overlap in the archive.');return R}
+ return R}
+async function zipInflateNative(c,max){
+ if(typeof DecompressionStream==='undefined')throw new Error('NO_DEFLATE');
+ let ds;try{ds=new DecompressionStream('deflate-raw')}catch(e){throw new Error('NO_DEFLATE')} // some browsers have DecompressionStream but not the deflate-raw format (Chrome and Edge before 103)
+ const w=ds.writable.getWriter();
+ w.write(c).catch(()=>{});w.close().catch(()=>{});
+ const r=ds.readable.getReader(),out=new Uint8Array(max);let n=0;
+ for(;;){const x=await r.read();if(x.done)break;if(n+x.value.length>max){await r.cancel().catch(()=>{});throw new Error('TOO_BIG')}out.set(x.value,n);n+=x.value.length}
+ return n===max?out:out.subarray(0,n)}
+async function zipExtract(u,scan,inflate){
+ const E=[],out=[];
+ for(const e of scan.entries){
+  const o={path:e.path,size:e.size,csize:e.csize,dir:e.dir,link:e.link,enc:e.enc};
+  if(e.dir||e.link||e.enc){out.push(o);continue} // pkValidate rejects links and encrypted entries; nothing is inflated for them
+  const c=u.subarray(e.start,e.start+e.csize);let d;
+  try{d=e.method===0?c.slice():await inflate(c,e.size)}
+  catch(x){E.push({code:'ZIP_INFLATE',path:e.path,msg:String(x&&x.message)==='NO_DEFLATE'?'This browser cannot unpack compressed packages.':String(x&&x.message)==='TOO_BIG'?'The entry unpacks to more than it declares.':'The entry could not be unpacked (damaged data).'});return{errors:E,entries:out}}
+  if(d.length!==e.size){E.push({code:'ZIP_SIZE_MISMATCH',path:e.path,msg:'The unpacked size differs from the declared size.'});return{errors:E,entries:out}}
+  if(zipCrc(d)!==e.crc){E.push({code:'ZIP_CRC',path:e.path,msg:'The unpacked bytes fail the CRC-32 check.'});return{errors:E,entries:out}}
+  o.data=d;out.push(o)}
+ return{errors:E,entries:out}}
+async function pkOpen(u,sha256,inflate){
+ const s=zipScan(u),bad=(errors)=>({ok:false,errors,warnings:[],files:0,bytes:0,manifest:null,activities:[],assets:[],hashes:[],hashesChecked:false,signature:'not-checked',entries:null});
+ if(s.errors.length)return bad(s.errors);
+ const x=await zipExtract(u,s,inflate||zipInflateNative);
+ if(x.errors.length)return bad(x.errors);
+ const r=await pkVerify(x.entries,sha256);r.entries=r.ok?x.entries:null;return r}
 /* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
    - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
    - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
