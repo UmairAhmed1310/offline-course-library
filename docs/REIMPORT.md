@@ -19,7 +19,7 @@ A question counts as changed if its text, its options, its type, its answer key,
 No choice is asked when no profile on the device has progress in the course.
 
 ### Reset progress for this course
-For **every profile** on this device that has progress in the course: module progress, recap scores, the review schedule, the "seen" marks and the diagnostic result are cleared, and a new attempt starts. This is the same reset as the "Reset this course" button. Practice history and achievements are kept.
+For a **public** course, for **every profile** on this device that has progress in the course (a hidden course: the owner's profile only, see Ownership below): module progress, recap scores, the review schedule, the "seen" marks and the diagnostic result are cleared, and a new attempt starts. This is the same reset as the "Reset this course" button. Practice history and achievements are kept.
 
 ### Keep progress
 Progress is kept for unchanged modules. These are cleared: modules that were removed; modules whose recap questions changed (their old score was earned on other questions); "seen" marks for removed or changed questions; and the learner's diagnostic result if the diagnostic changed. Practice history, achievements and the attempt number are kept.
@@ -29,6 +29,21 @@ If the choice will change any progress record, a checkbox (ticked by default) pr
 
 ### After the import
 The Library screen shows a note saying what was done (reset or kept, how many profiles, the safety copy name) until it is dismissed. If the browser could not save the change, the note says so.
+
+## Ownership (T1.6b)
+Rule from the owner, 21 Dec 2026. A course belongs to the profile that uploaded it (`owner`). Only that profile can replace or reset it.
+- **Another profile importing the same course ID never changes the owner's course.** It gets its own, separate course. Its ID is the original plus `--` and its profile ID, for example `bits-bytes-and-colour--p2` (a number is added if even that is taken, for example `--p2-2`). The preview says so in words.
+- The next time that profile imports the same course, it updates its own copy (the normal re-import above).
+- **Hidden course:** a profile that cannot see it is told only that the ID is "used by a course that is not yours", with no title and no owner. (The ID it shows is the one from the profile's own file, so this reveals that a hidden course with that ID exists on the device, nothing more.)
+- **Reset scope:** public course: every profile with progress in the course. Hidden course: the owner's own progress only; other profiles that unlocked it are never reset, but modules that were removed or whose recap questions changed are cleared from their progress (the Keep rule). The preview tells the owner how many such profiles there are.
+- The library list and the course page show **ID** and **Owner** (the profile's name). If the owner's profile is not on this device (for example after a restore), it says "unknown owner". The library search also matches the ID and the owner's name. Profiles have only a name today; an email or account identity belongs to API-03.
+- No stored field was added. A derived ID is an ordinary course ID, and `owner` was already stored. Existing IDs never change.
+
+### Limits of the ownership rule
+- Roadmap steps find a course by its original ID (then by its alias). A second owner's copy has a different ID, so a roadmap step that names the original ID opens the first visible course with that ID, not necessarily the second owner's copy.
+- Two copies of a course whose Library Data gives the same alias share that alias.
+- Courses overwritten by a different profile before this change are not restored.
+- Backup restore (Merge) is unchanged: a course ID that already exists is kept as it is.
 
 ## Not changed
 The course owner, visibility and hidden-course password are kept as before. Roadmaps and category files, and backup files, are unchanged. No stored field, key or format was added: the helpers only edit the progress records that already exist.
