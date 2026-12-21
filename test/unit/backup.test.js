@@ -37,7 +37,8 @@ const DAY = 864e5;
 const poolOf = (c, m) => c.qs.filter(q => q.scored && (q.mod ? q.mod === m.id : q.dom && q.dom === m.dom));
 
 const committed = (course, owner = 'p1') => ({ ...P(course), cat: 'Uncategorized', imported: 1700000000000, owner, vis: 'public' });
-const sampleCourse = () => committed(parseCourse(example('sample-course.md')).course);
+// T1.12a: parseCourse now adds src and pv; the older tests below are about a course WITHOUT a source, so they are removed here and added back where a test needs them.
+const sampleCourse = () => { const c = committed(parseCourse(example('sample-course.md')).course); delete c.src; delete c.pv; return c; };
 const fullState = () => P({
   profiles: [{ id: 'p1', name: 'Me' }, { id: 'p2', name: 'Sam' }],
   active: 'p2',
@@ -106,6 +107,18 @@ describe('buildBackup and validateBackup: round trip', () => {
     const v = roundTrip(s);
     assert.equal(v.clean.state.courses[0].src, '# Source\n\ntext');
     assert.equal(v.preview.hasSource, true);
+  });
+
+  it('T1.12a: keeps the parser version (pv) of a course, and drops a pv that is not a small whole number', () => {
+    const s = fullState(); s.courses[0].pv = 1;
+    assert.equal(roundTrip(s).clean.state.courses[0].pv, 1);
+    for (const bad of [-1, 1.5, '1', 1e6, null, NaN]) { const t = fullState(); t.courses[0].pv = bad; assert.equal('pv' in roundTrip(t).clean.state.courses[0], false, String(bad)); }
+  });
+
+  it('T1.12a: a course made by parseCourse round-trips with its source and parser version', () => {
+    const s = fullState(); const c = committed(parseCourse(example('sample-course.md')).course); s.courses = [c];
+    const out = roundTrip(s).clean.state.courses[0];
+    assert.equal(out.src, c.src); assert.equal(out.pv, 1);
   });
 
   it('keeps a private course with its salt and password hash, and keeps its owner', () => {
