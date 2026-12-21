@@ -170,8 +170,8 @@ API-01 is complete when: this ADR is Accepted (done on the owner's word, see Sta
 | 2 | Hosting region and data-location requirement of the first customer | Ask the pilot institution before signup; do not guess |
 | 3 | Who holds the service-role or admin credentials, and where they live | One named person at first; stored only in the hosting platform's secret store, never in the repository or the browser |
 | 4 | Backup retention and restore drill | **Own scheduled dump** (free tier has none): daily, 7 dated copies kept outside the project, restore drill before any real data |
-| 5 | First identity provider for the pilot | The institution's own OIDC provider if it has one; otherwise platform email sign-in for the pilot only |
-| 6 | Whether the full backup file keeps diagnostic answer keys | Separate decision (status file risk 7); does not block this ADR, but the sync design above already excludes them |
+| 5 | First identity provider for the pilot | **Decided (21 Dec 2026):** the institution's own OIDC provider if it has one; otherwise platform email sign-in for the pilot only. SAML only when a paying customer requires it |
+| 6 | Whether the full backup file keeps diagnostic answer keys | **Decided (21 Dec 2026): yes, the full backup file may keep them** (it is a learner-held file). The sync design above still excludes them |
 
 ## 10. Sources (retrieved 18 Dec 2026)
 

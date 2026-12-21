@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed.** Needs the owner's decision (section 6) and the security reviewer. No code is changed by this ADR |
+| **Status** | **Accepted (21 Dec 2026):** the owner delegated the choice to the git expert, who took the ADR's own recommendations (section 8). The owner reports that the security reviewer approved the PR that merged this ADR. No code is changed by this ADR |
 | **Date** | 21 December 2026 |
 | **Task** | PKG-03b, step 1 (blueprint Phase 2, section 5.3). Follows PKG-03a (`pkValidate`, merged at `b882d76`) |
 | **Decision owner** | The owner |
@@ -75,3 +75,13 @@ Why not A or B: tests 1, 3 and 4 show that the library API hides exactly the fac
 - Real-browser behaviour of `DecompressionStream` on iOS Safari and on older Android WebViews. caniuse figures must be rechecked before decision 3.
 - fflate on archives larger than 100 MB, ZIP64 and archives with a comment or a prefix (self-extracting stubs).
 - Any claim of security: this is a design proposal with the experiments above.
+
+## 8. Decisions (21 December 2026)
+
+The owner asked for the best option on each open item. These follow the recommendations in sections 4 and 6. The owner may overrule any of them; a change is a new dated line here.
+
+1. **Reader and inflate: option C, with option D as the documented fallback.** Our own central-directory reader in CORE, inflate with the native `DecompressionStream('deflate-raw')`, no new dependency. fflate is added (one pinned version, file sha256 recorded in `docs/`) only if the browser matrix (RT-08) shows a supported device without `deflate-raw`.
+2. **Worker: a same-origin worker file, not a Blob worker.** The CSP direction for T1.16 is `worker-src 'self'` with no `blob:`, because `blob:` lets the page create its own scripts. Order of work: first the reader as a pure function that runs without a worker; then the worker file and its shell-list entry in `sw.js` as a separate gate-file task, reviewed on its own.
+3. **Browsers: detect the feature, do not sniff versions.** If `DecompressionStream('deflate-raw')` is missing, the import screen says so and plain Markdown courses keep working. The floor is what RT-08 confirms. The figures in section 3 (Chrome and Edge 80, Firefox 113, Safari 16.4) are **[recheck]** on caniuse before the reader is merged.
+4. **Limits in `pkValidate`** (400 entries, 100:1 ratio, 1 MB per JSON file, 5 MB for `course.md`) are accepted as pilot defaults and checked against the generator's real packages before PKG-04.
+5. **Package signing key (PKG-03 and API-05):** the project owner holds the root publishing key. It lives offline (hardware token or encrypted offline storage) and never in the repository, CI, the browser or a vendor dashboard. The public key is committed with a key id and shipped in the app and the registry. Rotation: a second key id, introduced in a release signed by the first. Revocation: a list kept in the registry (API-05). For the pilot the owner signs first-party packages by hand at release time. The algorithm (Ed25519 or ECDSA P-256) is fixed in the API-05 card after a WebCrypto support check **[recheck]**. Packages that are not signed stay untrusted and follow the blueprint rules; this ADR does not relax them.
