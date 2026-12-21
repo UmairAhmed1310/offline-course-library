@@ -1149,8 +1149,27 @@ function addInfo(){
   render();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
 </script>
 <script>
-/* Offline shell: cache the page so a hosted copy still opens without a network. */
-if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
+/* Offline shell: cache the page so a hosted copy still opens without a network (T1.13a).
+   The new worker takes over as soon as it is installed. The page only OFFERS a reload; it never reloads by itself,
+   because that would lose an answer that has not been submitted yet. */
+if('serviceWorker' in navigator){
+  var swHad=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(swHad)offerReload();swHad=true});
+  addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').then(function(reg){
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})})
+  }).catch(function(){})});
+}
+function offerReload(){
+  if(document.getElementById('upd'))return;
+  var p=document.createElement('p'),go=document.createElement('button'),later=document.createElement('button');
+  p.id='upd';p.className='toast';p.setAttribute('role','status');
+  p.appendChild(document.createTextNode('A new version of the app is ready. Reload to use it. Your saved progress is kept, but an answer you have not submitted yet would be lost, so finish what you are doing first. '));
+  go.textContent='Reload now';later.textContent='Later';
+  go.onclick=function(){go.disabled=true;Promise.resolve(typeof save==='function'?save():0).catch(function(){}).then(function(){location.reload()})};
+  later.onclick=function(){p.remove()};
+  p.appendChild(go);p.appendChild(document.createTextNode(' '));p.appendChild(later);
+  document.querySelector('main').before(p);
+}
 </script>
 </body>
 </html>

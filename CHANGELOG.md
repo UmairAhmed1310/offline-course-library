@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A notice when a new version of the app has been installed: it offers "Reload now" (saves first) or "Later" and never reloads by itself; the page also asks for an update check when you return to it. docs/QA-SERVICE-WORKER.md lists the checks to do by hand in real browsers (T1.13a).
 - docs: ADR-0001 (accepted, free-tier only) for the first hosted backend and hosting, and a backend threat model with a named test per control. Docs only; nothing is built (API-01).
 - A package validator in the CORE block (`pkValidate`, `pkHashes`, `pkVerify`): checks a list of already-read archive entries against Package Schema v2 (safe paths, layout, size and ratio limits, manifest, activity envelopes, pointer lines, asset rules, SVG and simulation safety). It reads no ZIP, stores nothing and has no screen yet; the signature is not checked. A golden package from the generator's own builder is added as a test fixture (PKG-03a).
 - A Backup screen: "Back up everything" saves one full backup file (all profiles, courses, progress, categories, roadmaps, settings) after checking that the file can be read back. Restore checks a chosen file first, shows what it holds, and offers Merge or Replace everything. Replace needs a full backup, a ticked confirmation, and prepares a safety copy of the current data as a download first. A reminder on the Library screen appears when no backup exists, the last one is old, or much new progress has been made. The Import screen's "Backup file (JSON)" choice uses the same check and restore (T1.9b, BASE-06).
@@ -28,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A pure function that selects the unscored questions for the self-check section (T1.3a).
 
 ### Changed
+- Service worker (`sw.js`, cache `olib-shell-v2`; T1.13a): only a plain 200 answer from our own site is saved, never one marked no-store or private; a redirected answer is saved as a clean copy so WebKit accepts it; the page is saved only if it contains the app container (a Wi-Fi sign-in page cannot replace it); page loads fall back to the saved copy when the network fails, is slower than 4 seconds, or answers 5xx; with nothing saved, a short offline page replaces the browser error; manifest and icon load from the saved copy and refresh in the background; saves are kept alive with `waitUntil` and a full cache cannot break the page; old `olib-shell-*` caches are deleted and caches of anything else are left alone; `/api/` paths, requests with Authorization or Range, other methods and other sites are not touched; install fails cleanly (old worker stays) if a shell file is missing.
 - Export screen: the progress backup row now says what it holds (the progress of every profile, without courses) instead of "the current profile". The file itself is unchanged (T1.9b).
 - `.gitignore` normalized (LF, deduped, added test output dirs)
 - Deploy workflow documented as PR-based
