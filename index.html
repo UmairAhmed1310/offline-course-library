@@ -868,6 +868,70 @@ function persistText(state){
   if(state==='denied')return'The browser did not agree. It may clear this app\u2019s data when space is low. Make backups regularly; the reminder now comes after 7 days.';
   if(state==='unsupported')return'This browser does not offer this option. Make backups regularly.';
   return'The request failed and nothing changed. Make backups regularly.'}
+// ---- T1.6: re-importing a course that is already in the library (finding F-06) ----
+// Pure helpers: they compare two versions of a course and decide what happens to the progress records. No DOM, no storage.
+// A progress record is S.prog[profileId][courseId] = {done,rec,rv,dt,seen,att,run,ach,diag}.
+const qKey=q=>String(q.uid||q.n);
+// Everything about a question that a learner's score or "seen" mark depends on (not the explanation or Bloom tag).
+const qSig=q=>JSON.stringify([q.type,q.stem,bkObj(q.opts)?Object.keys(q.opts).sort().map(k=>[k,q.opts[k]]):[],q.ans===undefined?'':q.ans,!!q.scored,q.mod||'',q.dom||'']);
+const qIn=(q,m)=>q.mod?q.mod===m.id:!!q.dom&&q.dom===m.dom;
+function courseDiff(o,n){
+  const arr=v=>Array.isArray(v)?v:[],mods=c=>arr(c&&c.secs).filter(s=>bkObj(s)&&s.kind==='module'),
+    om=mods(o),nm=mods(n),oid=new Map(om.map(s=>[s.id,s])),nid=new Map(nm.map(s=>[s.id,s])),
+    brief=s=>({id:s.id,title:String(s.title||s.id)});
+  const modsAdded=nm.filter(s=>!oid.has(s.id)).map(brief),modsRemoved=om.filter(s=>!nid.has(s.id)).map(brief),
+    modsRenamed=nm.filter(s=>oid.has(s.id)&&oid.get(s.id).title!==s.title).map(s=>({id:s.id,from:String(oid.get(s.id).title||''),to:String(s.title||'')})),
+    textEdited=nm.filter(s=>oid.has(s.id)&&oid.get(s.id).md!==s.md).length;
+  const oq=new Map(arr(o&&o.qs).filter(bkObj).map(q=>[qKey(q),q])),nq=new Map(arr(n&&n.qs).filter(bkObj).map(q=>[qKey(q),q])),
+    qAdded=[],qRemoved=[],qChanged=[];
+  nq.forEach((q,k)=>{const x=oq.get(k);if(!x)qAdded.push(q);else if(qSig(x)!==qSig(q))qChanged.push([x,q])});
+  oq.forEach((q,k)=>{if(!nq.has(k))qRemoved.push(q)});
+  // Modules that exist in both versions but whose recap questions changed.
+  const aff=new Set(),touch=(q,ms)=>ms.forEach(m=>{if(oid.has(m.id)&&nid.has(m.id)&&qIn(q,m))aff.add(m.id)});
+  qAdded.forEach(q=>touch(q,nm));qRemoved.forEach(q=>touch(q,om));qChanged.forEach(([x,q])=>{touch(x,om);touch(q,nm)});
+  const diagChanged=JSON.stringify((o&&o.diag)||null)!==JSON.stringify((n&&n.diag)||null),
+    questions=qAdded.length+qRemoved.length+qChanged.length>0||diagChanged;
+  return{modsAdded,modsRemoved,modsRenamed,textEdited,qAdded:qAdded.length,qRemoved:qRemoved.length,qChanged:qChanged.length,diagChanged,questions,
+    affected:[...aff],staleSeen:[...qRemoved.map(qKey),...qChanged.map(([x])=>qKey(x))],
+    same:!modsAdded.length&&!modsRemoved.length&&!modsRenamed.length&&!questions&&textEdited===0,
+    needsChoice:questions||modsRemoved.length>0}}
+// "reset" when questions changed (the learner's scores were earned on other questions); otherwise "keep".
+const defaultChoice=d=>d.questions?'reset':'keep';
+function diffLines(d){
+  const L=[],pl=(n,a,b)=>n+' '+(n===1?a:b),names=a=>a.slice(0,5).map(x=>x.title).join(', ')+(a.length>5?' and '+(a.length-5)+' more':'');
+  if(d.same)return['No changes to the modules or questions.'];
+  if(d.modsAdded.length)L.push(pl(d.modsAdded.length,'module','modules')+' added: '+names(d.modsAdded)+'.');
+  if(d.modsRemoved.length)L.push(pl(d.modsRemoved.length,'module','modules')+' removed: '+names(d.modsRemoved)+'.');
+  if(d.modsRenamed.length)L.push(pl(d.modsRenamed.length,'module','modules')+' renamed.');
+  if(d.textEdited)L.push('The text of '+pl(d.textEdited,'module','modules')+' was edited.');
+  if(d.qAdded+d.qRemoved+d.qChanged)L.push('Questions: '+d.qAdded+' added, '+d.qRemoved+' removed, '+d.qChanged+' changed.');
+  if(d.diagChanged)L.push('The diagnostic test changed.');
+  return L}
+const recHasProgress=r=>bkObj(r)&&(Object.keys(bkObj(r.done)?r.done:{}).length>0||Object.keys(bkObj(r.rec)?r.rec:{}).length>0||Object.keys(bkObj(r.rv)?r.rv:{}).length>0||Object.keys(bkObj(r.dt)?r.dt:{}).length>0||(Array.isArray(r.seen)&&r.seen.length>0)||(Array.isArray(r.att)&&r.att.length>0)||!!r.diag);
+// The same reset as the "Reset this course" button: a new attempt starts; the practice history and achievements stay.
+function resetRecord(r){r.run=(r.run||1)+1;r.done={};r.rec={};r.seen=[];r.rv={};r.dt={};delete r.diag;return r}
+// Keeps what still holds: drops modules that were removed, modules whose recap questions changed, "seen" marks for removed or
+// changed questions, and the diagnostic result if the diagnostic changed. History (att) and achievements are never touched.
+function keepRecord(r,d){
+  const drop=[...d.modsRemoved.map(m=>m.id),...d.affected];
+  for(const f of['done','rec','rv','dt'])if(bkObj(r[f]))drop.forEach(id=>{delete r[f][id]});
+  if(Array.isArray(r.seen)){const st=new Set(d.staleSeen);r.seen=r.seen.filter(k=>!st.has(String(k)))}
+  if(d.diagChanged)delete r.diag;
+  return r}
+// Applies the choice to every profile's record for this course (in place). Returns how many records actually changed.
+function applyReimport(prog,cid,d,choice){
+  let n=0;if(!bkObj(prog))return 0;
+  for(const P of Object.values(prog)){
+    if(!bkObj(P)||!bkObj(P[cid]))continue;const r=P[cid];
+    if(choice==='reset'&&!recHasProgress(r))continue;
+    const b=JSON.stringify(r);choice==='reset'?resetRecord(r):keepRecord(r,d);if(JSON.stringify(r)!==b)n++}
+  return n}
+// How many records the choice would change, without changing anything (works on a copy of this course's records only).
+function reimportEffect(prog,cid,d,choice){
+  const sub={};if(bkObj(prog))Object.keys(prog).forEach(k=>{if(bkObj(prog[k])&&bkObj(prog[k][cid]))sub[k]={[cid]:JSON.parse(JSON.stringify(prog[k][cid]))}});
+  return applyReimport(sub,cid,d,choice)}
+// Profiles that have progress in this course.
+const reimportProfiles=(prog,cid)=>bkObj(prog)?Object.values(prog).filter(P=>bkObj(P)&&recHasProgress(P[cid])).length:0;
 // Plain-language lines for the restoreBackup report.
 function restoreSummary(rep){const r=bkObj(rep)?rep:{},n=k=>bkNum(r[k]),pl=(x,a,b)=>x+' '+(x===1?a:b),L=[];
   if(r.mode==='replace')L.push('Everything on this device was replaced by the backup: '+pl(n('addedProfiles'),'profile','profiles')+' and '+pl(n('addedCourses'),'course','courses')+'.');
@@ -1054,13 +1118,14 @@ function impNew(){
       if(old)h+=`<li class='wn'>⚠ This course has the same ID as “${esc(old.title)}” in your library and will replace it.</li>`;
       h+=r.info.map(x=>`<li>✔ ${esc(x)}</li>`).join('');
       h+='</ul>';
+      if(old)h+=reimportHTML(old,p.r.course);
       if(r.errors.length){
         h+=`<p class='bd'>Nothing was added to the library.</p>`;
       }else{
         let catPart = '';
         if(k==='course'){
           const catOptions = S.cats.map(x=>`<option value='${esc(x.name)}'>`).join('');
-          catPart = `<label>Category <input id='cat' list='cl' value='Uncategorized'></label><datalist id='cl'>${catOptions}</datalist>`;
+          catPart = `<label>Category <input id='cat' list='cl' value='${esc(V.imp.cat||'Uncategorized')}'></label><datalist id='cl'>${catOptions}</datalist>`;
         }
         h+=`<div class='row'>${catPart}<button class='pri' data-a='commit'>Add to library</button></div>`;
       }
@@ -1117,6 +1182,26 @@ async function bkPersist(){
   try{const state=await requestPersist(typeof navigator!=='undefined'?navigator.storage:undefined);await refreshStorage();V.permsg={state}}
   catch(e){V.permsg={state:'error'}}
   finally{V.perbusy=0;render()}}
+function reimportHTML(old,nw){
+  const d=courseDiff(old,nw),np=reimportProfiles(S.prog,old.id);
+  let h=V.imp.rerr?`<p class='bd'>⚠ ${esc(V.imp.rerr)}</p>`:'';
+  h+=`<h3>This course is already in your library</h3><ul>${diffLines(d).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  if(!d.needsChoice)return h+(np?`<p>Progress is kept as it is.</p>`:'');
+  if(!np)return h+`<p>There is no progress in this course on this device, so nothing is reset.</p>`;
+  const ch=V.imp.rc||defaultChoice(d),eff=reimportEffect(S.prog,old.id,d,ch);
+  h+=`<fieldset><legend>What should happen to the progress already made in this course?</legend>
+<label><input type='radio' name='rcc' value='reset' ${ch==='reset'?'checked':''}> <b>Reset progress for this course</b>${d.questions?' (recommended: the questions changed)':''}. Module progress, recap scores, the review schedule and the diagnostic result are cleared for every profile on this device (${plr(np,'profile has','profiles have')} progress in it). A new attempt starts. Practice history and achievements are kept.</label><br>
+<label><input type='radio' name='rcc' value='keep' ${ch==='keep'?'checked':''}> <b>Keep progress</b>. Progress is kept for modules that are unchanged. Modules that were removed, and modules whose recap questions changed, are cleared. Practice history is kept.</label></fieldset>`;
+  if(eff)h+=`<label><input type='checkbox' id='rcs' ${V.imp.rs===false?'':'checked'}> Prepare a safety copy of the current data first (recommended). It is a download named like <b>olib-safety-copy-…json</b>; check your Downloads folder, because the app cannot see whether the download finished.</label>`;
+  else h+=`<p class='mut'>With this choice no progress record changes.</p>`;
+  return h}
+function reimportNoteHTML(){
+  const n=V.rnote;if(!n)return'';
+  let t=`“${esc(n.title)}” was updated. `;
+  t+=n.ch==='reset'?(n.n?`Progress was reset for ${plr(n.n,'profile','profiles')}. `:'No progress needed resetting. '):(n.n?`Progress was kept; it was cleared only where modules were removed or their recap questions changed (${plr(n.n,'profile','profiles')}). `:'Progress was kept as it was. ');
+  if(n.safety)t+=`A safety copy of the earlier data was prepared as <b>${esc(n.safety)}</b>; check that it is in your Downloads folder. `;
+  const bad=V.rsaved===false?`<br><span class='bd'>⚠ The change could not be saved in this browser (storage is blocked or full), so it lasts only until you close this page. Make a backup now.</span>`:'';
+  return`<div class='hero' role='status'>${t}${bad} <button data-a='rndis'>Dismiss</button></div>`}
 async function bkRestore(){
   const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
   const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
@@ -1229,7 +1314,7 @@ function render0(){
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button><button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
@@ -1249,9 +1334,18 @@ document.addEventListener('click',async e=>{
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
   else if(a==='bkmake'){await bkMake()}
+  else if(a==='rndis'){V.rnote=null;render()}
   else if(a==='bkper'){await bkPersist()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
-    const i=S.courses.findIndex(x=>x.id===c.id),o=S.courses[i];if(o){c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);await save();V.imp=null;V.n='lib';render()}
+    const i=S.courses.findIndex(x=>x.id===c.id),o=S.courses[i];let note=null;
+    if(o){const d=courseDiff(o,c),ch=d.needsChoice&&reimportProfiles(S.prog,o.id)?(V.imp.rc||defaultChoice(d)):'keep';
+      if(d.needsChoice&&reimportEffect(S.prog,o.id,d,ch)&&V.imp.rs!==false){
+        /* T1.6: the same safety copy as before "Replace everything" (T1.9b); nothing is changed if it cannot be made. */
+        const sb=buildBackup(S,{now:Date.now()});
+        if(!sb.ok){V.imp.cat=c.cat;V.imp.rerr='The safety copy of your current data could not be made, so nothing was changed. '+sb.err;render();return}
+        note={safety:bkFileName('safety',Date.now())};dlf(note.safety,JSON.stringify(sb.backup),'application/json')}
+      const np=reimportProfiles(S.prog,o.id),n=d.needsChoice?applyReimport(S.prog,o.id,d,ch):0;note=note||{};note.title=c.title;note.n=n;note.ch=ch;note.rel=d.needsChoice&&np>0;
+      c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);V.rnote=note&&note.rel?note:null;V.rsaved=await save();V.imp=null;V.n='lib';render()}
   else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
   else if(a==='submit'){const c=C(),r={got:0,max:0,dom:{},miss:[],self:[]};
     if(id!=='force'){const un=V.run.qs.filter(q=>{const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];return grade(q,q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value))===null}).map(q=>q.n);if(un.length){V.run.conf=un;render();const e=$('#conf');if(e){e.scrollIntoView({block:'center'});e.focus()}return}}
@@ -1284,7 +1378,7 @@ document.addEventListener('click',async e=>{
   else if(a==='cfn'){V.cf=0;render()}
   else if(a==='cfy'){const c=C(),cp=CP(c.id);
     if(V.cf==='rmv'&&c.owner===S.active){S.gone[c.id]={title:c.title,t:Date.now()};S.courses=S.courses.filter(x=>x.id!==c.id);V.cf=0;V.n='lib';await save();render()}
-    else if(V.cf==='reset'){cp.run=(cp.run||1)+1;cp.done={};cp.rec={};cp.seen=[];cp.rv={};cp.dt={};delete cp.diag;V.cf='ok';V.cfm='Course reset. Attempt '+cp.run+' has started. History and achievements are kept.';V.tab='read';V.sid=null;V.run=null;V.res=null;await save();render()}}
+    else if(V.cf==='reset'){resetRecord(cp);V.cf='ok';V.cfm='Course reset. Attempt '+cp.run+' has started. History and achievements are kept.';V.tab='read';V.sid=null;V.run=null;V.res=null;await save();render()}}
   else if(a==='vsave'){const c=C();if(c.owner!==S.active)return;const v=document.querySelector('[name=vv]:checked').value,pw=$('#vpw').value;
     if(v==='private'&&((!c.ph&&!pw)||(pw&&pw.length<4))){V.vv=v;V.vmsg=pw?'Use at least 4 characters.':'Enter a password to hide this course from other profiles.';render();return}
     if(v==='private'&&pw){c.salt=Math.random().toString(36).slice(2);c.ph=hash53(c.salt+pw);Object.keys(S.unl).forEach(p=>{S.unl[p]=S.unl[p].filter(x=>x!==c.id)})}
@@ -1308,6 +1402,8 @@ document.addEventListener('change',async e=>{
   else if(e.target.id==='lk'){S.cfg.lock=e.target.checked;await save();render()}
   else if(e.target.id==='pf'){S.active=e.target.value;await save();render()}
   else if(e.target.name==='bkm'){V.bkmode=e.target.value==='replace'?'replace':'merge';V.bkc=false;render();const r=document.querySelector('#app [name=bkm]:checked');if(r)r.focus()}
+  else if(e.target.name==='rcc'&&V.imp){V.imp.cat=$('#cat')?$('#cat').value:V.imp.cat;V.imp.rc=e.target.value==='reset'?'reset':'keep';render();const r=document.querySelector('#app [name=rcc]:checked');if(r)r.focus()}
+  else if(e.target.id==='rcs'&&V.imp){V.imp.rs=e.target.checked}
   else if(e.target.id==='bkc'){V.bkc=e.target.checked;const b=document.querySelector('#app [data-a=commit]');if(b)b.disabled=!V.bkc}
   else if(e.target.id==='file'||e.target.id==='bkfile'){const f=e.target.files[0];if(!f)return;const k=e.target.id==='bkfile'?'backup':(V.ik||'course');
     // T1.17: a file that cannot be read or checked never leaves a blank screen and never touches the library
