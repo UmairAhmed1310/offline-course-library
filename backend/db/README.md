@@ -1,6 +1,6 @@
 # Hosted control plane: database (API-02)
 
-Status: **foundation only (API-02 and API-04), test data only.** Nothing here is deployed. The static app does not use it.
+Status: **foundation only (API-02, API-04, API-07 database part), test data only.** Nothing here is deployed. The static app does not use it.
 Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs/THREAT-MODEL-backend.md`.
 
 ## What is here
@@ -11,7 +11,9 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0001_tenant_membership.down.sql` | Rollback (drops schema `app`; destroys data) |
 | `migrations/0002_tenant_authorisation.up.sql` | (API-04) Server-derived request context `app.begin_request`, role rules inside a tenant, role `app_definer` |
 | `migrations/0002_tenant_authorisation.down.sql` | Rollback to the 0001 state; keeps all data |
-| `../test/*.test.js` | 35 tests on an in-process Postgres (PGlite) |
+| `migrations/0003_events.up.sql` | (API-07, database part) Append-only `app.events` table and `app.ingest_events(batch)` |
+| `migrations/0003_events.down.sql` | Rollback; destroys stored events (dump first) |
+| `../test/*.test.js` | 56 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -38,21 +40,36 @@ Run the tests: `cd backend && npm install && npm test`. This folder has its own 
 3. The two `SECURITY DEFINER` functions (`begin_request`, `my_group_ids`) are the only ones in the schema. Each is owned by `app_definer`, has an empty `search_path`, and is not executable by PUBLIC. A test pins this list, so adding another fails the audit until it is reviewed.
 4. **Residual risk:** `app.tenant_id`, `app.membership_id` and `app.member_role` are ordinary transaction settings. Code that can run arbitrary SQL as `app_request` (for example through SQL injection) could set them itself. RLS protects against missing filters and mistaken queries in the API, not against a fully compromised API. Prevent injection with parameterised queries only, and never build SQL from request data.
 
+## Events and sync ingest (API-07, database part)
+
+The API calls `select app.ingest_events('{"events":[...]}')` in a request started with `app.begin_request`. The function runs as the caller (not SECURITY DEFINER), so tenant and role row security applies. It returns `{accepted, duplicates, rejected, results[]}` with one `{index, event_id, status, reason}` per event, in order.
+
+- **Idempotent:** an event already stored for this learner returns `duplicate` and is not counted twice. A retry of a half-sent batch adds only the missing events. Delivery is at-least-once.
+- **Server decides who:** tenant, learner and role come from the context. A payload naming `tenant_id`, `learner_id`, `membership_id`, `user_id` or `role` is rejected (`forbidden_field:<name>`). The browser client must not send them.
+- **Allow-list:** only `event_id, device_id, device_sequence, event_type, course_id, package_hash, item_id, outcome, mode, occurred_at, schema_version`. Any other field (for example answer text) is rejected (`unknown_field`). No answer text or course source is stored.
+- **Reasons the client can show under "needs attention":** `not_an_object`, `forbidden_field:*`, `unknown_field`, `invalid_event_id`, `unsupported_schema_version`, `invalid_device_id`, `invalid_device_sequence`, `invalid_course_id`, `invalid_event_type`, `invalid_package_hash`, `invalid_item_id`, `invalid_outcome`, `invalid_mode`, `occurred_at_out_of_range`, `invalid_event`, `conflict`. `conflict` means the event id, or the device sequence, is already used by another event; it never says whose.
+- **Times:** `occurred_at` is the client clock, advisory only, accepted from 2020-01-01 to one day ahead. `received_at` is the server time.
+- **Limits:** a batch over 500 events or 1 MiB raises `batch_too_large` and stores nothing. Rate limits and cost controls are API-10, not here.
+- **Append-only:** the request role can insert and read events, never update, delete or truncate them. Reads follow the same role rules as memberships (own events; instructors their groups' members; admins the tenant).
+- **Event types:** `session_started, lesson_completed, activity_completed, assessment_completed`; outcomes `correct, incorrect, partial, completed, skipped`; modes `practice, assessment, review`. A new type needs a new numbered migration and a schema version decision.
+- **Storage on the free tier:** the 500 MB limit applies; measure the real row size with a load test before the pilot. The README makes no size estimate.
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001, then 0002) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (0001, 0002, then 0003) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0002.down` keeps all data and restores the 0001 policies. `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Not in API-02 (do not assume it exists)
 
 - Sign-in, sessions, account linking: API-03.
 - Audit log, support access, deletion and retention: API-09, API-11.
-- Event tables and the sync endpoint: API-07.
+- The HTTP sync endpoint, client outbox and retry (RT-xx), assignment checks (API-06), derived reporting (API-08).
+- Rate limits, cost controls and alerts (API-10).
 - Any claim that the system is secure. Threats are "closed" only when their test exists and passes; here that means TI-1 (database part), TI-2 (database rows), TI-3, TI-4, TI-5 and AU-5 at the database layer, on PGlite only. Not covered: package/asset paths, caches and logs (TI-6, TI-7), and a compromised API (see residual risk).

@@ -7,10 +7,12 @@ import { dirname, join } from 'node:path';
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
 export const upSql = readFileSync(join(dir, '0001_tenant_membership.up.sql'), 'utf8');
 export const downSql = readFileSync(join(dir, '0001_tenant_membership.down.sql'), 'utf8');
+export const up3Sql = readFileSync(join(dir, '0003_events.up.sql'), 'utf8');
+export const down3Sql = readFileSync(join(dir, '0003_events.down.sql'), 'utf8');
 export const up2Sql = readFileSync(join(dir, '0002_tenant_authorisation.up.sql'), 'utf8');
 export const down2Sql = readFileSync(join(dir, '0002_tenant_authorisation.down.sql'), 'utf8');
 
-export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_members'];
+export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_members', 'events'];
 
 // Fresh database with the migration applied and two synthetic tenants.
 // Synthetic data only: no real people, names or addresses.
@@ -18,6 +20,7 @@ export async function freshDb() {
   const db = new PGlite();
   await db.exec(upSql);
   await db.exec(up2Sql);
+  await db.exec(up3Sql);
   const t = {};
   for (const slug of ['tenant-a', 'tenant-b']) {
     t[slug] = (await db.query(`insert into app.tenants (slug, name) values ($1, $2) returning id`, [slug, slug.toUpperCase()])).rows[0].id;

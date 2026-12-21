@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- backend: database half of the sync batch endpoint (API-07): an append-only events table and an idempotent, retry-safe batch ingest function with per-event accept/duplicate/reject reasons, field allow-list, server-derived tenant and learner, and batch limits; 21 tests. Not deployed; the app does not use it.
 - backend: tenant authorisation in the database (API-04): a server-derived request context `app.begin_request`, role rules inside a tenant (admin, instructor, learner), owner-only owner changes, and a cross-tenant regression suite (18 more tests). Not deployed; the app does not use it.
 - A notice when a new version of the app has been installed: it offers "Reload now" (saves first) or "Later" and never reloads by itself; the page also asks for an update check when you return to it. docs/QA-SERVICE-WORKER.md lists the checks to do by hand in real browsers (T1.13a).
 - Backup screen: a Storage section shows whether the browser keeps this app's data and an estimate of the space used. A button, never an automatic request, asks the browser to keep the data and reports the answer plainly (kept, granted, denied, not supported, failed); every message says it is not a backup. The backup reminder now comes after 7 days, instead of 14, when the browser is known not to keep the data. Nothing new is stored, and no backup or storage format changed (T1.10, BASE-06).
