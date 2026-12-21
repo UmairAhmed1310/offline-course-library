@@ -1075,6 +1075,24 @@ function actFallback(activity){ // plain text; see the header for what it leaves
  let out=L.join('\n');
  if(out.length>ACT_MAX.out)out=out.slice(0,ACT_MAX.out-1)+'\u2026';
  return out}
+/* T7.20d: which versions of each generator contract this app version knows. Data only; nothing calls it yet (CONTRACTS.md section 11, finding F5).
+   use: 'reads' = the app imports it; 'validates' = pkValidate checks it but the app cannot import it yet; 'none' = no check.
+   A change here must be mirrored in docs/CONTRACTS.md (section 14); a test compares the two and the constants the code already uses. */
+const SUPPORT={
+ C1:{name:'Course text and Library Data (Course Schema v1)',field:'schema_version',v:['1'],use:'reads'},
+ C3:{name:'Course package (Package Schema v2)',field:'package_schema',v:['olib-package/2'],use:'validates'},
+ C4:{name:'Activity file',field:'schema',v:['olib-activity/1'],use:'validates'},
+ C6:{name:'Diagnostic map',field:'schema',v:['olib-diagnostic/1'],use:'validates'},
+ C8:{name:'Category pack',field:'schema_version',v:['1'],use:'reads'},
+ };
+const SUPPORT_TYPES=['quiz','match','sort','categorize','label','worksheet','chart','flowchart','sheet-check','code','sim','game','task','template','media','reflection'];
+/* supportCheck(contract id, version) -> {status:'supported'|'unsupported'|'unknown', use, msg}. Never throws; any input type is safe. */
+function supportCheck(id,ver){
+ const c=typeof id==='string'&&Object.prototype.hasOwnProperty.call(SUPPORT,id)?SUPPORT[id]:null;
+ if(!c)return{status:'unknown',use:'none',msg:'This app does not know a contract called '+JSON.stringify(String(id).slice(0,40))+'.'};
+ const v=typeof ver==='string'||typeof ver==='number'?String(ver).trim():'';
+ if(c.v.indexOf(v)>=0)return{status:'supported',use:c.use,msg:c.name+' '+v+': '+(c.use==='reads'?'this app reads it.':'this app checks it but cannot import it yet.')};
+ return{status:'unsupported',use:'none',msg:c.name+': this app knows '+c.v.join(', ')+(v?', not '+JSON.stringify(v.slice(0,40)):', and no version was given')+'. It will not read this file.'}}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
