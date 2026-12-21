@@ -689,6 +689,36 @@ function backupNoticeText(nt,last){
   if(nt.reason==='age')return'Your last backup is '+nt.days+' day'+(nt.days===1?'':'s')+' old.';
   const k=Math.max(0,bkNum(nt.n)-bkNum(bkObj(last)?last.n:0));
   return'You have made '+k+' new progress item'+(k===1?'':'s')+' since your last backup.'}
+// T1.10: storage helpers. They take the browser's storage object as a parameter (no globals), so they are pure enough to test with fakes.
+// fmtBytes: 1536 -> "1.5 KB"; empty string for anything that is not a non-negative number.
+function fmtBytes(n){if(typeof n!=='number'||!Number.isFinite(n)||n<0)return'';
+  const u=['B','KB','MB','GB','TB'];let i=0,x=n;while(x>=1024&&i<u.length-1){x/=1024;i++}
+  return(i===0||x>=10?Math.round(x):Math.round(x*10)/10)+' '+u[i]}
+// est = {usage,quota} (bytes) or missing; persisted = true | false | undefined (unknown). low = at least 80% of the quota is used.
+function storageSummary(est,persisted){
+  const e=bkObj(est)?est:{},u=typeof e.usage==='number'&&Number.isFinite(e.usage)&&e.usage>=0?e.usage:null,q=typeof e.quota==='number'&&Number.isFinite(e.quota)&&e.quota>0?e.quota:null,
+    pct=u!==null&&q!==null?Math.min(100,Math.round(u/q*100)):null;
+  return{persist:persisted===true?true:persisted===false?false:null,usage:u,quota:q,pct,usageText:fmtBytes(u===null?NaN:u),quotaText:fmtBytes(q===null?NaN:q),low:pct!==null&&pct>=80}}
+// Reads the current state without asking for anything. st = the browser's storage manager or undefined. Never throws.
+async function readStorage(st){
+  const out={supported:!!st,canPersist:!!st&&typeof st.persist==='function',persisted:undefined,est:null};
+  if(!st)return out;
+  try{if(typeof st.persisted==='function'){const p=await st.persisted();if(typeof p==='boolean')out.persisted=p}}catch(e){}
+  try{if(typeof st.estimate==='function'){const e=await st.estimate();if(bkObj(e))out.est={usage:e.usage,quota:e.quota}}}catch(e){}
+  return out}
+// Asks the browser to keep the data. Resolves 'already' | 'granted' | 'denied' | 'unsupported' | 'error'. Never throws. A grant is a best effort, not a backup.
+async function requestPersist(st){
+  if(!st||typeof st.persist!=='function')return'unsupported';
+  try{
+    if(typeof st.persisted==='function'&&await st.persisted()===true)return'already';
+    return(await st.persist())===true?'granted':'denied'}
+  catch(e){return'error'}}
+function persistText(state){
+  if(state==='granted')return'The browser agreed to keep this app\u2019s data. That makes it less likely to be cleared when space is low. It does not protect against you clearing the site data, and it is not a backup.';
+  if(state==='already')return'The browser is already keeping this app\u2019s data. This is not a backup.';
+  if(state==='denied')return'The browser did not agree. It may clear this app\u2019s data when space is low. Make backups regularly; the reminder now comes after 7 days.';
+  if(state==='unsupported')return'This browser does not offer this option. Make backups regularly.';
+  return'The request failed and nothing changed. Make backups regularly.'}
 // Plain-language lines for the restoreBackup report.
 function restoreSummary(rep){const r=bkObj(rep)?rep:{},n=k=>bkNum(r[k]),pl=(x,a,b)=>x+' '+(x===1?a:b),L=[];
   if(r.mode==='replace')L.push('Everything on this device was replaced by the backup: '+pl(n('addedProfiles'),'profile','profiles')+' and '+pl(n('addedCourses'),'course','courses')+'.');
@@ -870,7 +900,7 @@ function impNew(){
 // State: V.imp (kind 'backup': {name,r:validateBackup result} or {name,bad}), V.bkmode ('merge'|'replace'), V.bkc (replace confirmed),
 // V.bkmsg ({ok,t}: result of "Back up everything"), V.bkdone ({ok,lines,safety,saved} or {ok:false,err}: result of a restore), V.bkbusy.
 const plr=(n,a,b)=>n+' '+(n===1?a:b);
-function bkNoticeHTML(){const last=S.cfg.lastBackup,t=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last);
+function bkNoticeHTML(){const last=S.cfg.lastBackup,t=backupNoticeText(backupNotice(last,S.prog,Date.now(),V.per),last);
   return t?`<p class='toast w'>${esc(t)} <button data-a='nav' data-id='bk'>Back up now</button></p>`:''}
 function restoreHTML(){
   const d=V.bkdone,p=V.imp&&V.imp.kind==='backup'?V.imp:null;let h='';
@@ -891,12 +921,30 @@ function restoreHTML(){
   if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
   return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
 function bkHTML(){
-  const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),undefined),last),m=V.bkmsg;
+  const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),V.per),last),m=V.bkmsg;
   return`<h2>Backup and restore</h2><p>Your courses and progress are stored only in this browser. Clearing the site data, a browser clean-up or losing this device deletes them. A backup file is the only copy that survives that, so save one regularly and keep it somewhere safe.</p>`+
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
+  storageHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
+function storageHTML(){
+  const s=storageSummary(V.est,V.per),m=V.permsg;
+  let h=`<h3>Storage on this device</h3><p>Kept by the browser: <b>${s.persist===true?'yes':s.persist===false?'no':'not known'}</b>. ${s.persist===true?'The browser has agreed not to clear this app\u2019s data when space is low.':s.persist===false?'The browser may clear this app\u2019s data when space is low, so the backup reminder comes after 7 days instead of 14.':'This browser does not say.'}</p>`;
+  h+=s.usageText?`<p>About ${esc(s.usageText)} used${s.quotaText?` of about ${esc(s.quotaText)} that the browser allows for this site (${s.pct}%)`:''}. These are the browser\u2019s estimates.</p>`:`<p class='mut'>This browser does not report how much storage is used.</p>`;
+  if(s.low)h+=`<p class='wn'>⚠ Storage is nearly full. Make a backup and remove courses you no longer need.</p>`;
+  if(V.pcan&&s.persist!==true)h+=`<div class='row'><button data-a='bkper' ${V.perbusy?'disabled':''}>${V.perbusy?'Asking the browser…':'Ask the browser to keep this data'}</button></div>`;
+  if(m)h+=`<p class='toast${m.state==='granted'||m.state==='already'?'':' w'}'>${esc(persistText(m.state))}</p>`;
+  return h+`<p class='mut'>Even when the browser keeps the data, clearing the site data or losing this device still deletes it. Only a backup file survives that.</p>`}
+async function refreshStorage(){
+  const r=await readStorage(typeof navigator!=='undefined'?navigator.storage:undefined),changed=V.per!==r.persisted;
+  V.per=r.persisted;V.est=r.est;V.pcan=r.canPersist;
+  if(V.n==='bk'||changed)render()}
+async function bkPersist(){
+  if(V.perbusy)return;V.perbusy=1;V.permsg=null;render();
+  try{const state=await requestPersist(typeof navigator!=='undefined'?navigator.storage:undefined);await refreshStorage();V.permsg={state}}
+  catch(e){V.permsg={state:'error'}}
+  finally{V.perbusy=0;render()}}
 async function bkRestore(){
   const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
   const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
@@ -1004,7 +1052,7 @@ const isQ=e=>/^q\d+$/.test(e.name||'');
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render()}
+  if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;render()}
   else if(a==='tab'){V.tab=id;V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;render()}
   else if(a==='info'){V.n='help';V.hp=id;render()}
@@ -1015,6 +1063,7 @@ document.addEventListener('click',async e=>{
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
   else if(a==='bkmake'){await bkMake()}
+  else if(a==='bkper'){await bkPersist()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
     const i=S.courses.findIndex(x=>x.id===c.id),o=S.courses[i];if(o){c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);await save();V.imp=null;V.n='lib';render()}
   else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
@@ -1146,7 +1195,7 @@ function addInfo(){
   // T1.2b migration (replaces the T1.2 block, which never changed anything): for EVERY profile, a module without scored questions is marked done when a later module has progress. New flag name, because S.migratedEmptyPool is already true on devices that loaded the PR #5 build. S.migEmptyPool2.marked lists every mark added, so it can be undone by hand.
   if(!S.migEmptyPool2){try{const now=Date.now(),marked=migrateEmptyPoolDone(S.prog,S.courses,pool,now);S.migEmptyPool2={t:now,marked};await save()}catch(e){console.error('T1.2b migration skipped:',e)}}
 
-  render();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
+  render();refreshStorage();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
 </script>
 <script>
 /* Offline shell: cache the page so a hosted copy still opens without a network (T1.13a).
