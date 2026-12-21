@@ -1,0 +1,16 @@
+{
+  "name": "olib-backend-db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Database migrations and isolation tests for the hosted control plane. Not part of the static app.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
