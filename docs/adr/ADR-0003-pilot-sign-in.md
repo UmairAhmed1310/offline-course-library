@@ -71,3 +71,8 @@ Reversal triggers: unreliable email delivery for the pilot (switch to option A);
 - Supabase, "Passwordless email sign-in" and "Login with magic link": https://supabase.com/docs/guides/auth/auth-email-passwordless and https://supabase.com/docs/guides/auth/passwordless-login/auth-magic-link
 - Supabase, "Password-based auth" (PKCE and implicit flows): https://supabase.com/docs/guides/auth/passwords
 - IETF RFC 7636 (PKCE) and RFC 9700 (OAuth 2.0 security best current practice).
+
+## 8. Owner decisions (21 December 2026)
+
+1. **Sign-up is open for the pilot:** any email address may create an account on first sign-in (the default in section 4). Because sign-up is open, the per-address limits in section 4 and the platform's email rate limits [doc] are the only brake on abuse and cost until API-10 (cost controls) exists. Invitations (section 5) stay unbuilt.
+2. **Still open:** the sending domain and email service (a cost, even on the free tier).

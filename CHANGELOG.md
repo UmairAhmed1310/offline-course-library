@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- docs: owner decisions of 21 Dec 2026 recorded: script hashes for the CSP, the browser floor for packages, open sign-up for the pilot, and who holds the admin credentials (as a role).
 - backend: database half of the audit log (API-09): trigger-written, append-only, admin-readable record of membership, group and tenant changes, plus `app.audit_event` for explicit events; 12 tests. Not deployed; the app does not use it.
 - backend: authentication baseline (API-03): token verification (RS256/ES256 only, audience, issuer, lifetime), PKCE and redirect helpers, user resolution with no automatic account linking and no email stored; 24 tests; ADR-0003 (email sign-in for the pilot, accepted for the pilot only). Library code only; not deployed; the app does not use it.
 - Self-check questions in tests (T1.3b, F-03): a module recap now adds up to 2, and a course practice test up to 3, of the questions that are not scored by rules (short answer, rubric, code), after the scored ones in their own "Self-check (not scored)" section. Not-yet-seen ones come first. The results show your answer next to the model answer or criteria. They never change the score, the 80% module gate, the domain table or the "unanswered" prompt, and are not stored except that their ids join the existing `seen` list. No new stored field, so no migration; rollback: revert the commit. Changes the practice-test e2e count from 4 to 5 fieldsets for the sample course.

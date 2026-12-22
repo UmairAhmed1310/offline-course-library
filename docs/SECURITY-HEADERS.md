@@ -51,3 +51,5 @@ server that sends these headers.
 **Not tested:** the real Vercel deployment (open a preview deployment and check the browser console for
 "Refused to ..." messages before merging), the headers on `/sw.js` itself, offline use with these headers, Firefox,
 Safari, phones, and whether Vercel adds Strict-Transport-Security on the production domain.
+
+**Owner decision, 21 Dec 2026: script hashes, not `'unsafe-inline'`.** Any change to an inline `<script>` of `index.html` changes its sha256, so the `script-src` hashes in `vercel.json` (a gate file) must be updated in the same change. `test/unit/security-headers.test.js` fails until that is done. Compute the value the way the test does: sha256 of the exact text between `<script>` and `</script>`, base64.
