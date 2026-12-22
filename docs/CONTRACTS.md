@@ -195,3 +195,48 @@ The plan's rule (T7.20): a breaking change to a schema gets a new version number
 ## 13. Related tasks
 
 T1.15 (provenance fields), T1.22 (course id), T3.1 (learner model), T7.1 and T7.2 (diagnostic key), T7.3 to T7.9 (package import, storage, player, resources, diagnostic map), T7.12 to T7.15 (categories, roadmaps, provenance display), T7.17 (catalogue data), T7.19 (`docs/REVIEW-WORKFLOW.md`), T7.20b (CI step). This list is advisory. The plan's Depends column is authoritative.
+
+## 14. Support matrix (T7.20d)
+
+What this version of the app knows, in code (`SUPPORT` and `SUPPORT_TYPES` in the CORE block of `index.html`; `supportCheck(contract, version)` answers for one pair). A test keeps this table, the code and the constants the validator uses in step. Nothing calls `supportCheck` yet: wiring it into the importer would change what imports (finding F5) and is a separate decision.
+
+| Contract | Version field | Versions this app knows | What the app does |
+| --- | --- | --- | --- |
+| C1 Course text and Library Data | `schema_version` | `1` | reads |
+| C3 Course package | `package_schema` | `olib-package/2` | validates only (cannot read a ZIP or import) |
+| C4 Activity file | `schema` | `olib-activity/1` | validates only |
+| C6 Diagnostic map | `schema` | `olib-diagnostic/1` | validates only |
+| C8 Category pack | `schema_version` | `1` | reads |
+
+Not in the matrix: C2 (part of C1), C5 (the simulation message contract `olib-sim/1` has no version check in the app; the validator only looks for the words `olib-sim` and `postMessage`), C7 (no version field), C9 (a version per roadmap, not a schema version), C10 (never imported).
+
+Activity types the validator knows (16): quiz, match, sort, categorize, label, worksheet, chart, flowchart, sheet-check, code, sim, game, task, template, media, reflection.
+
+When a row changes (a new schema version, or the importer starts to read a package), change the code and this table in the same patch, and add the new version's golden fixture.
+
+## 15. Activity parts and keys (PKG-05a)
+
+Pure functions in the CORE block of `index.html`. Nothing calls them yet (the frame is PKG-05b, grading PKG-06, events RT-03, storage PKG-04). They read `activities/*.json` as the package validator (PKG-03a) accepts it, which does not check `data` by type, so they accept anything and never throw.
+
+| Type | Parts (id from the data) | Notes |
+|---|---|---|
+| quiz, chart | `items[].id`, `questions[].id` | |
+| match | `left[].id` | `right` is the list of answers to pick from |
+| sort, categorize | `items[].id` | |
+| label | `targets[].id` | `labels` are the names to drag |
+| worksheet | `blocks[].id` where `kind` is `field` or `choice` | text blocks are not parts |
+| flowchart | `exercise.hidden[]`, else every `nodes[].id` | |
+| sheet-check | `cells[].ref` | |
+| code | `tests[].id` | |
+| sim | `params[].id` | |
+| task | `subtasks[].id` | |
+| game | `items[].id` (basket); `pair1..n`, `round1..n` by position (memory, tap) | the memory and tap data carry no ids for the pair or round |
+| template, media, reflection | one part, id `whole` | |
+
+A part with a missing, empty, over-long (more than 80 characters) or space-containing id is skipped; a repeated id counts once; at most 200 parts are read.
+
+**Key.** `actItemKey(course, activity, part)` = `len:course|len:activity|len:part`, each part length-prefixed, so two different triples never give one key. It is a draft: RT-03 decides the event format and may replace it.
+
+**Text fallback.** `actFallback(activity)` gives title, instructions, the part names and the choices the learner may pick from. It leaves out the solution, hints, feedback, test assertions and starter code. A flowchart's hidden boxes are shown as blanks. Sort steps are listed alphabetically because the data order may be the answer order. Control characters and bidirectional marks are removed; text is capped (300 per line, 4000 in all). The package's own `fallback_text` is not used here.
+
+Not decided here: whether `game` data without ids should get ids in the generator skill (then the position-based ids can go).

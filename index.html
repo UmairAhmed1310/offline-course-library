@@ -996,6 +996,103 @@ function announceText(kind,o){
     return e?'Check result for '+nm+': '+e+(e===1?' problem blocks':' problems block')+' the import. Nothing will be added.':'Check result for '+nm+': ready to import'+(w?', with '+w+(w===1?' warning.':' warnings.'):'.');
   }
   return''}
+/* ---- PKG-05a: activity registry (pure data half of the activity framework). No DOM, no storage, no events, no grading.
+   actItems: the parts of an activity that a learner answers or ticks, each with a stable id taken from the package data.
+   actItemKey: one string key for a part (course, activity, part); a draft until RT-03 fixes the event format.
+   actFallback: plain text for an activity the app cannot show; it never includes a solution, hint answer or test assertion.
+   Input comes from a package, so every function accepts anything and never throws. ---- */
+const ACT_MAX={items:200,text:300,out:4000,id:80};
+const ACT={ // p: the list of parts, t: the field that names a part, o: a visible list of choices (shown in the fallback), k: the id field, whole: no parts
+ quiz:{p:'items',t:'stem',o:'options'},chart:{p:'questions',t:'stem',o:'options'},match:{p:'left',t:'text',o:'right'},
+ sort:{p:'items',t:'text'},categorize:{p:'items',t:'text',o:'buckets',ol:'label'},label:{p:'targets',o:'labels'},
+ worksheet:{p:'blocks',t:'prompt',only:['field','choice']},flowchart:{p:'nodes',t:'label'},'sheet-check':{p:'cells',t:'label',k:'ref'},
+ code:{p:'tests',t:'description'},sim:{p:'params',t:'label'},game:{},task:{p:'subtasks',t:'text'},
+ template:{whole:1},media:{whole:1},reflection:{whole:1}};
+function actInfo(type){ // {known, whole, auto}: auto is true for a type the app can mark by rules (the PK.auto list)
+ const k=typeof type==='string'&&Object.prototype.hasOwnProperty.call(ACT,type)?ACT[type]:null;
+ return{known:!!k,whole:!!(k&&k.whole),auto:!!(k&&typeof PK!=='undefined'&&PK.auto.indexOf(type)>-1)}}
+function actClean(s,n){ // text only: control characters out, spaces collapsed, length capped
+ if(typeof s==='number'&&isFinite(s))s=String(s);
+ if(typeof s!=='string')return'';
+ s=s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();
+ return s.length>n?s.slice(0,n-1)+'\u2026':s}
+function actId(v){return typeof v==='string'&&v&&v.length<=ACT_MAX.id&&!/[\u0000-\u001f\u007f\s]/.test(v)?v:typeof v==='number'&&isFinite(v)?String(v):''}
+function actList(v){return Array.isArray(v)?v.slice(0,ACT_MAX.items):[]}
+function actPart(a){ // each part: {id, label}. Order is the order in the data. A part without a usable id gets none: it is skipped (a game variant without ids uses its position, see below).
+ const d=a&&a.data&&typeof a.data==='object'&&!Array.isArray(a.data)?a.data:{},t=a&&a.type,R=[],seen={};
+ const add=(id,label)=>{id=actId(id);if(id&&!seen[id]){seen[id]=1;R.push({id,label:actClean(label,ACT_MAX.text)})}};
+ const k=typeof t==='string'&&Object.prototype.hasOwnProperty.call(ACT,t)?ACT[t]:null;
+ if(!k)return R;
+ if(k.whole)return[{id:'whole',label:''}];
+ if(t==='game'){
+  if(Array.isArray(d.pairs)){actList(d.pairs).forEach((p,i)=>{const x=Array.isArray(p)&&p[0]&&typeof p[0]==='object'?p[0]:null;add('pair'+(i+1),x?x.text:'')});return R}
+  if(Array.isArray(d.rounds)){actList(d.rounds).forEach((r,i)=>add('round'+(i+1),r&&typeof r==='object'?r.prompt:''));return R}
+  actList(d.items).forEach(x=>{if(x&&typeof x==='object')add(x.id,x.text)});return R}
+ if(t==='flowchart'){ // what the learner fills: the hidden boxes if the exercise hides some, else every box
+  const ex=d.exercise&&typeof d.exercise==='object'?d.exercise:{},nodes=actList(d.nodes).filter(n=>n&&typeof n==='object');
+  const hid=Array.isArray(ex.hidden)?ex.hidden.map(actId).filter(Boolean):[];
+  if(hid.length){hid.forEach(h=>add(h,''));return R}
+  nodes.forEach(n=>add(n.id,n.label));return R}
+ actList(d[k.p]).forEach(x=>{
+  if(!x||typeof x!=='object')return;
+  if(k.only&&k.only.indexOf(x.kind)<0)return;
+  add(x[k.k||'id'],k.t?x[k.t]:'')});
+ return R}
+function actItems(activity){return actPart(activity).map(x=>({id:x.id,label:x.label}))}
+function actItemKey(courseId,activityId,itemId){ // 'course\u0000activity\u0000item' would be exact but unprintable; the three parts are length-prefixed so no two triples give one key
+ const f=s=>{s=typeof s==='string'?s:typeof s==='number'&&isFinite(s)?String(s):'';return s.length+':'+s};
+ return f(courseId)+'|'+f(activityId)+'|'+f(itemId)}
+function actFallback(activity){ // plain text; see the header for what it leaves out
+ const a=activity&&typeof activity==='object'&&!Array.isArray(activity)?activity:{};
+ const d=a.data&&typeof a.data==='object'&&!Array.isArray(a.data)?a.data:{},t=a.type;
+ const k=typeof t==='string'&&Object.prototype.hasOwnProperty.call(ACT,t)?ACT[t]:null;
+ const L=[],C=s=>actClean(s,ACT_MAX.text);
+ const title=C(a.title);if(title)L.push(title);
+ const ins=C(a.instructions);if(ins)L.push(ins);
+ if(k&&!k.whole){
+  const hidden=t==='flowchart'&&d.exercise&&Array.isArray(d.exercise.hidden)?d.exercise.hidden.map(actId):[];
+  const parts=actPart(a);
+  if(t==='sort')parts.sort((x,y)=>x.label<y.label?-1:x.label>y.label?1:x.id<y.id?-1:1); // the data order may be the answer order, so the list is shown alphabetically
+  parts.forEach((p,i)=>{
+   let s=p.label;
+   if(t==='flowchart'&&hidden.indexOf(p.id)>-1)s='(blank box '+p.id+')';
+   if(!s&&t==='label')s='Target '+p.id;
+   L.push((i+1)+'. '+(s||p.id));
+   const x=t==='quiz'||t==='chart'||t==='worksheet'?actList(d[k.p]).find(y=>y&&typeof y==='object'&&actId(y.id)===p.id):null;
+   if(x&&Array.isArray(x.options))actList(x.options).forEach(o=>{const s=C(o&&typeof o==='object'?o.text:o);if(s)L.push('   - '+s)})});
+  if(k.o&&Array.isArray(d[k.o])&&t!=='quiz'&&t!=='chart'){
+   const o=actList(d[k.o]).map(x=>C(x&&typeof x==='object'?x[k.ol||'text']:x)).filter(Boolean);
+   if(o.length)L.push('Choices: '+o.join('; '))}
+  if(t==='flowchart'&&d.exercise&&Array.isArray(d.exercise.choices)){const o=actList(d.exercise.choices).map(C).filter(Boolean);if(o.length)L.push('Choices: '+o.join('; '))}
+  if(t==='game'&&Array.isArray(d.rounds))actList(d.rounds).forEach((r,i)=>{if(r&&Array.isArray(r.choices)){const o=actList(r.choices).map(c=>C(c&&typeof c==='object'?c.text:c)).filter(Boolean);if(o.length)L.push('   Round '+(i+1)+' choices: '+o.join('; '))}});
+  if(t==='game'&&Array.isArray(d.pairs))actList(d.pairs).forEach((p,i)=>{if(Array.isArray(p)){const o=p.map(c=>C(c&&typeof c==='object'?c.text:c)).filter(Boolean);if(o.length)L.push('   Pair '+(i+1)+': '+o.join(' / '))}});
+  if(t==='game'&&Array.isArray(d.buckets)){const o=actList(d.buckets).map(c=>C(c&&typeof c==='object'?c.label:c)).filter(Boolean);if(o.length)L.push('Groups: '+o.join('; '))}
+  }
+ if(k&&k.whole){
+  const w=t==='reflection'?d.prompt:t==='template'?d.use:t==='media'?d.transcript:'';
+  const s=C(w);if(s)L.push(s);
+  if(t==='reflection'||t==='template'){const c=Array.isArray(d.criteria)?d.criteria:Array.isArray(d.checklist)?d.checklist:[];actList(c).forEach(x=>{const s=C(x);if(s)L.push('- '+s)})}}
+ let out=L.join('\n');
+ if(out.length>ACT_MAX.out)out=out.slice(0,ACT_MAX.out-1)+'\u2026';
+ return out}
+/* T7.20d: which versions of each generator contract this app version knows. Data only; nothing calls it yet (CONTRACTS.md section 11, finding F5).
+   use: 'reads' = the app imports it; 'validates' = pkValidate checks it but the app cannot import it yet; 'none' = no check.
+   A change here must be mirrored in docs/CONTRACTS.md (section 14); a test compares the two and the constants the code already uses. */
+const SUPPORT={
+ C1:{name:'Course text and Library Data (Course Schema v1)',field:'schema_version',v:['1'],use:'reads'},
+ C3:{name:'Course package (Package Schema v2)',field:'package_schema',v:['olib-package/2'],use:'validates'},
+ C4:{name:'Activity file',field:'schema',v:['olib-activity/1'],use:'validates'},
+ C6:{name:'Diagnostic map',field:'schema',v:['olib-diagnostic/1'],use:'validates'},
+ C8:{name:'Category pack',field:'schema_version',v:['1'],use:'reads'},
+ };
+const SUPPORT_TYPES=['quiz','match','sort','categorize','label','worksheet','chart','flowchart','sheet-check','code','sim','game','task','template','media','reflection'];
+/* supportCheck(contract id, version) -> {status:'supported'|'unsupported'|'unknown', use, msg}. Never throws; any input type is safe. */
+function supportCheck(id,ver){
+ const c=typeof id==='string'&&Object.prototype.hasOwnProperty.call(SUPPORT,id)?SUPPORT[id]:null;
+ if(!c)return{status:'unknown',use:'none',msg:'This app does not know a contract called '+JSON.stringify(String(id).slice(0,40))+'.'};
+ const v=typeof ver==='string'||typeof ver==='number'?String(ver).trim():'';
+ if(c.v.indexOf(v)>=0)return{status:'supported',use:c.use,msg:c.name+' '+v+': '+(c.use==='reads'?'this app reads it.':'this app checks it but cannot import it yet.')};
+ return{status:'unsupported',use:'none',msg:c.name+': this app knows '+c.v.join(', ')+(v?', not '+JSON.stringify(v.slice(0,40)):', and no version was given')+'. It will not read this file.'}}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
