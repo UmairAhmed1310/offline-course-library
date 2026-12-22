@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql } from './helpers.js';
 
 const rows = async (tx, sql, args = []) => (await tx.query(sql, args)).rows;
 const ids = (r, k = 'id') => r.map((x) => x[k]).sort();
@@ -188,13 +188,13 @@ test('forged_context_without_begin_request_grants_nothing_beyond_tenant_rules', 
   assert.match(err ?? '', DENIED);
 });
 
-test('schema_audit_security_definer_functions_are_exactly_the_reviewed_two', async () => {
+test('schema_audit_security_definer_functions_are_exactly_the_reviewed_list', async () => {
   const { db } = await freshDb();
   const r = (await db.query(`select p.proname, pg_get_userbyid(p.proowner) owner, p.proconfig,
       has_function_privilege('public', p.oid, 'execute') public_exec
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'app' and p.prosecdef order by 1`)).rows;
-  assert.deepEqual(r.map((x) => x.proname), ['begin_request', 'my_group_ids']);
+  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'my_group_ids']);
   for (const x of r) {
     assert.equal(x.owner, 'app_definer');
     assert.ok((x.proconfig ?? []).some((c) => /^search_path=/.test(c)), `${x.proname}: search_path must be fixed`);
@@ -207,7 +207,7 @@ test('schema_audit_security_definer_functions_are_exactly_the_reviewed_two', asy
 test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
   const { db } = await freshDb();
   const r = (await db.query(`select tablename, policyname, cmd, roles, qual, with_check from pg_policies
-    where schemaname = 'app' and tablename <> 'events' and 'app_request' = any(roles) and cmd in ('INSERT','UPDATE','DELETE')`)).rows;
+    where schemaname = 'app' and tablename not in ('events', 'audit_log') and 'app_request' = any(roles) and cmd in ('INSERT','UPDATE','DELETE')`)).rows;
   assert.equal(r.length, 9); // insert, update, delete on 3 tables
   for (const p of r) {
     const text = `${p.qual ?? ''} ${p.with_check ?? ''}`;
@@ -218,7 +218,8 @@ test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
 
 test('rollback_0002_restores_the_0001_state_and_keeps_data', async () => {
   const { db, t } = await freshDb();
-  await db.exec(down3Sql); // newer migration first
+  await db.exec(down4Sql); // newer migrations first
+  await db.exec(down3Sql);
   await db.exec(down2Sql);
   const left = (await db.query(`select count(*) c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.proname in ('begin_request','my_group_ids')`)).rows[0].c;
   assert.equal(Number(left), 0);

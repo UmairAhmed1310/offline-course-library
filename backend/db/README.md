@@ -1,6 +1,6 @@
 # Hosted control plane: database (API-02)
 
-Status: **foundation only (API-02, API-04, API-07 database part), test data only.** Nothing here is deployed. The static app does not use it.
+Status: **foundation only (API-02, API-04, API-07 and API-09 database parts), test data only.** Nothing here is deployed. The static app does not use it.
 Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs/THREAT-MODEL-backend.md`.
 
 ## What is here
@@ -13,7 +13,9 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0002_tenant_authorisation.down.sql` | Rollback to the 0001 state; keeps all data |
 | `migrations/0003_events.up.sql` | (API-07, database part) Append-only `app.events` table and `app.ingest_events(batch)` |
 | `migrations/0003_events.down.sql` | Rollback; destroys stored events (dump first) |
-| `../test/*.test.js` | 56 tests on an in-process Postgres (PGlite) |
+| `migrations/0004_audit.up.sql` | (API-09, database part) Audit log written by triggers, and `app.audit_event` for explicit events |
+| `migrations/0004_audit.down.sql` | Rollback; destroys the audit log (export first) |
+| `../test/*.test.js` | 68 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -54,17 +56,30 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 - **Event types:** `session_started, lesson_completed, activity_completed, assessment_completed`; outcomes `correct, incorrect, partial, completed, skipped`; modes `practice, assessment, review`. A new type needs a new numbered migration and a schema version decision.
 - **Storage on the free tier:** the 500 MB limit applies; measure the real row size with a load test before the pilot. The README makes no size estimate.
 
+## Audit log (API-09, database part)
+
+- `app.audit_log` records who did what in a tenant: tenant, time (server clock), actor membership and role (`system` when there was no request context, e.g. a migration or admin job), action such as `membership.updated`, entity type and id, and a small `detail`.
+- **Written by triggers** on memberships, groups, group members and tenants (create, update, delete, including cascade deletes). An update that changes none of the audited fields writes nothing. A change that is rolled back leaves no row. Only role, status, kind, user and group ids are copied: no names and no email.
+- `app.audit_event(action, entity_type, entity_id, detail)` lets the API record explicit events (for example `export.requested`). Tenant and actor come from the request context, the action must look like `noun.verb`, and the detail is capped at 4 KB. It must never hold personal data.
+- **Who can read:** admins of the same tenant only. **Who can write:** nobody directly. The request role has no insert right; only the three reviewed `SECURITY DEFINER` functions write (`audit_row`, `audit_event`, plus `app_definer` as owner). A schema-audit test pins the full list of definer functions at four.
+- **Append-only:** update, delete and truncate are refused by triggers, even for the table owner. A superuser can drop a trigger; that is a migration-role action and would show in the database logs, which this task does not set up.
+- **Not here:** operator and support access (a platform path outside tenants), exports, package publishing, deletion and retention (API-05, API-11), shipping the log elsewhere, and a retention period (the free tier's 500 MB limit applies; measure before the pilot).
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001, 0002, then 0003) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (0001 to 0004) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
+
+## Hosting note
+
+There is no server yet. The app is deployed as static files on Vercel from GitHub. Nothing in `backend/` runs there. **Check before the pilot:** with no `.vercelignore`, a static Vercel deployment of the repository root probably also serves `backend/`, `docs/` and `test/` as public files. Nothing in them is secret by rule (no keys, no real names), but the schema and the threat model would be readable by anyone. Excluding them (a `.vercelignore` file) is a gate-file change for the owner to decide.
 
 ## Not in API-02 (do not assume it exists)
 
