@@ -39,9 +39,10 @@ Rule from the owner, 21 Dec 2026. A course belongs to the profile that uploaded 
 - The library list and the course page show **ID** and **Owner** (the profile's name). If the owner's profile is not on this device (for example after a restore), it says "unknown owner". The library search also matches the ID and the owner's name. Profiles have only a name today; an email or account identity belongs to API-03.
 - No stored field was added. A derived ID is an ordinary course ID, and `owner` was already stored. Existing IDs never change.
 
+### Roadmaps and own copies (T1.22c)
+A roadmap step names a course ID. For the active profile it resolves, in this order, to: a course that profile owns with exactly that ID; one it owns with that alias; one it owns that is a copy made by the ownership rule (`<id>--<its profile ID>`, optionally with a number). Another profile's copy is never used. If the profile owns none of these, the lookup is the old one (exact ID, then alias, first visible course). A step that resolved to the profile's own copy says "your copy, ID …". Progress and the step's button use that copy. This also settles two copies that share a Library Data alias.
+
 ### Limits of the ownership rule
-- Roadmap steps find a course by its original ID (then by its alias). A second owner's copy has a different ID, so a roadmap step that names the original ID opens the first visible course with that ID, not necessarily the second owner's copy.
-- Two copies of a course whose Library Data gives the same alias share that alias.
 - Courses overwritten by a different profile before this change are not restored.
 - Backup restore (Merge) is unchanged: a course ID that already exists is kept as it is.
 
