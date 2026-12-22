@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql, down5Sql } from './helpers.js';
 
 const rows = async (tx, sql, args = []) => (await tx.query(sql, args)).rows;
 const ids = (r, k = 'id') => r.map((x) => x[k]).sort();
@@ -208,7 +208,7 @@ test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
   const { db } = await freshDb();
   const r = (await db.query(`select tablename, policyname, cmd, roles, qual, with_check from pg_policies
     where schemaname = 'app' and tablename not in ('events', 'audit_log') and 'app_request' = any(roles) and cmd in ('INSERT','UPDATE','DELETE')`)).rows;
-  assert.equal(r.length, 9); // insert, update, delete on 3 tables
+  assert.equal(r.length, 12); // insert, update, delete on 3 tables, and tenant_retention (insert, update, delete)
   for (const p of r) {
     const text = `${p.qual ?? ''} ${p.with_check ?? ''}`;
     assert.match(text, /current_tenant/, `${p.policyname}: must check the tenant`);
@@ -218,7 +218,8 @@ test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
 
 test('rollback_0002_restores_the_0001_state_and_keeps_data', async () => {
   const { db, t } = await freshDb();
-  await db.exec(down4Sql); // newer migrations first
+  await db.exec(down5Sql); // newer migrations first
+  await db.exec(down4Sql);
   await db.exec(down3Sql);
   await db.exec(down2Sql);
   const left = (await db.query(`select count(*) c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.proname in ('begin_request','my_group_ids')`)).rows[0].c;

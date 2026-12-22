@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- backend: retention and erasure in the database (API-11): a per-tenant retention setting, a batch purge of expired events, and erasure of one learner's events, group links and identity link, run by a new narrow `app_retention` role. No new SECURITY DEFINER function. Tested on PGlite only; no scheduler or endpoint yet. Migration 0005 with a rollback (erased data cannot be restored).
+- backend: signed package release verification (API-05): `backend/packages/` checks an ES256 signature, a keyring with active, retired and revoked keys, the manifest hash, withdrawal and rollback. 23 tests and ADR-0004 on key handling (accepted by the owner). Public keys only, no private key anywhere, not wired into the app. No migration or stored-data change. Rollback: delete `backend/packages/`, its test and the ADR.
 - docs: owner decisions of 21 Dec 2026 recorded: script hashes for the CSP, the browser floor for packages, open sign-up for the pilot, and who holds the admin credentials (as a role).
 - backend: database half of the audit log (API-09): trigger-written, append-only, admin-readable record of membership, group and tenant changes, plus `app.audit_event` for explicit events; 12 tests. Not deployed; the app does not use it.
 - backend: authentication baseline (API-03): token verification (RS256/ES256 only, audience, issuer, lifetime), PKCE and redirect helpers, user resolution with no automatic account linking and no email stored; 24 tests; ADR-0003 (email sign-in for the pilot, accepted for the pilot only). Library code only; not deployed; the app does not use it.
