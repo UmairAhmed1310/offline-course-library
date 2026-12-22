@@ -80,6 +80,19 @@ Two points where the app's reading differs from what Schema v1 writes (not run; 
 - The app looks for a `bloom` column in the index and a `parent` column to find a question's module. Schema v1 has no Bloom column and leaves `Parent` empty for questions (Parent is filled only for tasks). So for a v1 course the app gets no Bloom tags from the index and an empty module for each question. The app's own message says "no Bloom tags yet". See F2 and F3.
 - The app does not check `schema_version`, so a future Schema v2 course would be read as v1 without a warning. See F5.
 
+### 4.1 Stored course fields added by T1.12a (2026-12-21)
+
+| Field | Meaning | Rules |
+|---|---|---|
+| `src` | The course file exactly as imported (text, line endings included) | Optional. Set by `parseCourse` for every new import, so by every import path. Never longer than 5,000,000 characters (the importer's own limit, equal to the backup limit `BK.text`). A course imported before T1.12a has none: the app says nothing about it and offers no source download for it |
+| `pv` | The parser version (`PV` in the CORE block) that built the stored course | Optional whole number from 0 up. Missing means "older than T1.12a" |
+
+No schema number changed. An older app ignores both fields, and an older backup without them restores as before. A backup keeps both (the backup whitelist lists them).
+
+**Refresh rule** (`reparseCourse`, `refreshCourses`; runs once at start-up): when `PV` is higher than a stored course's `pv` and the course has a `src`, the app parses `src` again and replaces the parsed parts (title, hours, sections, questions, diagnostic). It keeps `id`, `src`, owner, visibility, password fields, import date, category and alias, and it never touches progress. It applies the result **only if the module ids and the question keys (`uid`, else the number) are exactly the same as before**, because progress is stored under them. Otherwise the course stays exactly as it was and the console says so; the course has to be re-imported. Nothing runs while `pv` equals `PV`, so shipping T1.12a changes no stored course. **Bump `PV` only together with a parser change that should reach existing courses, and add a test for it.** A bump that changes ids is safe (those courses are skipped) but then does nothing for them.
+
+**Not done in T1.12a:** splitting the single stored object into several stores, a stored-state schema number, the migration with a rollback key (T1.12b, design note first), a visible message when a course is skipped, and a marker on old practice history (T1.6's "older version" idea).
+
 ## 5. C2: the diagnostic in the course text
 
 **Defined:** `diagnostic-standards.md` section 6, and the addendum at the end of `course-schema-v1.md`.

@@ -26,10 +26,12 @@ const toCR = s => s.replace(/\n/g, '\r');
 // Line endings in rotation: CRLF, CR, LF. A lone CR before an empty line that ends in LF would read as one CRLF, so use LF there.
 const mixed = s => { const L = s.split('\n'); return L.map((l, i) => { if (i === L.length - 1) return l; const e = ['\r\n', '\r', '\n'][i % 3]; return l + (e === '\r' && L[i + 1] === '' ? '\n' : e); }).join(''); };
 const has = (list, re) => list.some(x => re.test(x));
+// T1.12a: course.src keeps the file exactly as given, so CRLF and LF files differ only there. Compare everything else.
+const noSrc = (r) => { const x = JSON.parse(JSON.stringify(r)); if (x.course) { delete x.course.src; } return x; };
 
 describe('T1.4b: line endings at import', () => {
   let ref;
-  before(() => { ref = parseCourse(lf); });
+  before(() => { ref = noSrc(parseCourse(lf)); });
 
   it('the LF sample imports with only the T1.7 thin-pool warning (reference for the tests below)', () => {
     assert.equal(ref.rep.errors.length, 0);
@@ -41,22 +43,29 @@ describe('T1.4b: line endings at import', () => {
   });
 
   it('CRLF gives exactly the result of the LF file (report and course)', () => {
-    assert.deepEqual(parseCourse(toCRLF(lf)), ref);
+    assert.deepEqual(noSrc(parseCourse(toCRLF(lf))), ref);
   });
 
   it('lone CR (old Mac) gives exactly the result of the LF file', () => {
-    assert.deepEqual(parseCourse(toCR(lf)), ref);
+    assert.deepEqual(noSrc(parseCourse(toCR(lf))), ref);
   });
 
   it('a file that mixes CRLF, CR and LF gives exactly the result of the LF file', () => {
-    assert.deepEqual(parseCourse(mixed(lf)), ref);
+    assert.deepEqual(noSrc(parseCourse(mixed(lf))), ref);
   });
 
   it('no carriage return is left in the title, section text or questions', () => {
     const r = parseCourse(toCRLF(lf));
     assert.equal(r.course.title, 'Bits, Bytes and Colour (sample course)');
-    assert.ok(!JSON.stringify(r).includes('\\r'));
+    assert.ok(!JSON.stringify(noSrc(r)).includes('\\r'));
     assert.ok(r.course.secs.every(s => !s.md.includes('\r') && !s.title.includes('\r')));
+  });
+
+  it('T1.12a: src is the file exactly as given, line endings included, and pv is the parser version', () => {
+    const crlf = toCRLF(lf), r = parseCourse(crlf);
+    assert.equal(r.course.src, crlf);
+    assert.equal(r.course.pv, 1);
+    assert.equal(parseCourse(lf).course.src, lf);
   });
 
   it('the diagnostic is read and its block stays out of the module text (T1.4 with CRLF)', () => {
@@ -67,7 +76,7 @@ describe('T1.4b: line endings at import', () => {
   });
 
   it('a file that ends with several CRLF blank lines imports the same', () => {
-    assert.deepEqual(parseCourse(toCRLF(lf) + '\r\n\r\n\r\n'), parseCourse(lf + '\n\n\n'));
+    assert.deepEqual(noSrc(parseCourse(toCRLF(lf) + '\r\n\r\n\r\n')), noSrc(parseCourse(lf + '\n\n\n')));
   });
 
   it('a CR inside a line of module text is treated as a line break, not kept', () => {

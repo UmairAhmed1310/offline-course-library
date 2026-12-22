@@ -131,6 +131,7 @@ function splitOptions(b,mn=4){
 function parseCourse(t){
   const rep={errors:[],warns:[],info:[]};
   if(t.length>5e6){rep.errors.push('File is larger than 5 MB.');return{rep}}
+  const raw=t; /* T1.12a: the file exactly as given (the size limit above already holds), kept as course.src */
   t=t.replace(/\r\n?/g,'\n');/* T1.4b: accept Windows (CRLF) and old Mac (CR) line endings; the size limit above looks at the raw file */
   const L=t.split('\n'),title=(L.find(l=>/^# /.test(l))||'').slice(2).trim();
   if(!title)rep.errors.push('No course title (a line starting with “# ”) was found.');
@@ -176,7 +177,7 @@ function parseCourse(t){
     if(n>0&&n<3)rep.warns.push(`${s.title}: only ${n} scored ${n===1?'question':'questions'} for its recap test, so the same ${n===1?'question comes':'questions come'} back every time.`)});
   const mods=secs.filter(s=>s.kind==='module').length,sc=Q.filter(q=>q.scored).length;
   rep.info.push(`${mods} modules, ${Q.length} questions (${sc} scored by rules, ${Q.length-sc} self-check or unreadable), ${hm?hm[1]:'unknown'} estimated hours.`);
-  const dgn=[],dg=parseDiag(t,dgn);dgn.forEach(n=>(n.lvl==='warn'?rep.warns:rep.info).push(n.m));rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');const course={id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg};
+  const dgn=[],dg=parseDiag(t,dgn);dgn.forEach(n=>(n.lvl==='warn'?rep.warns:rep.info).push(n.m));rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');const course={id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg,src:raw,pv:PV};
   /* T1.22b: keep the Library Data course_id as an alias only when it is a clean slug that differs from the id (no existing id changes) */
   if(lib.alias&&slug(lib.alias)===lib.alias&&lib.alias!==course.id)course.alias=lib.alias;
   return{rep,course};
@@ -305,6 +306,31 @@ function migrateEmptyPoolDone(prog,courses,poolOf,now){
    for(let i=0;i<last;i++){const m=ms[i];if(dn[m.id]||(poolOf(c,m)||[]).length)continue;
     (cp.done??={})[m.id]=1;(cp.dt??={})[m.id]??=now;out.push([pid,cid,m.id])}}}
  return out}
+// ---- T1.12a: source retention. A course keeps the Markdown it was built from (src) and the parser version that built it (pv). Pure: no DOM, no storage. ----
+// pv: bump PV when parseCourse output changes in a way stored courses should get. refreshCourses then rebuilds ONLY courses that have a src and an older pv.
+// Safety rule: a rebuild is applied only when the module ids and the question keys (uid, else number) are the same as before, because progress is stored under them.
+//   Anything else is left exactly as it was (reason "ids") and the course has to be re-imported (T1.6 shows what changed). A failed parse (reason "parse") also leaves it untouched.
+// A rebuild keeps id, src, owner, vis, salt, ph, imported, cat and alias of the stored course; it never touches progress.
+const PV=1;
+function reparseCourse(c,parse){
+ if(!c||typeof c!=='object'||typeof c.src!=='string'||!c.src)return{ok:false,why:'nosrc'};
+ let r;try{r=parse(c.src)}catch(e){return{ok:false,why:'parse'}}
+ if(!r||!r.course||(r.rep&&r.rep.errors&&r.rep.errors.length))return{ok:false,why:'parse'};
+ const n=r.course,mid=x=>JSON.stringify((Array.isArray(x.secs)?x.secs:[]).filter(s=>s&&s.kind==='module').map(s=>s.id)),qk=x=>JSON.stringify((Array.isArray(x.qs)?x.qs:[]).map(q=>q&&(q.uid||'n'+q.n)).sort());
+ if(mid(n)!==mid(c)||qk(n)!==qk(c))return{ok:false,why:'ids'};
+ const o={...n,id:c.id,src:c.src,pv:PV};
+ for(const k of['owner','vis','salt','ph','imported','cat'])if(c[k]!==undefined)o[k]=c[k];
+ if(c.alias!==undefined)o.alias=c.alias;else delete o.alias;
+ const f=x=>JSON.stringify([x.title,x.hours,x.secs,x.qs,x.diag]);
+ return{ok:true,course:o,changed:f(o)!==f(c)}}
+function refreshCourses(courses,parse){
+ const out=[],R={courses:out,changed:0,stamped:0,skipped:{ids:0,parse:0}};
+ for(const c of Array.isArray(courses)?courses:[]){
+  if(!c||typeof c.src!=='string'||!c.src||c.pv===PV){out.push(c);continue}
+  const r=reparseCourse(c,parse);
+  if(!r.ok){if(r.why==='ids')R.skipped.ids++;else if(r.why==='parse')R.skipped.parse++;out.push(c);continue}
+  out.push(r.course);R.stamped++;if(r.changed)R.changed++}
+ return R}
 // ---- T1.9a: full backup (build, validate, restore/merge) and the backup notice. Pure: no DOM, no storage, no clock (callers pass "now"). ----
 // File format "olib-backup", schema 1: {format,schema,appVersion,exportedAt,state}.
 // state = {profiles,active,courses,prog,cats,roads,gone,unl,cfg,migEmptyPool2}. A course may carry an optional "src" (its Markdown source, T1.12 fills it): adding it needs no schema bump.
@@ -339,6 +365,7 @@ function bkCourse(cx,c){if(!bkObj(c))return null;
   const o={id:bkStr(c.id,BK.id),title:bkStr(c.title,BK.line),hours:bkFin(c.hours)?c.hours:null,secs:[],qs:[],diag:null,cat:bkStr(c.cat,BK.line),imported:bkNum(c.imported),owner:bkStr(c.owner,BK.id),vis:c.vis==='private'?'private':'public'};
   for(const k of['salt','ph'])if(typeof c[k]==='string')o[k]=c[k].slice(0,BK.name);
   if(typeof c.src==='string')o.src=c.src.slice(0,BK.text);
+  if(Number.isInteger(c.pv)&&c.pv>=0&&c.pv<1e6)o.pv=c.pv;
   if(typeof c.alias==='string')o.alias=c.alias.slice(0,BK.id);
   const ss=Array.isArray(c.secs)?c.secs:[];bkCap(cx,ss.length,BK.secs,'sections in a course');
   ss.slice(0,BK.secs).forEach(s=>{if(!bkObj(s))return;const x={title:bkStr(s.title,BK.line),md:bkStr(s.md,BK.text),id:bkStr(s.id,BK.id),kind:s.kind==='module'?'module':'page'};for(const k of['dom','uid'])if(typeof s[k]==='string')x[k]=s[k].slice(0,BK.id);o.secs.push(x)});
@@ -1447,7 +1474,7 @@ function render0(){
   if(V.n==='help'){a.innerHTML=helpHTML();const e=$('#h-'+V.hp);if(e)e.scrollIntoView();return}
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
-    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button><button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
+    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
   V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
@@ -1524,6 +1551,7 @@ document.addEventListener('click',async e=>{
     if(c&&c.vis==='private'&&c.ph&&hash53(c.salt+pw)===c.ph){(S.unl[S.active]??=[]).includes(id)||S.unl[S.active].push(id);V.um='Unlocked: '+c.title;await save()}else V.um='No hidden course on this device matches that ID and password.';render()}
   else if(a==='reload'){location.reload()}
   else if(a==='errx'){const b=$('#err');if(b)b.remove();errN=0}
+  else if(a==='mdx'){const c=C();if(c&&typeof c.src==='string'&&c.src)dlf(slug(c.title)+'.md',c.src,'text/markdown')}
   else if(a==='pdf'||a==='doc'){const c=C(),h='<h1>'+esc(c.title)+'</h1>'+c.secs.map(s=>'<h2>'+esc(s.title)+'</h2>'+md(s.md)).join('');
     if(a==='pdf'){let p=$('#pv');if(!p){p=document.createElement('div');p.id='pv';document.body.append(p)}p.innerHTML=h;document.body.classList.add('pr');window.print();setTimeout(()=>document.body.classList.remove('pr'),800)}
     else{const u=URL.createObjectURL(new Blob(['<html><head><meta charset=utf-8><title>'+esc(c.title)+'</title></head><body>'+h+'</body></html>'],{type:'application/msword'})),l=document.createElement('a');l.href=u;l.download=slug(c.title)+'.doc';document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}}
@@ -1616,6 +1644,8 @@ function addInfo(){
 
   // T1.2b migration (replaces the T1.2 block, which never changed anything): for EVERY profile, a module without scored questions is marked done when a later module has progress. New flag name, because S.migratedEmptyPool is already true on devices that loaded the PR #5 build. S.migEmptyPool2.marked lists every mark added, so it can be undone by hand.
   if(!S.migEmptyPool2){try{const now=Date.now(),marked=migrateEmptyPoolDone(S.prog,S.courses,pool,now);S.migEmptyPool2={t:now,marked};await save()}catch(e){console.error('T1.2b migration skipped:',e)}}
+  // T1.12a: rebuild parsed courses from their saved source when the parser version is newer (nothing happens while PV is the version that imported them). Progress ids are checked; see refreshCourses.
+  try{const rf=refreshCourses(S.courses,parseCourse);if(rf.stamped){S.courses=rf.courses;await save()}if(rf.skipped.ids||rf.skipped.parse)console.warn('T1.12a: '+(rf.skipped.ids+rf.skipped.parse)+' course(s) were not refreshed from their saved source (ids would change or the source no longer parses). Re-import them.')}catch(e){console.error('T1.12a refresh skipped:',e)}
 
   render();refreshStorage();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
 </script>
