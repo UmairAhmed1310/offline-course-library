@@ -360,6 +360,7 @@ function bkRec(cx,r){if(!bkObj(r))return null;
   keys('rv').forEach(k=>{const v=r.rv[k];if(bkObj(v))o.rv[bkStr(k,BK.id)]={stage:bkNum(v.stage),due:bkNum(v.due),last:bkNum(v.last)}});
   keys('dt').forEach(k=>{if(bkFin(r.dt[k]))o.dt[bkStr(k,BK.id)]=r.dt[k]});
   list('ach').forEach(a=>{if(bkObj(a))o.ach.push({t:bkNum(a.t),run:bkNum(a.run),stars:bkNum(a.stars),best:bkNum(a.best)})});
+  if(bkObj(r.lastPos)&&typeof r.lastPos.sid==='string'&&r.lastPos.sid&&bkFin(r.lastPos.t)&&r.lastPos.t>0)o.lastPos={sid:r.lastPos.sid.slice(0,BK.id),t:r.lastPos.t};
   return o}
 function bkCourse(cx,c){if(!bkObj(c))return null;
   const o={id:bkStr(c.id,BK.id),title:bkStr(c.title,BK.line),hours:bkFin(c.hours)?c.hours:null,secs:[],qs:[],diag:null,cat:bkStr(c.cat,BK.line),imported:bkNum(c.imported),owner:bkStr(c.owner,BK.id),vis:c.vis==='private'?'private':'public'};
@@ -450,6 +451,9 @@ function validateBackup(input){const cx={err:null,notes:[]};let d=input;
     preview:{kind,date,profiles:state.profiles.map(p=>p.name),courses:state.courses.length,attempts,hasSource:state.courses.some(c=>typeof c.src==='string')},notes:cx.notes}}
 // Which record is better? true only when a has strictly more completed modules than b (tie: more recap tries, then more attempts).
 const bkW=r=>[Object.keys(r.done||{}).length,Object.values(r.rec||{}).reduce((a,x)=>a+bkNum(x&&x.tries),0),(r.att||[]).length];
+// T2.1: of two lastPos values keep the newer; a merge keeps the newer position whichever progress record wins.
+const bkNewer=(a,b)=>!bkObj(a)?(bkObj(b)?b:undefined):!bkObj(b)?a:(bkNum(b.t)>bkNum(a.t)?b:a);
+const bkKeepPos=(rec,other)=>{const q=bkNewer(rec.lastPos,other);if(q)rec.lastPos=q};
 const bkMore=(a,b)=>{const x=bkW(a),y=bkW(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false};
 // Restore a validated backup into the current state. Does not change its inputs. opts: {mode:'merge'|'replace', poolOf (required, as for migrateEmptyPoolDone), courses (optional: the courses the progress refers to; default = the courses of the result), now}.
 // Returns {ok:true,state,report} (state = the complete new state to store) or {ok:false,err}. The migration marks are added to state.migEmptyPool2.
@@ -473,7 +477,7 @@ function restoreBackup(current,clean,opts){const o=opts||{},now=bkNum(o.now),mod
     if(!next.active||!has(next.profiles,next.active))next.active=next.profiles[0].id;
     src.courses.forEach(c=>{if(has(next.courses,c.id))rep.keptCourses++;else{if(!has(next.profiles,c.owner))c.owner=next.active;next.courses.push(c);rep.addedCourses++}});
     Object.entries(src.prog).forEach(([p,P])=>{const T=bkObj(next.prog[p])?next.prog[p]:(next.prog[p]={});
-      Object.entries(P).forEach(([c,r])=>{if(!bkObj(T[c])){T[c]=r;rep.progressAdded++}else if(bkMore(r,T[c])){T[c]=r;rep.progressReplaced++}else rep.progressKept++})});
+      Object.entries(P).forEach(([c,r])=>{if(!bkObj(T[c])){T[c]=r;rep.progressAdded++}else if(bkMore(r,T[c])){const old=T[c].lastPos;T[c]=r;bkKeepPos(T[c],old);rep.progressReplaced++}else{bkKeepPos(T[c],r.lastPos);rep.progressKept++}})});
     src.cats.forEach(c=>{if(!has(next.cats,c.id)){next.cats.push(c);rep.addedCats++}});
     src.roads.forEach(r=>{if(!has(next.roads,r.id)){next.roads.push(r);rep.addedRoads++}});
     Object.entries(src.gone).forEach(([k,v])=>{if(!bkObj(next.gone[k]))next.gone[k]=v});
@@ -1120,6 +1124,25 @@ function supportCheck(id,ver){
  const v=typeof ver==='string'||typeof ver==='number'?String(ver).trim():'';
  if(c.v.indexOf(v)>=0)return{status:'supported',use:c.use,msg:c.name+' '+v+': '+(c.use==='reads'?'this app reads it.':'this app checks it but cannot import it yet.')};
  return{status:'unsupported',use:'none',msg:c.name+': this app knows '+c.v.join(', ')+(v?', not '+JSON.stringify(v.slice(0,40)):', and no version was given')+'. It will not read this file.'}}
+/* T2.1: pure helpers for "resume learning". No DOM, no storage, no clock. */
+// The newest valid saved position among the given courses. profProg = progress of one profile (course id -> record).
+// ok(course, section) says whether the learner may open that section now (visible course, section not locked).
+function resumePick(courses,profProg,ok){
+  let best=null;
+  for(const c of Array.isArray(courses)?courses:[]){
+    if(!bkObj(c))continue;
+    const r=bkObj(profProg)&&bkObj(profProg[c.id])?profProg[c.id]:null,lp=r&&bkObj(r.lastPos)?r.lastPos:null;
+    if(!lp||typeof lp.sid!=='string'||!bkFin(lp.t))continue;
+    const s=(Array.isArray(c.secs)?c.secs:[]).find(x=>bkObj(x)&&x.id===lp.sid);
+    if(!s||(typeof ok==='function'&&!ok(c,s)))continue;
+    if(!best||lp.t>best.t)best={c,s,t:lp.t}}
+  return best}
+// "just now", "5 minutes ago", "3 hours ago", "yesterday", "4 days ago", "a while ago".
+function agoText(t,now){
+  const d=bkNum(now)-bkNum(t);if(!bkFin(t)||d<0)return'';
+  const m=Math.floor(d/60000),h=Math.floor(d/3600000),dd=Math.floor(d/86400000);
+  if(m<1)return'just now';if(m<60)return m+(m===1?' minute ago':' minutes ago');if(h<24)return h+(h===1?' hour ago':' hours ago');
+  if(dd<2)return'yesterday';if(dd<=60)return dd+' days ago';return'a while ago'}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
@@ -1165,6 +1188,11 @@ const TN=new Map();
 const tnodes=s=>{if(!TN.has(s)){const d=document.createElement('div');d.innerHTML='<h2>'+esc(s.title)+'</h2>'+md(s.md);const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode())o.push(w.currentNode.data.toLowerCase());TN.set(s,o)}return TN.get(s)};
 const cnt=(s,f)=>f?tnodes(s).reduce((a,t)=>a+t.split(f.toLowerCase()).length-1,0):0;
 const cur=c=>c.secs.find(x=>x.id===V.sid)||c.secs.find(x=>unl(c,x))||c.secs[0];
+// T2.1: remember the last section the learner chose. seedOnly = only when the course has no position yet.
+function markPos(cid,sid,seedOnly){if(!cid||!sid)return false;const cp=CP(cid);if(seedOnly&&cp.lastPos)return false;cp.lastPos={sid,t:Date.now()};return true}
+function continueHTML(){
+  const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(!r)return'';
+  return`<div class='hero'><div class='row'><b>Continue where you left off</b><span class='mut'>${esc(r.c.title)} · ${esc(r.s.title)} · ${esc(agoText(r.t,Date.now()))}</span><button class='pri' data-a='resume' data-id='${esc(r.c.id)}'>Continue</button></div></div>`}
 function modFoot(c,s,cp){
   const p=pool(c,s),r=cp.rec[s.id],m=mods(c),nx=m[m.indexOf(s)+1],ok=recOK(c,s)||!S.cfg.lock;
   return'<hr>'+(p.length?`<p>${r?`Best recap score: <b>${r.best}%</b> ${'★'.repeat(stars(r.best))} · `:''}<button class='pri' data-a='recap' data-id='${esc(s.id)}' data-help='recap'>Take the recap test (${Math.min(p.length,10)} questions)</button></p>`:`<p><button data-a='done' data-id='${esc(s.id)}'>${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`)+(ok&&nx?`<p><button class='pri' data-a='sec' data-id='${esc(nx.id)}'>Next module →</button></p>`:p.length?`<p class='mut'>The next module opens when you score 80% or more on this recap test.</p>`:`<p class='mut'>Mark this module as done to unlock the next one.</p>`)}
@@ -1195,7 +1223,7 @@ function hl(){
 function jump(d){
   const c=C(),ms=[...document.querySelectorAll('#mdc mark')];
   if(ms.length&&V.fi+d>=0&&V.fi+d<ms.length){ms[V.fi].classList.remove('cur');V.fi+=d;ms[V.fi].classList.add('cur');ms[V.fi].scrollIntoView({block:'center'});fct(ms.length);return}
-  const ss=c.secs.filter(x=>unl(c,x)&&cnt(x,V.f));if(!ss.length)return;const i=ss.indexOf(cur(c)),t=ss[(i+d+ss.length)%ss.length];V.sid=t.id;V.fi=d>0?0:-1;render()}
+  const ss=c.secs.filter(x=>unl(c,x)&&cnt(x,V.f));if(!ss.length)return;const i=ss.indexOf(cur(c)),t=ss[(i+d+ss.length)%ss.length];V.sid=t.id;markPos(c.id,t.id);save();V.fi=d>0?0:-1;render()}
 function heroHTML(c){
   const m=mods(c),cp=CP(c.id),n=m.filter(s=>cp.done[s.id]).length,st=starsOf(c),p=pct(c),xp=n*10+st*15+cp.att.length*2,lv=p>=100?'Master':p>=60?'Scholar':p>=25?'Learner':'Rookie';
   return`<div class='hero'><div class='row'><span class='xp'>⭐ ${st}/${m.length*3}</span><span class='xp'>🔥 ${xp} XP</span><span class='xp'>🏅 ${lv}</span><span class='mut'>${n} of ${m.length} modules complete · ${p}% covered</span></div><span class='bar'><i style='width:${p}%'></i></span><div class='path'>${m.map((s,i)=>{const d=cp.done[s.id],u=unl(c,s);return`<span class='pill ${d?'d':u?'c':''}' title='${esc(s.title)}'>${d?'★'.repeat(Math.max(1,stars((cp.rec[s.id]||{}).best||0))):u?i+1:'🔒'}</span>`}).join('')}</div></div>`}
@@ -1475,7 +1503,7 @@ function render0(){
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
@@ -1485,11 +1513,12 @@ function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySele
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
-  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;render()}
+  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,true))save();render()}
+  else if(a==='resume'){const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(r){V.n='course';V.cid=r.c.id;V.tab='read';V.sid=r.s.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;render()}}
   else if(a==='tab'){V.tab=id;V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;render()}
   else if(a==='info'){V.n='help';V.hp=id;render()}
-  else if(a==='sec'){V.sid=id;V.tab='read';V.fi=0;render();window.scrollTo(0,0)}
-  else if(a==='done'){const cp=CP(V.cid),d=cp.done;d[id]?delete d[id]:(d[id]=1,cp.dt[id]??=Date.now());await save();render()}
+  else if(a==='sec'){V.sid=id;V.tab='read';V.fi=0;const c1=C(),s1=c1&&c1.secs.find(x=>x.id===id);if(s1&&unl(c1,s1)){markPos(V.cid,id);save()}render();window.scrollTo(0,0)}
+  else if(a==='done'){const cp=CP(V.cid),d=cp.done;d[id]?delete d[id]:(d[id]=1,cp.dt[id]??=Date.now());markPos(V.cid,id);await save();render()}
   else if(a==='addp'){const n=$('#np').value.trim();if(n){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);S.active=p.id;await save();render()}}
   else if(a==='commit'&&V.imp.kind==='cats'){V.imp.r.cats.forEach(x=>{const i=S.cats.findIndex(y=>y.id===x.id);i>=0?S.cats[i]=x:S.cats.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
@@ -1542,7 +1571,7 @@ document.addEventListener('click',async e=>{
   else if(a==='cfn'){V.cf=0;render()}
   else if(a==='cfy'){const c=C(),cp=CP(c.id);
     if(V.cf==='rmv'&&c.owner===S.active){S.gone[c.id]={title:c.title,t:Date.now()};S.courses=S.courses.filter(x=>x.id!==c.id);V.cf=0;V.n='lib';await save();render()}
-    else if(V.cf==='reset'){resetRecord(cp);V.cf='ok';V.cfm='Course reset. Attempt '+cp.run+' has started. History and achievements are kept.';V.tab='read';V.sid=null;V.run=null;V.res=null;await save();render()}}
+    else if(V.cf==='reset'){resetRecord(cp);delete cp.lastPos;V.cf='ok';V.cfm='Course reset. Attempt '+cp.run+' has started. History and achievements are kept.';V.tab='read';V.sid=null;V.run=null;V.res=null;await save();render()}}
   else if(a==='vsave'){const c=C();if(c.owner!==S.active)return;const v=document.querySelector('[name=vv]:checked').value,pw=$('#vpw').value;
     if(v==='private'&&((!c.ph&&!pw)||(pw&&pw.length<4))){V.vv=v;V.vmsg=pw?'Use at least 4 characters.':'Enter a password to hide this course from other profiles.';render();return}
     if(v==='private'&&pw){c.salt=Math.random().toString(36).slice(2);c.ph=hash53(c.salt+pw);Object.keys(S.unl).forEach(p=>{S.unl[p]=S.unl[p].filter(x=>x!==c.id)})}
@@ -1625,7 +1654,7 @@ diagnostic:['Diagnostic','If a course has a diagnostic (usually before Module 1)
 flashcards:['Recall flashcards','Each module’s Recall check is split into cards. Say the answer from memory, show the module notes to check, then rate yourself: Got it, Partly or Again. Finished modules return after 1, 3 and 7 days (the course plan), then 14 and 30 days. Again sends a module back to day 1.'],
 reset:['Reset and remove a course','Reset starts the course again for the current profile: modules lock again and stars, recap results and the review schedule are cleared. Your history and achievements stay. Remove (owner profile only) deletes the course content from the device for everyone; each profile keeps its history and achievements, marked as removed, and importing the course again reconnects them.'],
 visibility:['Visible to all, or hidden from other profiles','A course that is visible to all can be seen by every profile on this device. A hidden course is visible only to its owner profile and to profiles that unlock it with the course ID and password. Unlocking only finds courses already stored on this device: an ID and a password cannot send a course to another device or person. To share a course, give them the course file and ask them to import it on their own device. Only the owner can change the visibility or the password, and a new password locks everyone else out again. This is a visibility lock, not encryption: the stored data is not protected from someone who can open the browser storage.'],
-privacy:['Privacy: what is stored and how to delete it','<p>This app has no server and no accounts. Your courses and progress are saved in this browser, on this device, and are not sent anywhere.</p><h4>What is stored</h4><ul><li>The courses you import, as parsed text.</li><li>For each profile: finished modules, recap and practice scores, stars, flashcard review dates, diagnostic results and completed-course records.</li><li>Profile names, categories, roadmaps and the module-lock setting.</li><li>For a hidden course: a random salt and a scrambled (hashed) form of its password, not the password itself, plus the list of hidden courses each profile has unlocked.</li></ul><h4>Who can read it</h4><p>Anyone who can use this browser, or open its developer tools, can read all of it, including hidden courses. Nothing is encrypted and profiles have no passwords. The password check uses a simple hash, not strong cryptography. A progress backup file is plain text too, so keep it somewhere safe. If the browser blocks storage (for example in a private window), progress is kept only until you close the page.</p><h4>How to delete it</h4><ul><li>Reset course (on the course page) clears the progress of the current profile for that course. History and achievements stay.</li><li>Remove course (owner profile only) deletes the course from this device for every profile. Each profile keeps its history for it, marked as removed.</li><li>To erase everything, clear the data for this site in your browser settings. There is no single erase-everything button in this version.</li></ul>'],
+privacy:['Privacy: what is stored and how to delete it','<p>This app has no server and no accounts. Your courses and progress are saved in this browser, on this device, and are not sent anywhere.</p><h4>What is stored</h4><ul><li>The courses you import, as parsed text.</li><li>For each profile: finished modules, recap and practice scores, stars, flashcard review dates, the last section you opened in each course, diagnostic results and completed-course records.</li><li>Profile names, categories, roadmaps and the module-lock setting.</li><li>For a hidden course: a random salt and a scrambled (hashed) form of its password, not the password itself, plus the list of hidden courses each profile has unlocked.</li></ul><h4>Who can read it</h4><p>Anyone who can use this browser, or open its developer tools, can read all of it, including hidden courses. Nothing is encrypted and profiles have no passwords. The password check uses a simple hash, not strong cryptography. A progress backup file is plain text too, so keep it somewhere safe. If the browser blocks storage (for example in a private window), progress is kept only until you close the page.</p><h4>How to delete it</h4><ul><li>Reset course (on the course page) clears the progress of the current profile for that course. History and achievements stay.</li><li>Remove course (owner profile only) deletes the course from this device for every profile. Each profile keeps its history for it, marked as removed.</li><li>To erase everything, clear the data for this site in your browser settings. There is no single erase-everything button in this version.</li></ul>'],
 history:['History','Shows every practice test attempt of the current profile across all courses, with the course attempt number and the difficulty level. Module recap tests, the diagnostic and flashcards are not recorded here.'],
 achievements:['Achievements','A course is completed when all module recaps are passed with 80% or more and a practice test scores 80% or more, in the same attempt of the course. Completions are kept after a reset or removal.']};
 function helpHTML(){return'<h2>Help</h2>'+Object.entries(HELP).map(([k,v])=>`<h3 id='h-${k}'>${v[0]}</h3><div>${v[1]}</div>`).join('')+`<h3>Learning path lock</h3><p><label><input type='checkbox' id='lk' ${S.cfg.lock?'checked':''}> Lock each module until the previous recap test is passed with 80%</label></p><p class='mut'>The lock applies to the current profile. A module’s recap test is drawn from the questions tagged with that module in the course file.</p>`}

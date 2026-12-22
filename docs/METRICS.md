@@ -44,8 +44,9 @@ Per learner and course (`cp`, kept per profile):
 | `ach[]` | A completion record: time, attempt number, stars, best practice-test score. | After a recap or a practice test is submitted, when every module is done and the best practice-test score in the current attempt is 80% or more. Once per attempt. | Kept by a course reset. |
 | `seen[]` | Keys of the questions the learner has seen. No dates, no correctness. | Each submit. | Cleared by a course reset. |
 | `run` | The attempt number of the course. | A course reset adds one. | Kept. |
+| `lastPos` | The last section the learner chose: its id and the time. One per course; no history. (T2.1) | A section is chosen, the next or previous section is used, or a module is marked done or not done; once when a course with no position is first opened (opening again does not move it). | Overwritten each time. Cleared by a course reset. Kept in the full backup (on a merge the newer of two wins) and in the old progress-only file. |
 
-**Not stored today:** a "module opened" event, any history of reading positions (T2.1 will add only the last position), per-answer correctness, the date of a recap attempt, the history of reviews, active days, and the first diagnostic after a retake.
+**Not stored today:** a "module opened" event, any history of reading positions (T2.1 stores only the last position, `lastPos`), per-answer correctness, the date of a recap attempt, the history of reviews, active days, and the first diagnostic after a retake.
 
 **What follows for the metrics.**
 
@@ -106,7 +107,7 @@ Where this document describes things the app does not do yet (events, groups, re
 - **Formula:** activation rate = learners with an activating event at most 24 hours after `t0` ÷ learners whose first course was imported in the period. `t0` is the time of that first import.
 - **Cohort:** the cohort week of `t0`.
 - **Data source:** `course_imported`, `diagnostic_completed`, `module_opened`.
-- **Available today:** partly, and only for the diagnostic route. The latest diagnostic time (`diag`) and the latest import time (`imported`) exist (section 1.1). A "module opened" event is not recorded. The plan adds `lastPos` in T2.1, which holds the last position, not a history. Neither time is a first-event time if the course was re-imported or the diagnostic retaken.
+- **Available today:** partly, and only for the diagnostic route. The latest diagnostic time (`diag`) and the latest import time (`imported`) exist (section 1.1). A "module opened" event is not recorded. T2.1 adds `lastPos`, which holds the last position, not a history. Neither time is a first-event time if the course was re-imported or the diagnostic retaken.
 - **Privacy:** needs only dates and event names, no content. Use the 24-hour window on timestamps taken from the device clock, and accept that a changed clock can distort it.
 - **Notes:** the plan says "first lesson or diagnostic". "Lesson" is not an app term, so this document reads it as "a module opened" (section 8, question 2). Report with and without the sample course.
 
