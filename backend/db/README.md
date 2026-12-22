@@ -15,6 +15,8 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0003_events.down.sql` | Rollback; destroys stored events (dump first) |
 | `migrations/0004_audit.up.sql` | (API-09, database part) Audit log written by triggers, and `app.audit_event` for explicit events |
 | `migrations/0004_audit.down.sql` | Rollback; destroys the audit log (export first) |
+| `migrations/0005_retention.up.sql` | (API-11, database part) Per-tenant retention setting, `app.purge_expired_events`, `app.erase_member`, and the narrow `app_retention` role |
+| `migrations/0005_retention.down.sql` | Rollback; drops the retention settings and sets erased memberships back to `removed` (erased data is not restored) |
 | `../test/*.test.js` | 68 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
@@ -65,16 +67,29 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 - **Append-only:** update, delete and truncate are refused by triggers, even for the table owner. A superuser can drop a trigger; that is a migration-role action and would show in the database logs, which this task does not set up.
 - **Not here:** operator and support access (a platform path outside tenants), exports, package publishing, deletion and retention (API-05, API-11), shipping the log elsewhere, and a retention period (the free tier's 500 MB limit applies; measure before the pilot).
 
+## Retention and erasure (API-11, database part)
+
+- **Setting.** `app.tenant_retention` holds one optional row per tenant: `retention_days`, 30 to 3650. No row means keep until deleted on request. Only an admin of the tenant can read or change it; changes are audited.
+- **Purge.** `app.purge_expired_events(now, max)` deletes events whose server `received_at` is older than the tenant's days, at most `max` rows per call (default 10000), and says `more: true` if the job should call again. It writes one `retention.purged` audit row per tenant with counts only. A time in the future is refused.
+- **Erasure.** `app.erase_member(tenant, membership)` deletes that person's events and group links in that tenant and sets the membership to `erased`. If the person has no other live membership, their identity link is replaced by `erased:<id>` and the user is disabled, so the same sign-in no longer finds them (a new sign-in would create a new user). It is safe to repeat and refuses to erase the last active owner. One `member.erased` audit row keeps ids and counts only.
+- **Who runs it.** Both functions run as the `app_retention` role (NOLOGIN; a scheduled job or an operator-run step uses it, never an HTTP request). No new SECURITY DEFINER function was added. The request role still cannot delete events.
+- **Adding data later.** Any new table that names a membership or a user must be added to `erase_member`. A schema-audit test lists today's tables and fails when a new one appears.
+- **Audit rows keep ids.** `audit_log` stays append-only and keeps membership ids. After erasure no name, subject or email is linked to those ids.
+
+**Backups and restores (a hosting rule, not code).** Erased data stays in older backup files until they expire. Keep dump files for a fixed, short time (proposal: 35 days) and say so in the customer terms. After any restore, run erasure again for every person erased since that backup. The list of erased membership ids must therefore be kept **outside** the database (for example the `member.erased` audit rows exported with each backup), because a restore to an earlier point also brings back an earlier audit log. Do this in the restore drill.
+
+**Not built:** the scheduler, the operator or HTTP path that calls erasure, exports, tenant closure, derived reporting rows (API-08), the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001 to 0004) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (0001 to 0005) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Hosting note
