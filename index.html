@@ -23,7 +23,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main,header,footer{max-width:62rem;margin:0 auto;padding:.6rem 1rem}
 header{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
-.skip{position:absolute;left:-9999px;top:auto}.skip:focus{left:.5rem;top:.5rem;z-index:30;background:var(--card);color:var(--fg);border:2px solid var(--ac);border-radius:8px;padding:.5rem .8rem}#app:focus{outline:none}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.skip{position:absolute;left:-9999px;top:auto}.skip:focus{left:.5rem;top:.5rem;z-index:30;background:var(--card);color:var(--fg);border:2px solid var(--ac);border-radius:8px;padding:.5rem .8rem}#app:focus{outline:none}
 @media (forced-colors:active){[aria-current]{text-decoration:underline;font-weight:700}}
 h1{font-size:1.15rem;margin:0}h2{font-size:1.35rem}h3{margin:1.4rem 0 .4rem;font-size:1.05rem}h4,h5{margin:1.2rem 0 .3rem}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -62,8 +62,9 @@ label{display:block;padding:.3rem 0}
   <h1>Offline Course Library <span class="mut">prototype</span></h1>
   <div class="row" id="bar" role="navigation" aria-label="Main"></div>
 </header>
-<main id="app" aria-live="polite"></main>
-<footer class="mut">All data stays on this device. This prototype reads course files in the legacy and Schema v1 formats and is not encrypted, and profiles have no passwords. Help explains what is stored and how to delete it. <span id="st"></span></footer>
+<main id="app"></main>
+<div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
+<footer class="mut">All data stays on this device. This prototype reads course files in the legacy and Schema v1 formats and is not encrypted, and profiles have no passwords. Help explains what is stored and how to delete it. <span id="st" role="status"></span></footer>
 <script>
 // T1.17: an unexpected error shows a small banner instead of failing silently.
 // Kept outside CORE, free of app state, and built with textContent so it still works if the app itself is broken.
@@ -187,6 +188,11 @@ function selfItems(qs,m,n,seen){
   const r=a.filter(q=>!sn.includes(k(q))).concat(a.filter(q=>sn.includes(k(q))));
   return n==null?r:r.slice(0,Math.max(0,n));
 }
+/* T1.3b: how many self-check items a test adds after its scored questions: a module recap (m given) or a course practice test. Never scored. One place to change it. */
+const SELF_N={mod:2,course:3};
+const selfRun=(qs,m,seen)=>selfItems(qs,m,m?SELF_N.mod:SELF_N.course,seen);
+/* T1.3b: the model answer of a self-check item for the results. The key's Answer column holds a generic label for these ("Model answer", "Rubric", "Tests"); that is not an answer, so only the reason or criteria (why) is shown then. */
+const selfModel=q=>{const a=String((q&&q.ans)||'').trim();return{lead:/^(model answers?|rubric|tests?|n\/a|-)?$/i.test(a)?'':a,why:String((q&&q.why)||'').trim()}};
 const shuf=a=>{a=a.slice();for(let i=a.length;i>1;i--){const j=Math.floor(Math.random()*i);[a[i-1],a[j]]=[a[j],a[i-1]]}return a};
 function pick(pool,n,seen,lv){
   const k=q=>q.uid||q.n,fr=a=>shuf(a.filter(q=>!seen.includes(k(q)))).concat(shuf(a.filter(q=>seen.includes(k(q)))));
@@ -722,6 +728,89 @@ function embedAccept(ev,ctx){
   const r=emShape(ev.data,c.dir);if(!r.ok)return r;
   if(Number.isInteger(c.lastSeq)&&r.msg.seq<=c.lastSeq)return emNo('replay','seq not newer than the last accepted one');return r}
 function embedMake(dir,event,payload,seq){return emShape({type:'olib-embed',v:1,event,seq,payload},dir)} // build a message; it is checked by the same rules the receiver uses
+/* ---- PKG-03b: ZIP reader (ADR-0002, option C). Pure: no DOM, no storage, no network, no dependency.
+   zipScan(u8): reads the central directory ONLY, applies every archive-level rule, returns entry facts. It inflates nothing.
+   zipExtract(u8,scan,inflate): inflates each entry with a hard output cap, then checks the size and CRC-32 of the result.
+   zipInflateNative: the default inflate, the browser's DecompressionStream('deflate-raw'). inflate(compressedBytes,maxBytes)->Promise<Uint8Array>.
+   pkOpen(u8,sha256,inflate): scan, extract, then pkVerify. The one call the importer makes. Any failure rejects the whole package; nothing is repaired. ---- */
+const ZP={maxEntry:25e6,maxTotal:1e8,eocdSig:0x06054b50,cdSig:0x02014b50,lfSig:0x04034b50,loc64:0x07064b50};
+let ZCRC=null;
+function zipCrc(u){if(!ZCRC){ZCRC=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xedb88320:c>>>1;ZCRC[n]=c}}
+ let c=-1;for(let i=0;i<u.length;i++)c=(c>>>8)^ZCRC[(c^u[i])&255];return(c^-1)>>>0}
+function zipScan(u){
+ const E=[],er=(code,path,msg)=>E.push({code,path:path||'',msg}),R={errors:E,entries:[]};
+ if(!u||typeof u.length!=='number'||u.length<22){er('ZIP_TOO_SMALL','','The file is too small to be a ZIP archive.');return R}
+ const dv=new DataView(u.buffer,u.byteOffset,u.length),n=u.length;
+ const sig=(p,s)=>p>=0&&p+4<=n&&dv.getUint32(p,true)===s;
+ let p=-1;const lo=Math.max(0,n-22-65535);
+ for(let i=n-22;i>=lo;i--)if(sig(i,ZP.eocdSig)){if(p<0)p=i;else{er('ZIP_EOCD_AMBIGUOUS','','More than one end-of-archive record was found.');return R}}
+ if(p<0){er('ZIP_NO_EOCD','','This is not a ZIP archive (no end-of-archive record).');return R}
+ if(p+22+dv.getUint16(p+20,true)!==n){er('ZIP_TRAILING_DATA','','Extra bytes follow the end-of-archive record, or its comment length is wrong.');return R}
+ if(sig(p-20,ZP.loc64)){er('ZIP_ZIP64','','ZIP64 archives are not accepted.');return R}
+ const disk=dv.getUint16(p+4,true),cdDisk=dv.getUint16(p+6,true),cnt=dv.getUint16(p+10,true),total=dv.getUint16(p+8,true),cdSize=dv.getUint32(p+12,true),cdOff=dv.getUint32(p+16,true);
+ if(disk||cdDisk||cnt!==total){er('ZIP_MULTIDISK','','Archives split over several files are not accepted.');return R}
+ if(cnt===0xffff||cdSize===0xffffffff||cdOff===0xffffffff){er('ZIP_ZIP64','','ZIP64 archives are not accepted.');return R}
+ if(cnt<1||cnt>PK.maxEntries){er('ZIP_COUNT','','The archive has '+cnt+' entries; the limit is '+PK.maxEntries+'.');return R}
+ if(cdOff+cdSize!==p){er('ZIP_CD_BOUNDS','','The central directory is not where the end record says.');return R}
+ let q=cdOff,sum=0;const rng=[];
+ const td=new TextDecoder('utf-8',{fatal:true});
+ for(let i=0;i<cnt;i++){
+  if(q+46>p||!sig(q,ZP.cdSig)){er('ZIP_CD_BAD','','The central directory is damaged (entry '+(i+1)+').');return R}
+  const made=dv.getUint16(q+4,true),flags=dv.getUint16(q+8,true),method=dv.getUint16(q+10,true),crc=dv.getUint32(q+16,true),cs=dv.getUint32(q+20,true),sz=dv.getUint32(q+24,true),nl=dv.getUint16(q+28,true),xl=dv.getUint16(q+30,true),cl=dv.getUint16(q+32,true),dsk=dv.getUint16(q+34,true),ext=dv.getUint32(q+38,true),lo2=dv.getUint32(q+42,true);
+  if(nl>PK.maxPath||q+46+nl+xl+cl>p){er('ZIP_CD_BAD','','An entry name or field is too long or runs past the central directory.');return R}
+  let name;try{name=td.decode(u.subarray(q+46,q+46+nl))}catch(e){er('ZIP_NAME','','An entry name is not valid UTF-8.');return R}
+  q+=46+nl+xl+cl;
+  const e={path:name,size:sz,csize:cs,method,crc,flags,offset:lo2,dir:false,link:false,enc:false,start:0};
+  if(dsk){er('ZIP_MULTIDISK',name,'Archives split over several files are not accepted.');return R}
+  if(cs===0xffffffff||sz===0xffffffff||lo2===0xffffffff){er('ZIP_ZIP64',name,'ZIP64 archives are not accepted.');return R}
+  if(flags&0x2041)e.enc=true; // bit 0 encrypted, bit 6 strong encryption, bit 13 masked local headers
+  if(method!==0&&method!==8){er('ZIP_METHOD',name,'Only stored and deflate entries are accepted (method '+method+').');return R}
+  if(method===0&&cs!==sz){er('ZIP_SIZE',name,'A stored entry has different packed and unpacked sizes.');return R}
+  if(name.charAt(name.length-1)==='/'){e.dir=true;e.path=name.slice(0,-1);if(sz||cs>2){er('ZIP_SIZE',name,'A folder entry holds data.');return R}}
+  if((made>>8)===3){const t=(ext>>>16)&0xf000;if(t!==0&&t!==0x8000&&t!==0x4000)e.link=true} // Unix mode: only regular files and folders
+  if(sz>ZP.maxEntry){er('ZIP_SIZE',name,'An entry claims to unpack to '+sz+' bytes; the limit is '+ZP.maxEntry+'.');return R}
+  sum+=sz;if(sum>ZP.maxTotal){er('ZIP_SIZE','','The archive claims to unpack to more than '+ZP.maxTotal/1e6+' MB.');return R}
+  // the local header must agree with the central directory
+  if(!sig(lo2,ZP.lfSig)||lo2+30>cdOff){er('ZIP_LOCAL_BAD',name,'An entry points to a damaged or missing local header.');return R}
+  const lfl=dv.getUint16(lo2+6,true),lm=dv.getUint16(lo2+8,true),ln=dv.getUint16(lo2+26,true),lx=dv.getUint16(lo2+28,true);
+  if(lo2+30+ln>cdOff){er('ZIP_LOCAL_BAD',name,'A local header runs past the data area.');return R}
+  let lname;try{lname=td.decode(u.subarray(lo2+30,lo2+30+ln))}catch(e2){er('ZIP_NAME',name,'A local name is not valid UTF-8.');return R}
+  if(lname!==name||lm!==method||(lfl&0x2041)!==(flags&0x2041)){er('ZIP_LOCAL_MISMATCH',name,'The local header disagrees with the central directory.');return R}
+  if(!(flags&8)&&(dv.getUint32(lo2+14,true)!==crc||dv.getUint32(lo2+18,true)!==cs||dv.getUint32(lo2+22,true)!==sz)){er('ZIP_LOCAL_MISMATCH',name,'The local header sizes or CRC disagree with the central directory.');return R}
+  e.start=lo2+30+ln+lx;
+  if(e.start+cs>cdOff){er('ZIP_LOCAL_BAD',name,'An entry\'s data runs into the central directory.');return R}
+  rng.push([lo2,e.start+cs]);
+  R.entries.push(e)}
+ if(q!==p){er('ZIP_CD_BAD','','The central directory has unused bytes.');return R}
+ rng.sort((a,b)=>a[0]-b[0]);
+ for(let i=1;i<rng.length;i++)if(rng[i][0]<rng[i-1][1]){er('ZIP_OVERLAP','','Two entries overlap in the archive.');return R}
+ return R}
+async function zipInflateNative(c,max){
+ if(typeof DecompressionStream==='undefined')throw new Error('NO_DEFLATE');
+ let ds;try{ds=new DecompressionStream('deflate-raw')}catch(e){throw new Error('NO_DEFLATE')} // some browsers have DecompressionStream but not the deflate-raw format (Chrome and Edge before 103)
+ const w=ds.writable.getWriter();
+ w.write(c).catch(()=>{});w.close().catch(()=>{});
+ const r=ds.readable.getReader(),out=new Uint8Array(max);let n=0;
+ for(;;){const x=await r.read();if(x.done)break;if(n+x.value.length>max){await r.cancel().catch(()=>{});throw new Error('TOO_BIG')}out.set(x.value,n);n+=x.value.length}
+ return n===max?out:out.subarray(0,n)}
+async function zipExtract(u,scan,inflate){
+ const E=[],out=[];
+ for(const e of scan.entries){
+  const o={path:e.path,size:e.size,csize:e.csize,dir:e.dir,link:e.link,enc:e.enc};
+  if(e.dir||e.link||e.enc){out.push(o);continue} // pkValidate rejects links and encrypted entries; nothing is inflated for them
+  const c=u.subarray(e.start,e.start+e.csize);let d;
+  try{d=e.method===0?c.slice():await inflate(c,e.size)}
+  catch(x){E.push({code:'ZIP_INFLATE',path:e.path,msg:String(x&&x.message)==='NO_DEFLATE'?'This browser cannot unpack compressed packages.':String(x&&x.message)==='TOO_BIG'?'The entry unpacks to more than it declares.':'The entry could not be unpacked (damaged data).'});return{errors:E,entries:out}}
+  if(d.length!==e.size){E.push({code:'ZIP_SIZE_MISMATCH',path:e.path,msg:'The unpacked size differs from the declared size.'});return{errors:E,entries:out}}
+  if(zipCrc(d)!==e.crc){E.push({code:'ZIP_CRC',path:e.path,msg:'The unpacked bytes fail the CRC-32 check.'});return{errors:E,entries:out}}
+  o.data=d;out.push(o)}
+ return{errors:E,entries:out}}
+async function pkOpen(u,sha256,inflate){
+ const s=zipScan(u),bad=(errors)=>({ok:false,errors,warnings:[],files:0,bytes:0,manifest:null,activities:[],assets:[],hashes:[],hashesChecked:false,signature:'not-checked',entries:null});
+ if(s.errors.length)return bad(s.errors);
+ const x=await zipExtract(u,s,inflate||zipInflateNative);
+ if(x.errors.length)return bad(x.errors);
+ const r=await pkVerify(x.entries,sha256);r.entries=r.ok?x.entries:null;return r}
 /* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
    - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
    - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
@@ -789,6 +878,27 @@ function restoreSummary(rep){const r=bkObj(rep)?rep:{},n=k=>bkNum(r[k]),pl=(x,a,
     if(n('addedCats')||n('addedRoads'))L.push(pl(n('addedCats'),'category','categories')+' and '+pl(n('addedRoads'),'roadmap','roadmaps')+' added.')}
   if(n('marked'))L.push(pl(n('marked'),'module','modules')+' without questions marked as done, because a later module was already done.');
   return L}
+/* T1.19: pure helpers for focus and live-region announcements. No DOM. */
+// The "view" the learner is in. A change of key = a different screen (focus moves to its heading);
+// the same key = a redraw inside the same screen (focus stays where it is).
+const viewKey=v=>[v&&v.n,v&&v.n==='course'?v.cid:'',v&&v.run?'run':'',v&&v.res?'res':''].join('|');
+// One short sentence for a message object the screens keep in V ("bkmsg", "bkdone", "imp"); '' when there is none.
+function announceText(kind,o){
+  if(!bkObj(o))return'';
+  if(kind==='bkmsg')return typeof o.t==='string'?o.t:'';
+  if(kind==='permsg')return typeof o.state==='string'?persistText(o.state):'';
+  if(kind==='bkdone')return o.ok?'Restore finished. '+(Array.isArray(o.lines)?o.lines.join(' '):'')+(o.saved===false?' Warning: the restored data could not be saved in this browser.':''):'Restore did not run. '+String(o.err||'')+' Nothing was changed on this device.';
+  if(kind==='imp'){
+    const nm=typeof o.name==='string'?o.name:'the file';
+    if(o.bad)return'Check result for '+nm+': this file could not be read. '+String(o.bad);
+    const r=bkObj(o.r)?o.r:{};
+    if(o.kind==='backup')return r.ok?'Check result for '+nm+': the backup can be restored. Choose Merge or Replace everything, then press the button.':'Check result for '+nm+': '+String(r.err||'this file cannot be used')+' Nothing was changed on this device.';
+    const rep=bkObj(r.rep)?r.rep:null;
+    if(!rep)return'';
+    const e=Array.isArray(rep.errors)?rep.errors.length:0,w=Array.isArray(rep.warns)?rep.warns.length:0;
+    return e?'Check result for '+nm+': '+e+(e===1?' problem blocks':' problems block')+' the import. Nothing will be added.':'Check result for '+nm+': ready to import'+(w?', with '+w+(w===1?' warning.':' warnings.'):'.');
+  }
+  return''}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
@@ -870,7 +980,7 @@ function heroHTML(c){
   return`<div class='hero'><div class='row'><span class='xp'>⭐ ${st}/${m.length*3}</span><span class='xp'>🔥 ${xp} XP</span><span class='xp'>🏅 ${lv}</span><span class='mut'>${n} of ${m.length} modules complete · ${p}% covered</span></div><span class='bar'><i style='width:${p}%'></i></span><div class='path'>${m.map((s,i)=>{const d=cp.done[s.id],u=unl(c,s);return`<span class='pill ${d?'d':u?'c':''}' title='${esc(s.title)}'>${d?'★'.repeat(Math.max(1,stars((cp.rec[s.id]||{}).best||0))):u?i+1:'🔒'}</span>`}).join('')}</div></div>`}
 function testHTML(c){
   if(V.res)return resHTML(c,V.res);
-  if(V.run)return formHTML({qs:V.run.qs,d:V.run.d||{},conf:V.run.conf});
+  if(V.run)return formHTML({qs:V.run.qs,self:V.run.self||[],d:V.run.d||{},conf:V.run.conf});
   const p=c.qs.filter(q=>q.scored),t=p.some(q=>q.bloom);
   if(!p.length)return'<p class="mut">This course has no questions that can be scored.</p>';
   return`<h2>Practice test</h2><p>Each test draws <b>${Math.min(30,p.length)}</b> random questions from a pool of <b>${p.length}</b>, in random order. Questions you have not seen come first.</p><div>`+DIFF.map((d,i)=>`<button data-a='start' data-id='${i}' data-help='difficulty' ${t?'':'disabled'}>${d.i} ${d.n} · about ${Math.round(d.hi*100)}% higher-order</button> `).join('')+`<button class='pri' data-a='start' data-id='-1'>🎲 Mixed (all levels)</button></div>`+(t?'':`<p class='mut'>Difficulty levels need Bloom’s-level tags (Schema v1). This course has none, so only Mixed is available.</p>`)}
@@ -882,17 +992,19 @@ function readOld(c){
   return`<input id="f" placeholder="Search inside this course" aria-label="Search inside this course" value="${esc(V.f)}"><div class="split"><nav>${ss.map(x=>`<button class="nav${x===s?' on':''}" data-a="sec" data-id="${esc(x.id)}">${x.kind==='module'&&cp.done[x.id]?'✔ ':''}${esc(x.title)}</button>`).join('')}</nav><article>${s?`<h2>${esc(s.title)}</h2>`+md(s.md)+(s.kind==='module'?`<p><button data-a="done" data-id="${esc(s.id)}">${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`:''):'<p class="mut">No section matches.</p>'}</article></div>`;
 }
 function formHTML(c){
-  if(!c.qs.length)return'<p class="mut">This course has no practice questions.</p>';
-  const sc=c.qs.filter(q=>q.scored).length;
-  return`<p class="mut">${sc} of ${c.qs.length} questions are scored by rules. The others are self-check items. Select-two questions need both answers.</p>`+c.qs.map(q=>{
+  const sf=c.self||[];
+  if(!c.qs.length&&!sf.length)return'<p class="mut">This course has no practice questions.</p>';
+  /* T1.3b: scored questions first, then the self-check ones in their own section; same fieldset for both. */
+  const fs=qs=>qs.map(q=>{
     const own=Object.keys(q.opts).length>=4&&(q.type==='mcq'||q.type==='select-two'),d=c.d||{};
-    return`<fieldset><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
+    return`<fieldset><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('');
+  return`<p class="mut">${c.qs.length} ${c.qs.length===1?'question is':'questions are'} scored by rules.${sf.length?' '+sf.length+' self-check '+(sf.length===1?'question follows':'questions follow')+' (not scored).':''} Select-two questions need both answers.</p>`+fs(c.qs)+(sf.length?`<h3 id="selfh">Self-check (not scored)</h3><p class="mut">Answer in your own words. After you submit you can compare your answer with the model answer. These questions never change your score and can be left empty.</p>`+fs(sf):'')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
 }
 function resHTML(c,r){
   const dm=Object.entries(r.dom).map(([d,[g,m]])=>`<tr><td>${esc(d)}</td><td>${g} / ${m}</td></tr>`).join('');
   return`${banner(r)}<h2>Score: ${r.got} / ${r.max}</h2><p class="mut">Judge: rules. Self-check items are not included.${r.miss.some(q=>q.na)?' '+r.miss.filter(q=>q.na).length+' not answered (scored as incorrect).':''}</p><table><tr><th>Domain</th><th>Correct</th></tr>${dm}</table>`+
   (r.miss.length?'<h3>To review</h3>'+r.miss.map(q=>`<p><b>Q${q.n}</b> — ${q.na?(q.given?'Not answered (“'+esc(q.given)+'” is not a number)':'Not answered'):'your answer: '+esc(q.given||'none')}. Correct: ${esc(q.ans)}.<br>${inl(q.why)}</p>`).join(''):'<p class="ok">Every scored answer was correct.</p>')+
-  (r.self.length?'<h3>Self-check items</h3>'+r.self.map(q=>`<details><summary>Q${q.n}: compare with the model answer</summary><p>${inl(q.ans)}. ${inl(q.why)}</p></details>`).join(''):'')+
+  (r.self.length?'<h3>Self-check items (not scored)</h3><p class="mut">Compare your own answer with the model answer. These items do not change your score.</p>'+r.self.map(q=>{const m=selfModel(q);return`<details><summary>Q${q.n}: ${inl(q.stem)}</summary><p><b>Your answer:</b> ${q.given?esc(q.given):'<i>none written</i>'}</p><p><b>Model answer or criteria:</b> ${m.lead||m.why?(m.lead?inl(m.lead)+(m.why?'. ':''):'')+(m.why?inl(m.why):''):'<i>none given in the course</i>'}</p></details>`}).join(''):'')+
   '<p><button data-a="again">Try again</button></p>';
 }
 function histHTML(c){
@@ -1094,7 +1206,19 @@ function impOld(){
     h+=r.errors.length?'<p class="bd">Nothing was added to the library.</p>':`<div class="row"><label>Category <input id="cat" value="Uncategorized"></label><button class="pri" data-a="commit">Add to library</button></div>`;}
   return h;
 }
-function render(){render0();tag();addInfo();hl()}
+// T1.19: focus moves to the new screen's heading when the screen changes (not on first load, not on redraws inside a screen).
+let lastView=null;
+function focusView(keep){
+  const a=$('#app'),t=(V.res&&a.querySelector('h2'))||a.querySelector('[data-vh]')||a.querySelector('h2')||a;
+  if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','-1');
+  t.setAttribute('data-vf','');t.focus({preventScroll:!!keep||(V.n==='help'&&!!V.hp)})}
+// A redraw inside the same screen replaces the heading, so if it had focus, focus goes back to the new one.
+function viewFocus(hf){const k=viewKey(V);if(lastView!==null&&k!==lastView)focusView();else if(hf)focusView(true);lastView=k}
+// A polite live region outside <main>: say() announces one short message. Each message object is announced once.
+let sayFlip=false;const said=new WeakSet();
+function say(t){const l=$('#live');if(!l||!t)return;sayFlip=!sayFlip;l.textContent=t+(sayFlip?'':'\u00a0')}
+function announce(){for(const[kind,o]of[['bkmsg',V.bkmsg],['bkdone',V.bkdone],['imp',V.imp],['permsg',V.permsg]]){if(!bkObj(o)||said.has(o))continue;said.add(o);const t=announceText(kind,o);if(t)say(t)}}
+function render(){const e=document.activeElement,hf=!!(e&&e.hasAttribute&&e.hasAttribute('data-vf'));render0();tag();addInfo();hl();viewFocus(hf);announce()}
 function render0(){
   bar();const a=$('#app');
   if(V.n==='hist'){a.innerHTML=histAll();return}
@@ -1104,11 +1228,13 @@ function render0(){
   if(V.n==='help'){a.innerHTML=helpHTML();const e=$('#h-'+V.hp);if(e)e.scrollIntoView();return}
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
-    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b>${esc(c.title)}</b><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button><button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button><button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
+/* T1.3b: what the learner wrote or picked for a self-check item (read from the form, trimmed). Only shown back to them in the results; never graded or stored. */
+function selfGiven(q){const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];if(!els.length)return'';return(els[0].type==='radio'||els[0].type==='checkbox'?els.filter(x=>x.checked).map(x=>x.value).join(', '):els[0].value).trim()}
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
@@ -1132,13 +1258,16 @@ document.addEventListener('click',async e=>{
     V.run.qs.forEach(q=>{
       const els=[...document.querySelectorAll(`[name="q${q.n}"]`)],val=q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value);
       const ok=grade(q,val),d=(r.dom[q.dom||'General']??=[0,0]);r.max++;d[1]++;if(ok){r.got++;d[0]++}else r.miss.push({...q,given:Array.isArray(val)?val.join(', '):val,na:ok===null})});
-    const cp=CP(c.id),p=r.max?Math.round(100*r.got/r.max):0;r.pct=p;r.scope=V.run.scope;V.run.qs.forEach(q=>{const k=q.uid||q.n;if(!cp.seen.includes(k))cp.seen.push(k)});
+    const cp=CP(c.id),p=r.max?Math.round(100*r.got/r.max):0;r.pct=p;r.scope=V.run.scope;
+    /* T1.3b: self-check items are shown back after the scored result and never counted: r.max, r.got, r.dom, r.miss, cp.rec and cp.att stay scored-only. Their ids join the existing cp.seen so the next run offers other ones first. */
+    r.self=(V.run.self||[]).map(q=>({...q,given:selfGiven(q)}));
+    V.run.qs.concat(V.run.self||[]).forEach(q=>{const k=q.uid||q.n;if(!cp.seen.includes(k))cp.seen.push(k)});
     if(V.run.scope){const m=c.secs.find(x=>x.id===V.run.scope),o=cp.rec[m.id]||{best:0,tries:0};o.tries++;o.best=Math.max(o.best,p);cp.rec[m.id]=o;if(p>=80){const nw=!cp.done[m.id];cp.done[m.id]=1;cp.dt[m.id]??=Date.now();r.ok=1;if(nw)r.msg='🎉 Module complete! +'+(10+15*stars(p))+' XP'}}
     else cp.att.push({t:Date.now(),got:r.got,max:r.max,ev:'rules-0.2',lv:V.run.lv,run:cp.run});
     const am=chkAch(c);if(am)r.msg=(r.msg?r.msg+' ':'')+am;await save();V.res=r;V.run=null;render();window.scrollTo(0,0)}
   else if(a==='again'){V.res=null;V.run=null;render()}
-  else if(a==='start'){const c=C(),p=c.qs.filter(q=>q.scored);V.run={qs:pick(p,Math.min(30,p.length),CP(c.id).seen,+id<0?null:DIFF[+id].hi),scope:null,lv:+id};V.res=null;render()}
-  else if(a==='recap'){const c=C(),s=c.secs.find(x=>x.id===id),p=pool(c,s);V.run={qs:pick(p,Math.min(10,p.length),CP(c.id).seen,null),scope:id};V.tab='test';V.res=null;render();window.scrollTo(0,0)}
+  else if(a==='start'){const c=C(),p=c.qs.filter(q=>q.scored);V.run={qs:pick(p,Math.min(30,p.length),CP(c.id).seen,+id<0?null:DIFF[+id].hi),self:selfRun(c.qs,null,CP(c.id).seen),scope:null,lv:+id};V.res=null;render()}
+  else if(a==='recap'){const c=C(),s=c.secs.find(x=>x.id===id),p=pool(c,s);V.run={qs:pick(p,Math.min(10,p.length),CP(c.id).seen,null),self:selfRun(c.qs,s,CP(c.id).seen),scope:id};V.tab='test';V.res=null;render();window.scrollTo(0,0)}
   else if(a==='fn'){jump(1)}else if(a==='fp'){jump(-1)}
   else if(a==='exp'){const d=new Date().toISOString().slice(0,10),pn=slug(S.profiles.find(p=>p.id===S.active).name);if(id==='backup'){dlf('progress-backup-'+pn+'-'+d+'.json',backupProg(S.prog,S.profiles,S.active))}else{const o={cats:['categories.md',catsMd(S.cats)],roads:['roadmaps.md',roadsMd(S.roads)],prog:['progress-'+pn+'-'+d+'.md',progMd()],lib:['library-index.md',libMd()]}[id];dlf(o[0],o[1])}}
   else if(a==='tpl'){dlf(id==='cats'?'categories-template.md':'roadmap-template.md',TPL[id])}
