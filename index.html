@@ -1263,6 +1263,139 @@ function homePlan(courses,profProg,now,hooks){
     if(m){out.next={c,m};break}}
   return out}
 /*ENDCORE*/
+/*STORE2*/
+/* T1.12b-2: storage v2 adapter and the copy migration from 'olib' (docs/STORAGE-V2.md sections 6, 8 and 14). Not wired: the app still uses db below.
+   idb is an IndexedDB factory, passed in so tests can use an emulator. 'olib' is only ever read, and never created here.
+   Writes: one transaction per save, only the records that changed. If another tab wrote since this one last did, the whole state is written instead,
+   because mixing two tabs' records can leave a set stJoin cannot rebuild. The page-hide flush always writes the whole state, without waiting. */
+const ST_STORES=['meta','core','courses','progress'],ST_DATA=ST_STORES.slice(1);
+function makeDbV2(idb,o={}){
+  const me=o.writerId||Math.random().toString(36).slice(2),now=o.now||Date.now;
+  let db=null,writable=false,confirmed=new Map(),loadedBy,writes=0,booted='';
+  const token=()=>me+':'+(++writes); // new for every write, so a second write by another tab is noticed too
+  const openAt=(name,version,upgrade)=>new Promise((res,rej)=>{
+    const q=version===undefined?idb.open(name):idb.open(name,version);let blocked=false;
+    q.onupgradeneeded=e=>upgrade(q,e);
+    q.onsuccess=()=>{if(blocked)q.result.close();else res(q.result)};
+    q.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();rej(q.error)};
+    q.onblocked=()=>{blocked=true;rej(new Error('blocked by another tab'))}});
+  const done=t=>new Promise((res,rej)=>{t.oncomplete=()=>res();t.onabort=()=>rej(t.error||new Error('the transaction was aborted'))});
+  const abort=t=>{try{t.abort()}catch(e){}};
+  // Read every record of the given stores inside transaction t, then call cb(records). Requests run in order, so earlier puts are seen.
+  const readAll=(t,cb)=>{const out=[];let left=ST_DATA.length*2;
+    for(const store of ST_DATA){let keys;const s=t.objectStore(store);
+      s.getAllKeys().onsuccess=e=>{keys=e.target.result;left--};
+      s.getAll().onsuccess=e=>{e.target.result.forEach((value,i)=>out.push({store,key:keys[i],value}));if(!--left)cb(out)}}};
+  const putAll=(t,recs)=>{for(const s of ST_STORES.slice(1))t.objectStore(s).clear();for(const r of recs.values())t.objectStore(r.store).put(r.value,r.key)};
+  // The state in 'olib', or null when there is none. Throws when it cannot be read: an unreadable store is never treated as empty.
+  async function readOld(){
+    let old;
+    try{old=await openAt('olib',undefined,q=>q.transaction.abort())} // the upgrade only fires when 'olib' does not exist; aborting leaves it that way
+    catch(e){if(e&&e.name==='AbortError')return null;throw e}
+    try{
+      if(!old.objectStoreNames.contains('kv'))return null;
+      const t=old.transaction('kv','readonly'),q=t.objectStore('kv').get('s');
+      await done(t);
+      const s=q.result;if(s===undefined||s===null)return null;
+      if(!stPlain(s))throw new Error('the old data is not an object');
+      return s}
+    finally{old.close()}}
+  const result=(status,state,x)=>{booted=status;return{status,state,writable,...x}};
+  // Copy 'from' (or start with 'initial') into olib-v2 in ONE transaction: write, read back, compare, then meta. Any problem aborts all of it.
+  async function copyIn(from,initial,replace){
+    const source=from||initial,recs=stSplit(source),want=stCanon(source);
+    const t=db.transaction(ST_STORES,'readwrite'),end=done(t);
+    let other=false,why=null;
+    const guard=f=>(...a)=>{try{f(...a)}catch(e){why=e;abort(t)}};
+    try{
+      t.objectStore('meta').get('meta').onsuccess=guard(e=>{
+        if(e.target.result!==undefined&&!replace){other=true;return} // another tab finished first: keep its data
+        putAll(t,recs);
+        readAll(t,guard(back=>{
+          if(stCanon(stJoin(back))!==want)throw new Error('the copy does not match the original');
+          const n=s=>back.filter(r=>r.store===s).length;
+          t.objectStore('meta').put({schema:2,createdAt:now(),appVersion:o.appVersion||'',
+            from:from?{db:'olib',v:1,fingerprint:stFingerprint(from),counts:{courses:n('courses'),progress:n('progress')}}:null},'meta');
+          t.objectStore('meta').put(token(),'writer')}))})
+    }catch(e){abort(t);await end.catch(()=>{});throw e}
+    try{await end}catch(e){throw why||e}
+    return!other}
+  async function load(){
+    const t=db.transaction(ST_STORES,'readonly'),end=done(t);
+    const m=t.objectStore('meta').get('meta'),w=t.objectStore('meta').get('writer');
+    let recs=[];readAll(t,r=>{recs=r});await end;
+    return{meta:m.result,writer:w.result,recs}}
+  async function start(initial){
+    let cur=await load();
+    if(cur.meta===undefined){
+      if(cur.recs.length)return result('corrupt',null,{reason:'records without a description'});
+      let old=null;
+      try{old=await readOld();
+        if(await copyIn(old,initial,false)){cur=await load();return adopt(old?'migrated':'fresh',cur,null)}
+        cur=await load()}
+      catch(e){return result('failed',old,{reason:String(e&&e.message||e)})}}
+    const meta=cur.meta;
+    if(stPlain(meta)&&meta.schema>2)return result('newer',null,{reason:'saved by a newer version of the app'});
+    if(!stPlain(meta)||meta.schema!==2)return result('corrupt',null,{reason:'the description cannot be read'});
+    let old=null;try{old=await readOld()}catch(e){} // only to notice that an older copy of the app changed 'olib'
+    const changed=!!old&&(!meta.from||meta.from.fingerprint!==stFingerprint(old));
+    return adopt('loaded',cur,changed?old:null)}
+  function adopt(status,cur,oldState){
+    let state;try{state=stJoin(cur.recs)}catch(e){return result('corrupt',null,{reason:e.message})}
+    confirmed=new Map(cur.recs.map(r=>[stKey(r.store,r.key),stFingerprint(r.value)])); // from what is stored, so a stray key is deleted later
+    loadedBy=cur.writer;writable=true;
+    return result(status,state,{oldChanged:!!oldState,oldState})}
+  async function connect(){
+    if(!idb)throw new Error('IndexedDB is not available');
+    db=await openAt('olib-v2',1,q=>ST_STORES.forEach(s=>q.result.createObjectStore(s)));
+    db.onversionchange=()=>{writable=false;db.close()};
+    if(!ST_STORES.every(s=>db.objectStoreNames.contains(s)))throw Object.assign(new Error('a store is missing'),{corrupt:true})}
+  async function boot(initial){
+    writable=false;
+    try{await connect();return await start(initial)}
+    catch(e){
+      writable=false;const reason=String(e&&e.message||e);
+      if(e&&e.name==='VersionError')return result('newer',null,{reason});
+      if(e&&e.corrupt)return result('corrupt',null,{reason});
+      let old=null;try{old=idb?await readOld():null}catch(x){return result(x&&(x.name==='SecurityError'||x.name==='InvalidStateError')?'unavailable':'failed',null,{reason})} // access refused: as today, memory only
+      return result(old?'failed':'unavailable',old,{reason})}}
+  // "Try the old copy" for corrupt data, only after the person confirms. Replaces olib-v2 only if 'olib' can be read and copied.
+  async function retryFromOld(){
+    try{
+      if(booted!=='corrupt'||!db)return{status:booted,state:null,writable,reason:'only for data that could not be read'};
+      const old=await readOld();
+      if(!old)return result('corrupt',null,{reason:'there is no old copy'});
+      await copyIn(old,null,true);
+      return adopt('migrated',await load(),null)}
+    catch(e){return result('corrupt',null,{reason:String(e&&e.message||e)})}}
+  // One save. whole=true queues every write at once (page hide); otherwise the changes are worked out inside the transaction.
+  function write(state,whole){
+    if(!writable)return{ok:false,end:Promise.resolve(false)};
+    let t;try{t=db.transaction(ST_STORES,'readwrite')}catch(e){return{ok:false,end:Promise.resolve(false)}}
+    // A later transaction on the same stores runs its requests only after this one has finished, so 'confirmed' is current when issue() reads it.
+    let next=null;
+    const end=done(t).then(()=>{confirmed=next;return true},()=>false);
+    const issue=full=>{
+      const recs=stSplit(state),d=stDiff(full?new Map():confirmed,recs);next=d.next;
+      if(full)putAll(t,recs);
+      else{for(const x of d.del)t.objectStore(x.store).delete(x.key);for(const x of d.put)t.objectStore(x.store).put(x.value,x.key)}
+      t.objectStore('meta').put(token(),'writer')};
+    const guard=f=>{try{f();return true}catch(e){abort(t);return false}};
+    if(whole)return{ok:guard(()=>issue(true)),end};
+    let other;
+    const ok=guard(()=>{
+      const m=t.objectStore('meta').get('meta'),w=t.objectStore('meta').get('writer');
+      w.onsuccess=()=>guard(()=>{
+        if(!stPlain(m.result)||m.result.schema!==2){writable=false;abort(t);return}
+        other=w.result!==loadedBy&&!String(w.result).startsWith(me+':');
+        issue(other)})});
+    return{ok,end}}
+  return{boot,retryFromOld,
+    set:state=>write(state,false).end,
+    flush:state=>write(state,true).ok,
+    close:()=>{writable=false;if(db)db.close()},
+    get writable(){return writable}}}
+/*ENDSTORE2*/
 
 const db={d:undefined,m:null,
   open(){return new Promise(r=>{try{const q=indexedDB.open('olib',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})},
