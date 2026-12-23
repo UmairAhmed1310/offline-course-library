@@ -1239,6 +1239,29 @@ function stDiff(last,records){
   for(const [k,r] of records){const fp=stFingerprint(r.value);next.set(k,fp);if(last.get(k)!==fp)put.push(r)}
   for(const k of last.keys())if(!records.has(k)){const [store,key]=JSON.parse(k);del.push({store,key})}
   return{put,del,next}}
+/* T2.2: pure helper for the learner home ("Today" panel). Reads existing progress only: no clock, no DOM, no storage. */
+// courses: the courses the learner may see. profProg: progress of one profile (course id -> record). now: ms.
+// hooks.open(c,s): may the learner open it now (lock rule). hooks.hasCards(m): has recall cards. hooks.prefer: course id to try first for "next".
+// Returns {due:[{c,m,due}] oldest first, next:{c,m}|null, totals:{courses,modules,done,finished}}.
+function homePlan(courses,profProg,now,hooks){
+  const h=bkObj(hooks)?hooks:{},open=typeof h.open==='function'?h.open:()=>true,cards=typeof h.hasCards==='function'?h.hasCards:()=>true;
+  const list=(Array.isArray(courses)?courses:[]).filter(bkObj),P=bkObj(profProg)?profProg:{};
+  const out={due:[],next:null,totals:{courses:list.length,modules:0,done:0,finished:0}},DAYMS=864e5,t=bkNum(now);
+  const order=list.slice().sort((a,b)=>(b.id===h.prefer)-(a.id===h.prefer));
+  for(const c of list){
+    const mods=(Array.isArray(c.secs)?c.secs:[]).filter(s=>bkObj(s)&&s.kind==='module'),r=bkObj(P[c.id])?P[c.id]:{},
+      done=bkObj(r.done)?r.done:{},dt=bkObj(r.dt)?r.dt:{},rv=bkObj(r.rv)?r.rv:{};
+    let nd=0;
+    for(const m of mods){
+      out.totals.modules++;if(done[m.id]){out.totals.done++;nd++}
+      const d=bkObj(rv[m.id])?rv[m.id].due:done[m.id]?(bkFin(dt[m.id])?dt[m.id]+DAYMS:t):null;
+      if(bkFin(d)&&d<=t&&open(c,m)&&cards(m))out.due.push({c,m,due:d})}
+    if(mods.length&&nd===mods.length)out.totals.finished++}
+  out.due.sort((a,b)=>a.due-b.due);
+  for(const c of order){
+    const r=bkObj(P[c.id])?P[c.id]:{},done=bkObj(r.done)?r.done:{},m=(Array.isArray(c.secs)?c.secs:[]).find(s=>bkObj(s)&&s.kind==='module'&&!done[s.id]&&open(c,s));
+    if(m){out.next={c,m};break}}
+  return out}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
@@ -1286,6 +1309,18 @@ const cnt=(s,f)=>f?tnodes(s).reduce((a,t)=>a+t.split(f.toLowerCase()).length-1,0
 const cur=c=>c.secs.find(x=>x.id===V.sid)||c.secs.find(x=>unl(c,x))||c.secs[0];
 // T2.1: remember the last section the learner chose. seedOnly = only when the course has no position yet.
 function markPos(cid,sid,seedOnly){if(!cid||!sid)return false;const cp=CP(cid);if(seedOnly&&cp.lastPos)return false;cp.lastPos={sid,t:Date.now()};return true}
+// T2.2: the "Today" panel. Everything shown is derived from fields the app already stores.
+function homeData(){
+  const cs=S.courses.filter(vis);if(!cs.length)return null;
+  const prof=S.prog[S.active],rs=resumePick(cs,prof,unl);
+  return{cs,rs,h:homePlan(cs,prof,Date.now(),{open:unl,hasCards:m=>recallCards(m.md).length>0,prefer:rs&&rs.c.id})}}
+function homeHTML(){
+  const d=homeData();if(!d)return'';const{rs,h}=d;let x='';
+  if(h.due.length){const n=new Set(h.due.map(y=>y.c.id)).size;x+=`<p><b>${plr(h.due.length,'module','modules')}</b> due for review in ${plr(n,'course','courses')}. <button data-a='homerev' data-id='${esc(h.due[0].c.id)}'>Review now</button></p>`}
+  else if(h.totals.done)x+=`<p class='mut'>No reviews due. A finished module comes back for review after 1, 3, 7, 14 and 30 days.</p>`;
+  if(h.next&&!(rs&&rs.c.id===h.next.c.id&&rs.s.id===h.next.m.id))x+=`<p>Next up: <b>${esc(h.next.m.title)}</b> in ${esc(h.next.c.title)}. <button data-a='homenext' data-id='${esc(h.next.c.id)}'>Start</button></p>`;
+  if(h.totals.modules)x+=`<p class='mut'>You have finished ${h.totals.done} of ${plr(h.totals.modules,'module','modules')} in ${plr(h.totals.courses,'course','courses')}${h.totals.finished?`; ${plr(h.totals.finished,'course has','courses have')} every module finished`:''}.</p>`;
+  return x?`<div class='hero'><h3>Today</h3>${x}</div>`:''}
 function continueHTML(){
   const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(!r)return'';
   return`<div class='hero'><div class='row'><b>Continue where you left off</b><span class='mut'>${esc(r.c.title)} · ${esc(r.s.title)} · ${esc(agoText(r.t,Date.now()))}</span><button class='pri' data-a='resume' data-id='${esc(r.c.id)}'>Continue</button></div></div>`}
@@ -1599,7 +1634,7 @@ function render0(){
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
@@ -1610,6 +1645,8 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='nav'){V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,true))save();render()}
+  else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
+  else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
   else if(a==='resume'){const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(r){V.n='course';V.cid=r.c.id;V.tab='read';V.sid=r.s.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;render()}}
   else if(a==='tab'){V.tab=id;V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;render()}
   else if(a==='info'){V.n='help';V.hp=id;render()}
