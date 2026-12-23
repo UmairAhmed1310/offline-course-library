@@ -48,6 +48,8 @@ Per learner and course (`cp`, kept per profile):
 
 **Not stored today:** a "module opened" event, any history of reading positions (T2.1 stores only the last position, `lastPos`), per-answer correctness, the date of a recap attempt, the history of reviews, active days, and the first diagnostic after a retake.
 
+**The library's "Today" panel (T2.2) stores nothing.** Its lines are derived at draw time from fields listed above: reviews due from `rv`, `done` and `dt`; next up from `done` and the lock rule; the progress line from `done`; the Continue card from `lastPos`.
+
 **What follows for the metrics.**
 
 - Completion (M2, M3) can be read from a device today, with dates, because `dt` and `ach` are dated.
