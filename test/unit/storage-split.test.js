@@ -7,8 +7,8 @@ import { createContext, runInContext } from 'node:vm';
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) +
-  '\n;globalThis.__CORE__={stSplit,stJoin,stDiff,stFingerprint,stCanon,parseCourse,BK};', ctx);
-const { stSplit, stJoin, stDiff, stFingerprint, stCanon, parseCourse, BK } = ctx.__CORE__;
+  '\n;globalThis.__CORE__={stSplit,stJoin,stDiff,stFingerprint,stCanon,stSnap,stSame,parseCourse,BK};', ctx);
+const { stSplit, stJoin, stDiff, stFingerprint, stCanon, stSnap, stSame, parseCourse, BK } = ctx.__CORE__;
 
 // Independent of stCanon: copy into this realm and let assert compare.
 const same = (a, b) => assert.deepStrictEqual(structuredClone(a), structuredClone(b));
@@ -153,7 +153,37 @@ describe('stCanon and stFingerprint', () => {
   });
 });
 
+describe('stSnap and stSame', () => {
+  it('a snapshot equals its source and does not follow later changes to it', () => {
+    const S = typical(), snap = stSnap(S);
+    assert.equal(stSame(snap, S), true);
+    S.prog.p1.a.att[0].got = 2;
+    assert.equal(stSame(snap, S), false);
+    assert.equal(snap.prog.p1.a.att[0].got, 1);
+  });
+  it('notices every kind of difference, in both directions', () => {
+    const v = [null, undefined, 0, -0, 1, NaN, '', '0', false, [], [undefined], [1], [1, 2], [2, 1], {}, { a: undefined }, { b: undefined }, { a: 1 }, { a: 2 }, { a: { b: [] } }, { a: { b: {} } }];
+    v.forEach((a, i) => v.forEach((b, j) => assert.equal(stSame(stSnap(a), b), i === j, i + ' and ' + j)));
+  });
+  it('ignores key order', () => assert.equal(stSame({ a: 1, b: 2 }, { b: 2, a: 1 }), true));
+  it('keeps a __proto__ key', () => {
+    const a = JSON.parse('{"__proto__":{"x":1}}');
+    assert.equal(stSame(stSnap(a), a), true);
+    assert.equal(stSame(stSnap(a), JSON.parse('{"__proto__":{"x":2}}')), false);
+    assert.equal(stSame(stSnap(a), { y: {} }), false);
+  });
+  it('never calls data that is not plain the same', () => {
+    for (const x of [new Date(0), new Map(), new Set()]) assert.equal(stSame(stSnap(x), x), false);
+    assert.equal(stSame({}, new Date(0)), false);
+  });
+});
+
 describe('stDiff', () => {
+  it('sees a change made inside an object it has already seen', () => {
+    const S = typical(), last = lastOf(S);
+    S.courses[0].secs[0].md = 'edited';
+    same(names(stDiff(last, stSplit(S))), { put: ['courses:b'], del: [] });
+  });
   it('writes everything the first time and nothing when nothing changed', () => {
     const S = typical(), first = stDiff(new Map(), stSplit(S));
     assert.equal(first.put.length, stSplit(S).size);
