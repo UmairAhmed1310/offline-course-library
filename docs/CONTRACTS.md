@@ -253,3 +253,19 @@ A part with a missing, empty, over-long (more than 80 characters) or space-conta
 **Text fallback.** `actFallback(activity)` gives title, instructions, the part names and the choices the learner may pick from. It leaves out the solution, hints, feedback, test assertions and starter code. A flowchart's hidden boxes are shown as blanks. Sort steps are listed alphabetically because the data order may be the answer order. Control characters and bidirectional marks are removed; text is capped (300 per line, 4000 in all). The package's own `fallback_text` is not used here.
 
 Not decided here: whether `game` data without ids should get ids in the generator skill (then the position-based ids can go).
+
+## 16. The shared activity frame (PKG-05b)
+
+`actFrame(activity, opts)` in the CORE block returns the HTML text of the frame every activity sits in. It is pure (text in, text out) and nothing mounts it yet; renderers come with PKG-06 and PKG-07, storage with PKG-04.
+
+| Part | Rule |
+|---|---|
+| Wrapper | `<section class="act-frame" role="region" aria-labelledby=...>`; `data-type` only for the 16 known types. The id is `act-` plus the activity id with every character outside letters, digits, `_` and `-` replaced by `_`. |
+| Heading | The title (or "Activity" if empty) at level 2; `opts.level` 3 or 4 allowed, anything else gives 2. |
+| Meta line | "About N minute(s)" when `est_minutes` is 1 to 600; then "Scored: N point(s)", "Scored" or "Not scored". An activity that is not scored never shows points. |
+| Hints | At most 10, in a closed `<details>`. Feedback texts (`feedback.correct`, `feedback.incorrect`) are never shown by the frame. |
+| Text alternative | `a11y.text_alternative` is shown only when the activity has no solution. A description of a flowchart or chart can spell out the answer; renderers show it themselves where it is safe. |
+| Body | `opts.body` (a non-empty string) is inserted as given: it must come from a trusted built-in renderer, never from package text. With no body: a notice ("cannot be shown here yet", or "not known to this version") and the `actFallback` lines, one paragraph each, without repeating the title and instructions. |
+| Safety | All package text is escaped. The output has no inline event handler, script, link, image or frame (the CSP forbids inline handlers). |
+
+Not decided here: the CSS for `.act-frame` and friends (PKG-06 adds it with the first renderer); the keyboard order inside a renderer body; whether hints should be counted as "help used" in events (RT-03).
