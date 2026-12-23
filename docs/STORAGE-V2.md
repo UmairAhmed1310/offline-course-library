@@ -158,3 +158,36 @@ Acceptance for the whole (from the plan): an old-state fixture migrates with no 
 - **The fingerprint uses `JSON.stringify`** (length plus `hash53`), not the canonical text. Equality checks use `stCanon`.
 
 **Open risk for T1.12b-2 [measured, Node only, no browser]:** split plus diff of a state of about 1 / 11 / 52 million characters took about 3 / 31 / 186 ms. `structuredClone` of the same states, a proxy for what `put` costs today, took about 0.4 / 5 / 36 ms. So section 5's "same CPU work as today" does not hold. It must be measured on a phone before wiring; one option is to fingerprint course records only after an action that can change a course.
+
+## 14. Card T1.12b-2 as built (23 December 2026)
+
+`makeDbV2(idb, options)` sits between the `/*STORE2*/` markers. **Nothing calls it.** The owner accepted questions 1, 3 and 4 of section 9; questions 2 and 5 follow the recommended defaults.
+
+`boot(initialState)` returns `{status, state, writable, ...}`:
+
+| status | state | writable | Meaning |
+|---|---|---|---|
+| `fresh`, `migrated`, `loaded` | the data | yes | normal; `loaded` also gives `oldChanged` and `oldState` |
+| `failed` | the old data, or `null` if it could not be read | no | **`null` is not "empty"**: the wiring must not show an empty library as if it were real |
+| `corrupt` | `null` | no | nothing deleted; `retryFromOld()` only after the person confirms |
+| `newer` | `null` | no | saved by a newer version |
+| `unavailable` | `null` | no | no IndexedDB, or access refused |
+
+Changes from sections 5 to 8:
+
+- **The copy is verified inside its own transaction**, before it commits. A failure aborts it, so the new database is never deleted.
+- **Another tab.** Each write leaves a token. If the token is not the one expected, the whole state is written (today's behaviour). Writing only changed records over another tab's write could leave a set that cannot be rebuilt, so section 5's "record-level last-writer-wins is better" was wrong.
+- **The page-hide flush writes the whole state** and queues every request before it returns.
+- **Records without a `meta` record are `corrupt`**, not a reason to migrate again over them.
+- Restoring a backup over `corrupt` data is not provided yet; T1.12b-3 needs it.
+
+**Measured in headless Chromium on a shared Linux sandbox** (median of 9 saves after one progress change; not a phone):
+
+| State (characters) | CPU slowdown | today's `db.set` | `makeDbV2.set` | one-time migration |
+|---|---|---|---|---|
+| 1.1 million | none | 1 ms | 4 ms | 47 ms |
+| 12 million | none | 11 ms | 38 ms | 216 ms |
+| 1.1 million | 4x | 6 ms | 18 ms | 107 ms |
+| 12 million | 4x | 53 ms | 183 ms | 918 ms |
+
+**Saves are slower than today, although far less is written.** The time goes into working out what changed. **T1.12b-3 should not wire this in until that is fixed.** Options: compare kept JSON strings instead of hashing (more memory); or fingerprint course records only after an action that can change a course (risk: a missed action loses a change).
