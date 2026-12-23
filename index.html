@@ -1143,6 +1143,33 @@ function agoText(t,now){
   const m=Math.floor(d/60000),h=Math.floor(d/3600000),dd=Math.floor(d/86400000);
   if(m<1)return'just now';if(m<60)return m+(m===1?' minute ago':' minutes ago');if(h<24)return h+(h===1?' hour ago':' hours ago');
   if(dd<2)return'yesterday';if(dd<=60)return dd+' days ago';return'a while ago'}
+/* ---- PKG-05b: the shared frame every activity sits in (pure: returns HTML text; no DOM, no events, no storage).
+   Package text is escaped. opts.body is HTML from a trusted built-in renderer and is inserted as given; without it the frame shows the PKG-05a text
+   fallback. No inline handlers (the CSP forbids them). The frame never shows a solution or the feedback texts. Nothing mounts it yet (renderers: PKG-06). ---- */
+function actFrame(activity,opts){
+ const a=activity&&typeof activity==='object'&&!Array.isArray(activity)?activity:{},o=opts&&typeof opts==='object'?opts:{};
+ const T=(s,n)=>esc(actClean(s,n||ACT_MAX.text));
+ const lv=[2,3,4].indexOf(o.level)>-1?o.level:2,H='h'+lv;
+ const slug=(actId(a.id)||'activity').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,60),idp='act-'+slug;
+ const info=actInfo(a.type);
+ const rawTitle=actClean(a.title,ACT_MAX.text),title=rawTitle||'Activity';
+ const num=(v,max)=>typeof v==='number'&&isFinite(v)&&v>0&&v<=max?Math.round(v):0;
+ const mins=num(a.est_minutes,600),pts=num(a.points,1e4);
+ const meta=[mins?'About '+mins+(mins===1?' minute':' minutes'):'',a.scored===true&&pts?'Scored: '+pts+(pts===1?' point':' points'):a.scored===true?'Scored':'Not scored'].filter(Boolean);
+ let h='<section class="act-frame" role="region" aria-labelledby="'+idp+'-t"'+(info.known?' data-type="'+esc(a.type)+'"':'')+'>';
+ h+='<'+H+' id="'+idp+'-t">'+esc(title)+'</'+H+'>';
+ const ins=T(a.instructions);if(ins)h+='<p class="act-ins">'+ins+'</p>';
+ h+='<p class="mut act-meta">'+esc(meta.join(' \u00b7 '))+'</p>';
+ const alt=a.a11y&&typeof a.a11y==='object'&&(a.solution===null||a.solution===undefined)?T(a.a11y.text_alternative):''; // only where there is nothing to give away: a text description of a flowchart or chart may spell out the answer
+ if(alt)h+='<p class="act-alt"><b>Text alternative:</b> '+alt+'</p>';
+ const hints=Array.isArray(a.hints)?a.hints.slice(0,10).map(x=>actClean(x,ACT_MAX.text)).filter(Boolean):[];
+ if(hints.length)h+='<details class="act-hints"><summary>Hints ('+hints.length+')</summary><ol>'+hints.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol></details>';
+ if(typeof o.body==='string'&&o.body)h+='<div class="act-body">'+o.body+'</div>';
+ else{
+  const L=actFallback(a).split('\n');
+  const skip=(rawTitle?1:0)+(ins?1:0); // title and instructions are already shown above
+  h+='<div class="act-body act-fallback"><p class="mut">'+(info.known?'This kind of activity cannot be shown here yet. Here is its text version.':'This kind of activity is not known to this version of the app. Here is its text version.')+'</p>'+L.slice(skip).filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>'}
+ return h+'</section>'}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
