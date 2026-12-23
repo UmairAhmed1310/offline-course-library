@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- docs: `docs/DATA-CLASSIFICATION.md` revision 1.1 (22 Dec): adds `lastPos` (T2.1), the course-file download and source retention (T1.12a), and the API-11 erasure design to the inventory and findings (F1 now Medium). Docs only.
 - Tenant configuration contract `olib-tenant-config/1` (CFG-01): a JSON schema, a pure validator with defaults, strict unknown-field and secret-field rules, a migration chain and a rollback helper in `config/tenant/`, an example and tests. docs/TENANT-CONFIG.md. **Not wired:** nothing in the app reads it, so behaviour is unchanged.
 - backend: retention and erasure in the database (API-11): a per-tenant retention setting, a batch purge of expired events, and erasure of one learner's events, group links and identity link, run by a new narrow `app_retention` role. No new SECURITY DEFINER function. Tested on PGlite only; no scheduler or endpoint yet. Migration 0005 with a rollback (erased data cannot be restored).
 - backend: signed package release verification (API-05): `backend/packages/` checks an ES256 signature, a keyring with active, retired and revoked keys, the manifest hash, withdrawal and rollback. 23 tests and ADR-0004 on key handling (accepted by the owner). Public keys only, no private key anywhere, not wired into the app. No migration or stored-data change. Rollback: delete `backend/packages/`, its test and the ADR.
