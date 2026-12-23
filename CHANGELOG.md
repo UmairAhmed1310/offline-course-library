@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- backend: course assignments in the database (API-06): an admin assigns a course release to a class, group or learner; a learner's study list; cancel instead of edit or delete; audited; erasure covers direct assignments. Migration 0006 with a rollback. Tested on PGlite only; no endpoint yet.
 - docs: `docs/DATA-CLASSIFICATION.md` revision 1.1 (22 Dec): adds `lastPos` (T2.1), the course-file download and source retention (T1.12a), and the API-11 erasure design to the inventory and findings (F1 now Medium). Docs only.
 - Tenant configuration contract `olib-tenant-config/1` (CFG-01): a JSON schema, a pure validator with defaults, strict unknown-field and secret-field rules, a migration chain and a rollback helper in `config/tenant/`, an example and tests. docs/TENANT-CONFIG.md. **Not wired:** nothing in the app reads it, so behaviour is unchanged.
 - backend: retention and erasure in the database (API-11): a per-tenant retention setting, a batch purge of expired events, and erasure of one learner's events, group links and identity link, run by a new narrow `app_retention` role. No new SECURITY DEFINER function. Tested on PGlite only; no scheduler or endpoint yet. Migration 0005 with a rollback (erased data cannot be restored).
