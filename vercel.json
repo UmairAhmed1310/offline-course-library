@@ -28,7 +28,7 @@
         { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(), camera=()" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
-        { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self' 'sha256-jTvu8tlgWJlGR3i5+iXwIztdMTL+W8khbdfJp81xAt4=' 'sha256-aiDqZ/E9hIPXV6Ku5jFQBLGNUqzz9WTqLGehfAP7G/0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
+        { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self' 'sha256-/FKcMxgaVRZ5ZydaEx07k6+rzkf6Un4Xp+qQi088hH8=' 'sha256-aiDqZ/E9hIPXV6Ku5jFQBLGNUqzz9WTqLGehfAP7G/0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
       ]
     }
   ]
