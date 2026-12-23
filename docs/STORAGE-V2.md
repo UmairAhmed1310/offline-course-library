@@ -190,4 +190,21 @@ Changes from sections 5 to 8:
 | 1.1 million | 4x | 6 ms | 18 ms | 107 ms |
 | 12 million | 4x | 53 ms | 183 ms | 918 ms |
 
-**Saves are slower than today, although far less is written.** The time goes into working out what changed. **T1.12b-3 should not wire this in until that is fixed.** Options: compare kept JSON strings instead of hashing (more memory); or fingerprint course records only after an action that can change a course (risk: a missed action loses a change).
+**T1.12b-2 as first built was slower than today**, mostly from turning every record into text on each save. T1.12b-2b fixed it, below.
+
+## 15. Card T1.12b-2b: finding changes without reading the text
+
+This replaces "fingerprint each record" in section 5. The adapter keeps a snapshot of what is stored (`stSnap`): the objects and lists are copied, the strings are shared. `stSame` compares it with the record, so an unchanged string is recognised without being read. It is an exact comparison, so no action needs to say what it changed, and there is no hash collision to consider. The extra memory is the copied structure, not the course text (not measured). `stFingerprint` is now used only for the mark of `olib` in `meta`.
+
+Measured the same way as above (median of 9 saves, one progress change, headless Chromium, not a phone):
+
+| Characters, courses | CPU slowdown | today's `db.set` | `makeDbV2.set` | one-time migration |
+|---|---|---|---|---|
+| 1.3 million, 4 | none | 2 ms | 1 ms | 117 ms |
+| 14 million, 4 | none | 25 ms | 1 ms | 280 ms |
+| 1.8 million, 500 | none | 6 ms | 5 ms | 380 ms |
+| 1.3 million, 4 | 4x | 10 ms | 6 ms | 159 ms |
+| 14 million, 4 | 4x | 88 ms | 4 ms | 1400 ms |
+| 1.8 million, 500 | 4x | 34 ms | 24 ms | 985 ms |
+
+The page-hide flush still writes everything, as today. A phone has not been measured.

@@ -1186,8 +1186,24 @@ function stCanon(x){
   if(Array.isArray(x))return'['+Array.from(x,stCanon).join(',')+']';
   if(!stPlain(x))throw new TypeError('stCanon: not plain data');
   return'{'+Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stCanon(x[k])).join(',')+'}'}
-// Change detection only, not security. JSON.stringify for speed: a different key order only causes one extra write.
+// Short mark of a whole value, kept in meta to notice that 'olib' changed. Change detection only, not security.
 function stFingerprint(x){const s=JSON.stringify(x===undefined?null:x);return s.length+':'+hash53(s)}
+// What storage holds, kept to find changes: stSnap copies the objects and lists but shares the strings, so it costs little memory,
+// and stSame checks an unchanged string without reading it. Anything that is not plain data is never "the same", so it is written.
+function stSnap(x){
+  if(Array.isArray(x))return Array.from(x,stSnap);
+  if(!stPlain(x))return x;
+  const o={};for(const k of Object.keys(x))stDef(o,k,stSnap(x[k]));return o}
+function stSame(a,b){
+  if(a===null||typeof a!=='object')return Object.is(a,b);
+  if(Array.isArray(a)){
+    if(!Array.isArray(b)||a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(!stSame(a[i],b[i]))return false;
+    return true}
+  if(!stPlain(a)||b===null||!stPlain(b))return false;
+  const k=Object.keys(a);if(k.length!==Object.keys(b).length)return false;
+  for(const x of k)if(!Object.prototype.propertyIsEnumerable.call(b,x)||!stSame(a[x],b[x]))return false;
+  return true}
 function stSplit(state){
   if(!stPlain(state))throw new TypeError('stSplit: the state is not an object');
   const recs=new Map(),add=(store,key,value)=>recs.set(stKey(store,key),{store,key,value}),core={v:{}};
@@ -1233,10 +1249,12 @@ function stJoin(records){
     if(r.store!=='progress'||!Array.isArray(r.key)||!maps.has(r.key[0]))bad('a record belongs to nothing');
     stDef(maps.get(r.key[0]),r.key[1],r.value);by.delete(k)}
   return S}
-// last: Map record key -> fingerprint of what storage holds. Returns what to write and delete, and the map to adopt once that write succeeds.
+// last: Map record key -> snapshot of what storage holds. Returns what to write and delete, and the map to adopt once that write succeeds.
 function stDiff(last,records){
   const put=[],del=[],next=new Map();
-  for(const [k,r] of records){const fp=stFingerprint(r.value);next.set(k,fp);if(last.get(k)!==fp)put.push(r)}
+  for(const [k,r] of records){
+    if(last.has(k)&&stSame(last.get(k),r.value))next.set(k,last.get(k));
+    else{put.push(r);next.set(k,stSnap(r.value))}}
   for(const k of last.keys())if(!records.has(k)){const [store,key]=JSON.parse(k);del.push({store,key})}
   return{put,del,next}}
 /* T2.2: pure helper for the learner home ("Today" panel). Reads existing progress only: no clock, no DOM, no storage. */
@@ -1342,7 +1360,7 @@ function makeDbV2(idb,o={}){
     return adopt('loaded',cur,changed?old:null)}
   function adopt(status,cur,oldState){
     let state;try{state=stJoin(cur.recs)}catch(e){return result('corrupt',null,{reason:e.message})}
-    confirmed=new Map(cur.recs.map(r=>[stKey(r.store,r.key),stFingerprint(r.value)])); // from what is stored, so a stray key is deleted later
+    confirmed=new Map(cur.recs.map(r=>[stKey(r.store,r.key),stSnap(r.value)])); // from what is stored, so a stray key is deleted later
     loadedBy=cur.writer;writable=true;
     return result(status,state,{oldChanged:!!oldState,oldState})}
   async function connect(){
