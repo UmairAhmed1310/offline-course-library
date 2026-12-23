@@ -1170,6 +1170,75 @@ function actFrame(activity,opts){
   const skip=(rawTitle?1:0)+(ins?1:0); // title and instructions are already shown above
   h+='<div class="act-body act-fallback"><p class="mut">'+(info.known?'This kind of activity cannot be shown here yet. Here is its text version.':'This kind of activity is not known to this version of the app. Here is its text version.')+'</p>'+L.slice(skip).filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>'}
  return h+'</section>'}
+/* T1.12b-1: storage v2, pure part only (docs/STORAGE-V2.md sections 4 to 6). No DOM, no storage, not wired.
+   A record is {store:'core'|'courses'|'progress', key, value}. Values are references into the state, not copies.
+   core value = {v: every other top-level key, order: course ids in library order, prog: one entry per profile in prog}.
+   An order entry that is not a string is {x: value}: a course that cannot have its own record (repeated id, null, no id), kept inline.
+   A prog entry is [profileId] (its records are in 'progress') or [profileId, value] (not a map, kept inline). Nothing is dropped. */
+const stPlain=x=>Object.prototype.toString.call(x)==='[object Object]';
+const stDef=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}); // a key named __proto__ stays a key
+const stKey=(store,key)=>JSON.stringify([store,key]);
+// Canonical text for equality checks: keys sorted, array order kept, undefined treated as in JSON. Throws on non-JSON objects (Date, Map, Blob).
+function stCanon(x){
+  if(x===null||x===undefined)return'null';
+  if(typeof x==='number')return String(x); // NaN and Infinity stay different from null
+  if(typeof x==='string'||typeof x==='boolean')return JSON.stringify(x);
+  if(Array.isArray(x))return'['+Array.from(x,stCanon).join(',')+']';
+  if(!stPlain(x))throw new TypeError('stCanon: not plain data');
+  return'{'+Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stCanon(x[k])).join(',')+'}'}
+// Change detection only, not security. JSON.stringify for speed: a different key order only causes one extra write.
+function stFingerprint(x){const s=JSON.stringify(x===undefined?null:x);return s.length+':'+hash53(s)}
+function stSplit(state){
+  if(!stPlain(state))throw new TypeError('stSplit: the state is not an object');
+  const recs=new Map(),add=(store,key,value)=>recs.set(stKey(store,key),{store,key,value}),core={v:{}};
+  for(const k of Object.keys(state)){
+    const x=state[k];
+    if(k==='courses'&&Array.isArray(x)){
+      const seen=new Set();
+      core.order=Array.from(x,c=>{
+        if(!stPlain(c)||typeof c.id!=='string'||seen.has(c.id))return{x:c};
+        seen.add(c.id);add('courses',c.id,c);return c.id})}
+    else if(k==='prog'&&stPlain(x)){
+      core.prog=Object.keys(x).map(pid=>{
+        const m=x[pid];if(!stPlain(m))return[pid,m];
+        for(const cid of Object.keys(m))if(m[cid]!==undefined)add('progress',[pid,cid],m[cid]);
+        return[pid]})}
+    else stDef(core.v,k,x)}
+  add('core','core',core);
+  return recs}
+// Rebuild the state from records in any order. Throws rather than return a state with something missing or left over.
+function stJoin(records){
+  const bad=m=>{throw new Error('stJoin: '+m)},by=new Map();
+  for(const r of records){const k=stKey(r.store,r.key);if(by.has(k))bad('a record appears twice');by.set(k,r)}
+  const ck=stKey('core','core'),core=by.has(ck)?by.get(ck).value:null;
+  if(!stPlain(core)||!stPlain(core.v))bad('no core record');
+  by.delete(ck);
+  const S={};
+  for(const k of Object.keys(core.v))stDef(S,k,core.v[k]);
+  if(core.order!==undefined){
+    if(!Array.isArray(core.order))bad('the course order is not a list');
+    S.courses=core.order.map(e=>{
+      if(typeof e!=='string'){if(!stPlain(e))bad('a bad course order entry');return e.x}
+      const k=stKey('courses',e),r=by.get(k);if(!r)bad('a course is missing');
+      by.delete(k);return r.value})}
+  const maps=new Map();
+  if(core.prog!==undefined){
+    if(!Array.isArray(core.prog))bad('the profile list is not a list');
+    S.prog={};
+    for(const e of core.prog){
+      if(!Array.isArray(e)||typeof e[0]!=='string'||Object.prototype.hasOwnProperty.call(S.prog,e[0]))bad('a bad profile entry');
+      const m=e.length>1?e[1]:{};
+      stDef(S.prog,e[0],m);if(e.length===1)maps.set(e[0],m)}}
+  for(const [k,r] of by){
+    if(r.store!=='progress'||!Array.isArray(r.key)||!maps.has(r.key[0]))bad('a record belongs to nothing');
+    stDef(maps.get(r.key[0]),r.key[1],r.value);by.delete(k)}
+  return S}
+// last: Map record key -> fingerprint of what storage holds. Returns what to write and delete, and the map to adopt once that write succeeds.
+function stDiff(last,records){
+  const put=[],del=[],next=new Map();
+  for(const [k,r] of records){const fp=stFingerprint(r.value);next.set(k,fp);if(last.get(k)!==fp)put.push(r)}
+  for(const k of last.keys())if(!records.has(k)){const [store,key]=JSON.parse(k);del.push({store,key})}
+  return{put,del,next}}
 /*ENDCORE*/
 
 const db={d:undefined,m:null,
