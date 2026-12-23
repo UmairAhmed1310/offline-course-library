@@ -86,7 +86,10 @@ describe('CFG-01: field rules', () => {
   it('every accepted origin is already canonical for the embed protocol (embedOrigin in CORE)', () => {
     const html = read('index.html'), ctx = createContext({});
     runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.f=embedOrigin;', ctx);
-    for (const o of ['https://portal.example.org', 'https://a.example.org:8443']) assert.equal(ctx.f(o), o);
+    for (const o of ['https://portal.example.org', 'https://a.example.org:8443', 'https://a.example.org:65535']) {
+      assert.equal(validate(min({ embed: { allowedOrigins: [o] } }), schema).ok, true, o);
+      assert.equal(ctx.f(o), o);
+    }
   });
 });
 
@@ -126,5 +129,44 @@ describe('CFG-01: migration and rollback', () => {
     assert.equal(rollback([], 1, schema).errors[0].code, 'no_history');
     assert.equal(rollback([min(), min()], 1, schema).errors[0].code, 'bad_history');
     assert.equal(rollback([min({ nope: 1 })], 1, schema).ok, false);
+  });
+});
+
+describe('CFG-01: regressions from the merge review', () => {
+  const origins = o => validate(min({ embed: { allowedOrigins: [o] } }), schema).ok;
+  const deep = () => { let d = {}; for (let i = 0; i < 50000; i++) d = { a: d }; return d; };
+  it('origins: no default port, no over-long host, every real port', () => {
+    assert.equal(origins('https://a.example.org:443'), false);
+    assert.equal(origins('https://' + ('a'.repeat(63) + '.').repeat(4) + 'org'), false);
+    for (const p of [1, 4430, 9999, 10443, 65535]) assert.equal(origins(`https://a.example.org:${p}`), true, String(p));
+    for (const p of [0, 65536, 99999, '0443']) assert.equal(origins(`https://a.example.org:${p}`), false, String(p));
+  });
+  it('deep, cyclic or odd values are reported, never thrown', () => {
+    const loop = {}; loop.self = loop;
+    for (const item of [deep(), loop, 1n]) assert.equal(validate(min({ embed: { allowedOrigins: [item] } }), schema).ok, false);
+    assert.equal(migrate(min({ x: deep() }), schema).ok, false);
+    assert.equal(migrate(min({ x: deep() }), schema, { 1: c => c }, 2).errors[0].code, 'migration_failed');
+    assert.equal(rollback([min({ x: deep() })], 1, schema).ok, false);
+  });
+  it('a very long history rolls back', () => {
+    const h = Array.from({ length: 200000 }, (_, i) => min({ revision: i + 1 }));
+    assert.equal(rollback(h, 1, schema).config.revision, 200001);
+  });
+  it('errors are capped and an odd field name is not echoed', () => {
+    assert.equal(validate(min(Object.fromEntries(Array.from({ length: 500 }, (_, i) => ['k' + i, 1]))), schema).errors.length, 50);
+    for (const key of ['x'.repeat(41), 'VALUE <script>']) assert.deepEqual(codes(min({ [key]: 1 })), ['$.(name not shown):unknown_field']);
+  });
+  it('lengths count characters, not UTF-16 units', () => {
+    assert.equal(validate(min({ product: { name: '\u{1F600}'.repeat(80) } }), schema).ok, true);
+    assert.equal(validate(min({ product: { name: '\u{1F600}'.repeat(81) } }), schema).ok, false);
+  });
+  it('only plain objects and dense arrays pass', () => {
+    for (const features of [new Date(), new Map()]) assert.equal(validate(min({ features }), schema).ok, false);
+    assert.equal(validate(min({ embed: { allowedOrigins: new Array(1) } }), schema).ok, false);
+  });
+  it('a schema rule that would be ignored is an error', () => {
+    for (const s of [{ type: 'object', additionalProperties: { type: 'string' } }, { type: 'array' }, { minimum: 5 }, { type: 'string', required: ['a'] }]) {
+      assert.throws(() => assertSupported(s), Error);
+    }
   });
 });

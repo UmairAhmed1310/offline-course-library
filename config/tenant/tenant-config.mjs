@@ -8,7 +8,14 @@ const KEYWORDS = new Set(['$schema', 'title', 'description', 'type', 'properties
   'const', 'pattern', 'minimum', 'maximum', 'minLength', 'maxLength', 'items', 'maxItems', 'uniqueItems']);
 const SECRETISH = /secret|password|passwd|token|api[-_]?key|private[-_]?key|credential/i;
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Plain objects only (what JSON.parse gives, from any realm): a Date or a Map is not an object here.
+const isObj = v => Object.prototype.toString.call(v) === '[object Object]'
+  && (Object.getPrototypeOf(v) === null || Object.getPrototypeOf(Object.getPrototypeOf(v)) === null);
+const MAX_ERRORS = 50;
+// An unknown field's name comes from the input: show it only if it is short and plain.
+const shown = k => /^[A-Za-z0-9_$-]{1,40}$/.test(k) ? k : '(name not shown)';
+const FOR_TYPE = { properties: 'object', required: 'object', additionalProperties: 'object', items: 'array', maxItems: 'array',
+  uniqueItems: 'array', pattern: 'string', minLength: 'string', maxLength: 'string', minimum: 'integer', maximum: 'integer' };
 const typeOk = { object: isObj, array: Array.isArray, string: v => typeof v === 'string', boolean: v => typeof v === 'boolean', integer: Number.isInteger };
 const copy = v => Array.isArray(v) ? v.map(copy) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v;
 
@@ -16,17 +23,21 @@ const copy = v => Array.isArray(v) ? v.map(copy) : isObj(v) ? Object.fromEntries
 export function assertSupported(s, at = '$') {
   for (const k of Object.keys(s)) if (!KEYWORDS.has(k)) throw new Error(`unsupported schema keyword "${k}" at ${at}`);
   if (s.type && !has(typeOk, s.type)) throw new Error(`unsupported schema type "${s.type}" at ${at}`);
+  for (const k of Object.keys(s)) if (has(FOR_TYPE, k) && s.type !== FOR_TYPE[k]) throw new Error(`schema keyword "${k}" needs type ${FOR_TYPE[k]} at ${at}`);
+  if (has(s, 'additionalProperties') && typeof s.additionalProperties !== 'boolean') throw new Error(`additionalProperties must be true or false at ${at}`);
+  if (s.type === 'array' && !isObj(s.items)) throw new Error(`an array needs items at ${at}`);
   for (const [k, sub] of Object.entries(s.properties || {})) assertSupported(sub, `${at}.${k}`);
   if (s.items) assertSupported(s.items, `${at}[]`);
 }
 
 function check(v, s, path, errors) {
-  const bad = (code, message) => errors.push({ path, code, message });
+  const bad = (code, message, at = path) => { if (errors.length < MAX_ERRORS) errors.push({ path: at, code, message }); };
   if (has(s, 'const') && v !== s.const) return bad('const', `must be ${JSON.stringify(s.const)}`);
   if (s.type && !typeOk[s.type](v)) return bad('type', `must be of type ${s.type}`);
   if (s.type === 'string') {
-    if (s.minLength !== undefined && v.length < s.minLength) bad('too_short', `needs at least ${s.minLength} characters`);
-    if (s.maxLength !== undefined && v.length > s.maxLength) return bad('too_long', `allows at most ${s.maxLength} characters`);
+    // JSON Schema counts code points. One code point is at most two units, so a huge string is refused unread.
+    if (s.maxLength !== undefined && (v.length > 2 * s.maxLength || [...v].length > s.maxLength)) return bad('too_long', `allows at most ${s.maxLength} characters`);
+    if (s.minLength !== undefined && [...v].length < s.minLength) bad('too_short', `needs at least ${s.minLength} characters`);
     if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) bad('format', 'is not in the accepted format');
   }
   if (s.type === 'integer') {
@@ -35,17 +46,19 @@ function check(v, s, path, errors) {
   }
   if (s.type === 'array') {
     if (s.maxItems !== undefined && v.length > s.maxItems) return bad('too_long', `allows at most ${s.maxItems} entries`);
-    if (s.uniqueItems && new Set(v.map(x => JSON.stringify(x))).size !== v.length) bad('duplicate', 'has the same entry twice');
-    v.forEach((x, i) => check(x, s.items, `${path}[${i}]`, errors));
+    const before = errors.length;
+    Array.from(v).forEach((x, i) => check(x, s.items, `${path}[${i}]`, errors)); // Array.from: a hole is checked too
+    // Compared only once every entry is valid, so that stringify never meets a cycle, a BigInt or deep nesting.
+    if (s.uniqueItems && errors.length === before && new Set(v.map(x => JSON.stringify(x))).size !== v.length) bad('duplicate', 'has the same entry twice');
   }
   if (s.type === 'object') {
     const props = s.properties || {};
-    for (const k of s.required || []) if (!has(v, k)) errors.push({ path: `${path}.${k}`, code: 'missing', message: 'is required' });
+    for (const k of s.required || []) if (!has(v, k)) bad('missing', 'is required', `${path}.${k}`);
     for (const k of Object.keys(v)) {
       if (has(props, k)) check(v[k], props[k], `${path}.${k}`, errors);
-      else if (s.additionalProperties === false) errors.push(SECRETISH.test(k)
-        ? { path: `${path}.${k}`, code: 'secret', message: 'looks like a secret; secrets never go in tenant configuration' }
-        : { path: `${path}.${k}`, code: 'unknown_field', message: 'is not a known field' });
+      else if (s.additionalProperties === false) SECRETISH.test(k)
+        ? bad('secret', 'looks like a secret; secrets never go in tenant configuration', `${path}.${shown(k)}`)
+        : bad('unknown_field', 'is not a known field', `${path}.${shown(k)}`);
     }
   }
 }
@@ -98,14 +111,15 @@ export function migrate(config, schema, steps = {}, current = 1) {
   if (!m) return no('unsupported_version', 'the schema name is missing or unknown');
   const from = +m[1];
   if (from > current) return no('unsupported_version', 'written by a newer release; upgrade first');
-  let out = copy(config);
+  let out = config;
   for (let n = from; n < current; n++) {
     if (!has(steps, n)) return no('no_migration', `no migration step from version ${n}`);
     try { out = steps[n](copy(out)); } catch { return no('migration_failed', `the step from version ${n} failed`); }
     if (!isObj(out) || out.schema !== PREFIX + (n + 1)) return no('migration_failed', `the step from version ${n} gave the wrong version`);
   }
   const r = validate(out, schema);
-  return { ok: r.ok, config: r.ok ? out : null, from, errors: r.errors };
+  // Copied only after validation: a valid configuration is shallow, so this cannot overflow on hostile input.
+  return { ok: r.ok, config: r.ok ? copy(out) : null, from, errors: r.errors };
 }
 
 /**
@@ -119,7 +133,7 @@ export function rollback(history, toRevision, schema) {
   if (revs.includes(null) || new Set(revs).size !== revs.length) return no('bad_history', 'every revision needs its own number');
   const target = history.find(c => c.revision === toRevision);
   if (!target) return no('not_found', 'that revision is not stored');
-  const next = { ...copy(target), revision: Math.max(...revs) + 1 };
+  const next = { ...target, revision: revs.reduce((a, b) => Math.max(a, b)) + 1 }; // no spread: history may be long
   const r = validate(next, schema);
-  return { ok: r.ok, config: r.ok ? next : null, errors: r.errors };
+  return { ok: r.ok, config: r.ok ? copy(next) : null, errors: r.errors };
 }
