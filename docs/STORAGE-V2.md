@@ -146,3 +146,15 @@ Acceptance for the whole (from the plan): an old-state fixture migrates with no 
 - Any timing in a browser; the Node figures above are a proxy for CPU only.
 - That every place that changes `S` calls `save()` (I counted 21 `save()` calls, not the changes). The migration and diff do not depend on it (they diff whatever `S` holds when `save()` runs), but a site that forgets to call `save()` is already a bug today.
 - The old data in a real user's browser (shape differences from older app versions): the verification step is there precisely because I cannot see it.
+
+## 13. Card T1.12b-1 as built (23 December 2026)
+
+`stSplit`, `stJoin`, `stCanon`, `stFingerprint` and `stDiff` are in the CORE block. Nothing calls them. Where they differ from or add to the sections above:
+
+- **The core record is `{v, order, prog}`.** `v` holds the other top-level keys, so a key of `S` named `order` cannot collide.
+- **Courses that cannot have their own record** (a repeated id, a `null` entry, no string id) are kept inside `order` as `{x: value}`. Keying them by id would have dropped them.
+- **`prog` lists every profile**, so an empty progress map survives. A value that is not a map is kept inline.
+- **`stJoin` throws** on a missing, repeated or left-over record. T1.12b-2 must treat that as the corrupt case of section 8.
+- **The fingerprint uses `JSON.stringify`** (length plus `hash53`), not the canonical text. Equality checks use `stCanon`.
+
+**Open risk for T1.12b-2 [measured, Node only, no browser]:** split plus diff of a state of about 1 / 11 / 52 million characters took about 3 / 31 / 186 ms. `structuredClone` of the same states, a proxy for what `put` costs today, took about 0.4 / 5 / 36 ms. So section 5's "same CPU work as today" does not hold. It must be measured on a phone before wiring; one option is to fingerprint course records only after an action that can change a course.
