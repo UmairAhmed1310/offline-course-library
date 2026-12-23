@@ -1,6 +1,6 @@
 # Data classification and privacy inventory (STR-05)
 
-**Status:** Draft 1, 21 Dec 2026, base `main` at `67da62b` (after the owner's decisions of 21 Dec, PR #45). Written by a developer chat. **Not reviewed by the owner, the security reviewer or counsel.**
+**Status:** Draft 1.1, 22 Dec 2026, base `main` at `d319f92`. Draft 1 (21 Dec) was written on `67da62b`; this revision adds what merged since (T2.1, T1.12a, API-11) and changes nothing else. Written by a developer chat. **Not reviewed by the owner, the security reviewer or counsel.**
 **This is not legal advice and it does not claim that the product complies with any law.** Every role, retention period and consent rule below is an
 **assumption or proposal** until the owner and qualified counsel confirm it for the jurisdiction of the first customer.
 
@@ -23,7 +23,7 @@
    keys, and the hidden-course hashes, as plain text, in the Downloads folder **[verified]**. File names carry the profile name **[verified]**.
 4. **Before any learner data is synced** the project needs: a learner-deletion design (none exists, the draft schema cannot delete events), an updated privacy notice, the owner's
    answers to the questions in section 10, and counsel's view on roles (section 3). The footer sentence "All data stays on this device" must change in the same patch that first sends data.
-5. Twelve findings are listed in section 9. One is rated High (F1, before sync); none is a defect in a released product, because nothing syncs yet. F11 was closed by the owner's decision of 21 Dec.
+5. Twelve findings are listed in section 9. One was rated High (F1, learner deletion) and is now Medium: the database side was designed by API-11, the operator path is not built; none is a defect in a released product, because nothing syncs yet. F11 was closed by the owner's decision of 21 Dec.
 
 ---
 
@@ -71,10 +71,10 @@ All of this lives in one IndexedDB database `olib`, object store `kv`, key `s` (
 |---|---|---|---|---|---|---|
 | A1 | Profiles | `S.profiles`: id and a **free-text name** ("Me" by default). The new-profile field has no length limit; a backup keeps the first 40 characters. Could be a real name | C2 (C3 if a minor) | Only inside a backup or progress file (A11) | Anyone using the browser profile | Browser site data. **The app has no way to delete or rename a profile** [verified: no such action] |
 | A2 | Active profile and settings | `S.active`; `S.cfg`: module-lock setting and the last-backup record `{t, n}` (time and progress count) | C1 | Inside a full backup | Same | Browser site data |
-| A3 | Course content | `S.courses[]`: parsed course text, lessons, quiz items, explanations; owner profile and visibility; category; import time; optional source text and alias | Customer content | Inside a full backup | Same | "Remove course" (owner profile) |
+| A3 | Course content | `S.courses[]`: parsed course text, lessons, quiz items, explanations; owner profile and visibility; category; import time; its source Markdown (`src`, the file exactly as imported, kept for every new import since T1.12a) and the parser version (`pv`), plus an alias | Customer content | Inside a full backup | Same | "Remove course" (owner profile) |
 | A4 | Answer keys | Inside each course: quiz answers and the **diagnostic keys** | **C3** | Inside a full backup (the owner decided on 21 Dec that the file may keep them, F11) | Same | With the course |
 | A5 | Hidden-course secrets | `salt` and `ph` (a 53-bit non-cryptographic hash of salt + password; salt from `Math.random`) for a hidden course | **C3** (obscurity only) | Inside a full backup | Same. A hash that weak can be guessed | With the course |
-| A6 | Progress per profile and course | `S.prog[profile][course]`: modules done and when first done, best recap score and tries, practice-test attempts (time, correct, total, judge version, level, attempt number), the latest diagnostic (time, score, ids of missed items, flagged topics), flashcard review stage and due times, completion records (time, stars, best score), ids of questions seen, attempt number | C2 | Inside backups and the progress backup | Same | Course reset (clears most; keeps `att` and `ach`), remove course (keeps history marked removed), site data |
+| A6 | Progress per profile and course | `S.prog[profile][course]`: modules done and when first done, best recap score and tries, practice-test attempts (time, correct, total, judge version, level, attempt number), the latest diagnostic (time, score, ids of missed items, flagged topics), flashcard review stage and due times, completion records (time, stars, best score), ids of questions seen, attempt number, and the last section the learner chose in each course with its time (`lastPos`, T2.1) | C2 | Inside backups and the progress backup | Same | Course reset (clears most; keeps `att` and `ach`), remove course (keeps history marked removed), site data |
 | A7 | Unlocked hidden courses | `S.unl[profile]`: ids of hidden courses this profile unlocked. `S.gone`: ids of removed courses | C3 (it names hidden courses) | Inside a full backup | Same | Site data |
 | A8 | Categories and roadmaps | `S.cats`, `S.roads`: names, structure, steps | C1 (may name a programme) | Export and backup | Same | Site data |
 | A9 | Migration marks | `S.migEmptyPool2`: module ids marked done by a one-off repair | C2 | Inside a full backup | Same | Site data |
@@ -85,6 +85,7 @@ All of this lives in one IndexedDB database `olib`, object store `kv`, key `s` (
 | A11c | Progress backup `progress-backup-<profile name>-<date>.json` | The progress (A6) of **every** profile; no courses. **The file name holds the active profile's name** | C2 | Same | Plain text | By hand |
 | A11d | Progress report `progress-<profile name>-<date>.md` | Modules, stars and practice tests of the current profile. **The file name holds the profile name** | C2 | Same | Plain text | By hand |
 | A11e | Categories, roadmaps, library index | `categories.md`, `roadmaps.md`, `library-index.md`: structure, course ids and titles, hours, counts | C1 | Same | Plain text | By hand |
+| A11f | Course file `<course title>.md` (button "Course file (.md)" in a course, T1.12a) | The course's source exactly as imported, **including quiz answers and diagnostic keys**. The button exists only inside the course view, which the active profile can open only if it may see the course; the file name comes from the course title, not from a profile name **[verified: `index.html`, handler `mdx`]** | **C3** (answer keys) | Same | Plain text | By hand |
 | A12 | Cache Storage `olib-shell-v2` | `/`, `/index.html`, the manifest and the icon. No learner data **[verified: `sw.js`]** | C0 | No | Anyone using the browser | Next update; site data |
 | A13 | Browser-held flags | Whether storage is persistent (`navigator.storage.persisted()`), quota estimates. Read from the browser each time, not saved by the app (T1.10) | C1 | No | The browser | n/a |
 | A14 | Files the learner imports | Read, parsed, then only the parsed form is kept (A3) | Customer content | No | n/a | n/a |
@@ -118,7 +119,7 @@ From `backend/db/migrations/0001` to `0003` **[verified]**. Tests run against an
 | C7 | The managed database's own backups and logs | C2 | **[unverified]**: provider, region, retention (ADR-0001 says region is chosen later) |
 
 **Deletion in the draft schema:** every foreign key from events and memberships is `on delete restrict`, and `app.events` is insert-only with no update or delete **[verified]**.
-Together that means a learner's events cannot be deleted by design today (finding F1).
+Together that meant a learner's events could not be deleted by the request role. Since API-11 (migration `0005_retention`, merged 22 Dec) a separate role `app_retention`, meant for a scheduled job and an operator-run erasure and never for an HTTP request, can delete a learner's events and group links, mark the membership `erased` and scrub the identity link; each tenant may set a retention of 30 to 3650 days. Not built: the scheduler, the operator or HTTP path, exports, derived reporting rows, and backup expiry, which is a hosting rule. Data already in a backup file is not touched (finding F1).
 
 ---
 
@@ -156,7 +157,7 @@ These are **proposals for the owner and counsel to accept or change**. Nothing h
 | Case | What exists | What is missing |
 |---|---|---|
 | A learner on a device | Per-course reset and remove; clearing site data | One-step erase of everything; deleting or renaming a single profile (none exists) |
-| A learner on the server | Nothing | A design that removes or anonymises events, derived rows, exports and backups on request (`THREAT-MODEL-backend.md` DL-2 names the test it expects). The draft schema forbids it today (F1) |
+| A learner on the server | The erasure design in the database (API-11, migration `0005_retention`) | The scheduler and the operator or HTTP path that call it; derived rows, exports and backup expiry (`THREAT-MODEL-backend.md` DL-2, DL-3); the restore drill that ADR-0001 requires before real data (F1) |
 | A tenant | Tenants are never deleted while data exists (owner confirmation pending, `claude_gitexpert 0004` section 4 point 5) | Export and offboarding (API-11) |
 
 ### 8.3 Notice and consent path
@@ -180,7 +181,7 @@ Severity is about the **future** when data syncs, unless the row says "today". E
 
 | # | Finding | Severity | Evidence | Suggested owner |
 |---|---|---|---|---|
-| F1 | **No learner-deletion path in the server design.** Events are insert-only and every foreign key is `on delete restrict`, so a learner's events cannot be removed. The threat model expects a test that deletes a learner's events (DL-2) | **High** (before sync) | `0003_events.up.sql` line 43 and line 26; `THREAT-MODEL-backend.md` DL-2 | API-11 design note (new card), security reviewer |
+| F1 | **Learner deletion: a database design now exists (API-11, migration `0005_retention`, merged 22 Dec); no operator path, scheduler or HTTP route exists yet.** Originally: no learner-deletion path in the server design. Events are insert-only and every foreign key is `on delete restrict`, so a learner's events cannot be removed. The threat model expects a test that deletes a learner's events (DL-2) | **Medium** (before sync; was High) | `0003_events.up.sql` line 43 and line 26; `THREAT-MODEL-backend.md` DL-2 | API-11 design note (new card), security reviewer |
 | F2 | **The Privacy help topic is out of date.** It describes a "progress backup file" only. Since T1.9b there is a **full backup** (courses with answers, hidden-course hashes, all profiles) and a **safety copy**; neither is mentioned. It does not say that downloads can be copied by the device or synced to a cloud drive, that the app asks the browser to keep storage (T1.10), or that the host sees page requests (B1). The Backup screen and its Help do say most of this, so the learner has the facts, but not in the topic named "Privacy" | Medium (today) | `index.html` help topic `privacy`; Backup screen text | A small follow-up card, for example "T1.14b privacy topic update"; wording below |
 | F3 | **File names carry the profile name.** `progress-backup-<name>-<date>.json` and `progress-<name>-<date>.md` put a possibly real name into Downloads, cloud sync, email attachments and browser history. The full backup does not | Medium (today) | `index.html`, export handler (`pn=slug(...name)`) | Same follow-up card: neutral names, or a note on the screen |
 | F4 | **Embed draft sends `course_id` to the parent page** in `navigation` and `progress-updated`. If that course is hidden or private, its id reaches the parent, which breaks the owner's rule that hidden course ids never leave the device. Not wired yet | Medium (before INT wiring) | `EMBED-PROTOCOL.md` section 3; `METRICS.md` 7 rule 3 | INT-03 follow-up; owner decision (already an open item in 0004) |
@@ -223,7 +224,7 @@ And a sentence under "no server": "The website that delivers this page can see t
 | "A progress backup file is plain text too." | Privacy | **Outdated**: omits the full backup and safety copy (F2) |
 | "There is no single erase-everything button in this version." | Privacy | **True** |
 | Backup screen: the file holds all profiles, all courses including their answers, and hidden courses with their password hashes, and is plain text and not encrypted (paraphrase) | Backup screen | **True** |
-| "Reset course ... History and achievements stay." | Privacy | True per METRICS 1.1 |
+| "Reset course ... History and achievements stay." | Privacy | True per METRICS 1.1. A reset also clears the saved last section (`lastPos`, T2.1) |
 
 ---
 
