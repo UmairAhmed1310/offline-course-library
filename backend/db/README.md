@@ -17,7 +17,9 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0004_audit.down.sql` | Rollback; destroys the audit log (export first) |
 | `migrations/0005_retention.up.sql` | (API-11, database part) Per-tenant retention setting, `app.purge_expired_events`, `app.erase_member`, and the narrow `app_retention` role |
 | `migrations/0005_retention.down.sql` | Rollback; drops the retention settings and sets erased memberships back to `removed` (erased data is not restored) |
-| `../test/*.test.js` | 68 tests on an in-process Postgres (PGlite) |
+| `migrations/0006_assignments.up.sql` | (API-06, database part) Course assignments to groups and learners |
+| `migrations/0006_assignments.down.sql` | Rollback; destroys assignments (dump first) |
+| `../test/*.test.js` | 129 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -80,16 +82,27 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 
 **Not built:** the scheduler, the operator or HTTP path that calls erasure, exports, tenant closure, derived reporting rows (API-08), the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
 
+## Course assignments (API-06, database part)
+
+`app.assignments` records that one course release is assigned to **one** target: a class or group, or one person. A release is `course_id`, `course_version`, `release_sequence` and `package_hash` (`sha256:` plus the hash of `manifest.json`), in the same formats as the signed statement of ADR-0004.
+
+- **Who:** admins assign and cancel. A learner reads what is assigned to them or their groups. An instructor also reads what is assigned directly to members of their groups.
+- **Study list:** `select * from app.my_assignments()` after `app.begin_request`. It returns active rows only and leaves out archived groups. If the same course comes from a group and directly, both rows are returned, highest sequence first per course; choosing one is the API's job.
+- **No edits of what was assigned:** only `due_at` and `status` can change. To move to a new version, cancel and assign again. A cancelled row stays cancelled. Nothing can be deleted by the request role.
+- **Targets:** the group must be active; the person must be active or invited and not an integration account. A group or membership that has any assignment cannot be deleted (archive the group or remove the member instead).
+- **Audit:** every create and change writes an `assignment.*` row. Erasure deletes the person's direct assignments; audit rows keep the membership id and course release.
+- **Not checked:** that the release exists, is signed or is current (there is no package registry yet, API-05), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001 to 0005) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (0001 to 0006) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Hosting note

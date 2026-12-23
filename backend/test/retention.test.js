@@ -1,7 +1,7 @@
 // API-11 tests (database part): retention purge and learner erasure, run as the app_retention role.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql, down6Sql } from './helpers.js';
 import { randomUUID } from 'node:crypto';
 
 const ret = (db, fn) => db.transaction(async (tx) => { await tx.exec('set local role app_retention'); return fn(tx); });
@@ -219,7 +219,7 @@ test('schema_audit_every_table_that_names_a_person_is_handled_by_erasure', async
   const rows = (await db.query(`select table_name, column_name from information_schema.columns
     where table_schema = 'app' and column_name in ('membership_id', 'user_id', 'actor_membership_id') order by 1, 2`)).rows;
   assert.deepEqual(rows.map((r) => `${r.table_name}.${r.column_name}`),
-    ['audit_log.actor_membership_id', 'events.membership_id', 'group_members.membership_id', 'memberships.user_id']);
+    ['assignments.membership_id', 'audit_log.actor_membership_id', 'events.membership_id', 'group_members.membership_id', 'memberships.user_id']);
 });
 
 test('definer_list_is_unchanged_by_retention', async () => {
@@ -234,6 +234,7 @@ test('rollback_0005_removes_retention_and_keeps_learning_data', async () => {
   const { db, t, m } = await freshDb();
   await addEvent(db, t['tenant-a'], m.a_learner, 1);
   await ret(db, (tx) => tx.query(`select app.erase_member($1, $2)`, [t['tenant-a'], m.a_learner2]));
+  await db.exec(down6Sql); // newer migrations first
   await db.exec(down5Sql);
   assert.equal(await count(db), 1);
   assert.equal((await db.query(`select status from app.memberships where id = $1`, [m.a_learner2])).rows[0].status, 'removed');
