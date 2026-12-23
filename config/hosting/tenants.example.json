@@ -1,0 +1,8 @@
+{
+  "schema": "olib-hosted-tenants/1",
+  "revision": 1,
+  "platformHosts": ["library.example.com"],
+  "tenants": [
+    { "id": "example-centre", "host": "learn.example.org", "status": "active", "config": "tenants/example-centre.json" }
+  ]
+}

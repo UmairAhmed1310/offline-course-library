@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Self-host discovery (DEP-04, draft): `docs/SELF-HOST-DISCOVERY.md` (go/no-go gate, questions, responsibilities, price test) and `tools/selfhost-cost.mjs`, which turns your own figures into cost and minimum fees. No customer asked; self-hosting is not offered.
+- Hosted branded tenants (DEP-02, draft, not wired): contract `olib-hosted-tenants/1` (host name to tenant), a checker that never lets a host change hands, a per-tenant web manifest builder, and `docs/HOSTED-TENANT.md` with onboarding, offboarding and acceptance steps. The app and `vercel.json` are unchanged.
 - Shared activity frame (PKG-05b): `actFrame` in the CORE block returns the HTML of the frame every activity will sit in (labelled region, title, instructions, time and scored line, hints, body or the PKG-05a text fallback). Pure text in and out, escaped, no inline handlers; no solution or feedback text; nothing mounts it yet. Inline script changed, so `vercel.json` has the new script hash (gate file, own commit).
 - backend: course assignments in the database (API-06): an admin assigns a course release to a class, group or learner; a learner's study list; cancel instead of edit or delete; audited; erasure covers direct assignments. Migration 0006 with a rollback. Tested on PGlite only; no endpoint yet.
 - docs: `docs/DATA-CLASSIFICATION.md` revision 1.1 (22 Dec): adds `lastPos` (T2.1), the course-file download and source retention (T1.12a), and the API-11 erasure design to the inventory and findings (F1 now Medium). Docs only.
