@@ -118,7 +118,7 @@ describe('buildBackup and validateBackup: round trip', () => {
   it('T1.12a: a course made by parseCourse round-trips with its source and parser version', () => {
     const s = fullState(); const c = committed(parseCourse(example('sample-course.md')).course); s.courses = [c];
     const out = roundTrip(s).clean.state.courses[0];
-    assert.equal(out.src, c.src); assert.equal(out.pv, 1);
+    assert.equal(out.src, c.src); assert.equal(out.pv, 2);
   });
 
   it('keeps a private course with its salt and password hash, and keeps its owner', () => {

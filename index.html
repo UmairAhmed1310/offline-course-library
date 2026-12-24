@@ -177,7 +177,7 @@ function parseCourse(t){
     if(n>0&&n<3)rep.warns.push(`${s.title}: only ${n} scored ${n===1?'question':'questions'} for its recap test, so the same ${n===1?'question comes':'questions come'} back every time.`)});
   const mods=secs.filter(s=>s.kind==='module').length,sc=Q.filter(q=>q.scored).length;
   rep.info.push(`${mods} modules, ${Q.length} questions (${sc} scored by rules, ${Q.length-sc} self-check or unreadable), ${hm?hm[1]:'unknown'} estimated hours.`);
-  const dgn=[],dg=parseDiag(t,dgn);dgn.forEach(n=>(n.lvl==='warn'?rep.warns:rep.info).push(n.m));rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');const course={id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg,src:raw,pv:PV};
+  const dgn=[],dg=parseDiag(t,dgn);dgn.forEach(n=>(n.lvl==='warn'?rep.warns:rep.info).push(n.m));rep.info.push(dg?'Diagnostic: '+dg.items.length+' items read'+(dg.bad?', '+dg.bad+' without a key':'')+'.':'No diagnostic section was found.');const course={id:courseId(title),title,hours:hm?+hm[1]:null,secs,qs:Q,diag:dg,src:raw,pv:PV};if(lib.prov)course.prov=lib.prov;
   /* T1.22b: keep the Library Data course_id as an alias only when it is a clean slug that differs from the id (no existing id changes) */
   if(lib.alias&&slug(lib.alias)===lib.alias&&lib.alias!==course.id)course.alias=lib.alias;
   return{rep,course};
@@ -208,14 +208,43 @@ function pick(pool,n,seen,lv){
   const H=fr(pool.filter(hi)),L=fr(pool.filter(q=>!hi(q))),h=Math.min(H.length,Math.round(n*lv));
   let o=H.slice(0,h).concat(L.slice(0,n-h));if(o.length<n)o=o.concat(H.slice(h,h+n-o.length));return shuf(o)}
 function diffOf(qs){const t=qs.filter(q=>q.bloom);if(!t.length)return null;const s=Math.round(100*t.filter(hi).length/t.length);return{...DIFF[s<28?0:s<55?1:2],share:s}}
+/* T1.15: where a course came from and its review state, as the course FILE states it (docs/REVIEW-WORKFLOW.md sections 3 and 5). The app cannot check any of it.
+   Only listed fields and values are kept. "reviewed" needs a reviewer name and a date, or no review claim is kept at all. signature and content_hash are never read. */
+const PROV_F=['ai_generated','review_status','reviewed_by','reviewed_on','course_version','generator','generated_on','last_verified'];
+const REVIEW={'not-reviewed':'Not reviewed','in-review':'Review in progress',reviewed:'Reviewed',rejected:'Not approved for use'};
+function provClean(x){
+  if(!x||typeof x!=='object')return null;
+  const get=k=>typeof x[k]==='string'?x[k].replace(/^`(.*)`$/,'$1').replace(/\s+/g,' ').trim().slice(0,120):'',day=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+  const o={},ai=get('ai_generated').toLowerCase(),st=get('review_status'),by=get('reviewed_by'),on=day(get('reviewed_on'));
+  if(ai==='yes'||ai==='no')o.ai_generated=ai;
+  if(st==='reviewed'){if(on&&/\p{L}/u.test(by)&&!/^(none|n\/a|tbd|unknown)$/i.test(by)){o.review_status=st;o.reviewed_by=by;o.reviewed_on=on}}
+  else if(Object.prototype.hasOwnProperty.call(REVIEW,st))o.review_status=st;
+  for(const k of['course_version','generator'])if(get(k))o[k]=get(k);
+  for(const k of['generated_on','last_verified'])if(day(get(k)))o[k]=get(k);
+  return Object.keys(o).length?o:null}
+// Library card. "Reviewed" is left off the card: which course_version a review covers is still undecided (REVIEW-WORKFLOW question 7).
+function provShort(p){const o=provClean(p);if(!o)return'Source not stated';
+  return[o.ai_generated==='yes'?'AI-generated':'',o.review_status&&o.review_status!=='reviewed'?REVIEW[o.review_status]:''].filter(Boolean).join(', ')}
+// Course page, plain text (the caller escapes it).
+function provLong(p){const o=provClean(p);if(!o)return'Source not stated.';
+  const a=[];
+  if(o.ai_generated)a.push(o.ai_generated==='yes'?'AI-generated':'not AI-generated');
+  if(o.review_status)a.push(o.review_status==='reviewed'?'reviewed by '+o.reviewed_by+' on '+o.reviewed_on:REVIEW[o.review_status].toLowerCase());
+  if(o.course_version)a.push('course version '+o.course_version);
+  if(o.generator)a.push('made with '+o.generator+(o.generated_on?' on '+o.generated_on:''));
+  else if(o.generated_on)a.push('generated on '+o.generated_on);
+  if(o.last_verified)a.push('content last checked by the generator on '+o.last_verified);
+  return'According to the course file: '+a.join(' · ')+'. The app cannot verify this.'}
 function applyLib(t,secs,Q,lib){
   const i=t.search(/^## Library Data/m),rows=t.slice(i).split('\n').filter(l=>l.trim().startsWith('|')).map(l=>l.trim().replace(/^[|]|[|]$/g,'').split('|').map(x=>x.trim()));
-  let h=null,n=0;const md={};
+  let h=null,n=0;const md={},pf={};
   rows.forEach(r=>{if(r[0]==='ID'&&r[1]==='Kind'){h=r.map(x=>x.toLowerCase());return}
+    if(!h&&PROV_F.includes(r[0])){if(pf[r[0]]===undefined)pf[r[0]]=r[1]||'';return}
     if(!h&&r[0]==='course_id'){if(lib&&lib.alias===undefined)lib.alias=(r[1]||'').toLowerCase();return}
     if(!h||/^-+$/.test(r[0]))return;const o={};h.forEach((k,j)=>o[k]=r[j]||'');
     if(o.kind==='module'){const m=o.label.match(/[0-9]+/);if(m){md[o.id]='m'+m[0];const s=secs.find(x=>x.id==='m'+m[0]);if(s)s.uid=o.id}}
     if(o.kind==='question'){const q=Q.find(x=>'Q'+x.n===o.label);if(q){q.uid=o.id;q.bloom=(o.bloom||'').toLowerCase();q.mod=md[o.parent]||'';n++}}});
+  if(lib){const p=provClean(pf);if(p)lib.prov=p}
   return`Library Data (Schema v1) read: ${n} questions matched${Q.some(q=>q.bloom)?', with Bloom tags':', no Bloom tags yet'}.`}
 const NL='\n';
 const cells=l=>l.trim().replace(/^[|]|[|]$/g,'').split('|').map(x=>x.trim());
@@ -311,7 +340,7 @@ function migrateEmptyPoolDone(prog,courses,poolOf,now){
 // Safety rule: a rebuild is applied only when the module ids and the question keys (uid, else number) are the same as before, because progress is stored under them.
 //   Anything else is left exactly as it was (reason "ids") and the course has to be re-imported (T1.6 shows what changed). A failed parse (reason "parse") also leaves it untouched.
 // A rebuild keeps id, src, owner, vis, salt, ph, imported, cat and alias of the stored course; it never touches progress.
-const PV=1;
+const PV=2; // 2: T1.15 reads the provenance fields into course.prov
 function reparseCourse(c,parse){
  if(!c||typeof c!=='object'||typeof c.src!=='string'||!c.src)return{ok:false,why:'nosrc'};
  let r;try{r=parse(c.src)}catch(e){return{ok:false,why:'parse'}}
@@ -321,7 +350,7 @@ function reparseCourse(c,parse){
  const o={...n,id:c.id,src:c.src,pv:PV};
  for(const k of['owner','vis','salt','ph','imported','cat'])if(c[k]!==undefined)o[k]=c[k];
  if(c.alias!==undefined)o.alias=c.alias;else delete o.alias;
- const f=x=>JSON.stringify([x.title,x.hours,x.secs,x.qs,x.diag]);
+ const f=x=>JSON.stringify([x.title,x.hours,x.secs,x.qs,x.diag,x.prov]);
  return{ok:true,course:o,changed:f(o)!==f(c)}}
 function refreshCourses(courses,parse){
  const out=[],R={courses:out,changed:0,stamped:0,skipped:{ids:0,parse:0}};
@@ -368,6 +397,7 @@ function bkCourse(cx,c){if(!bkObj(c))return null;
   if(typeof c.src==='string')o.src=c.src.slice(0,BK.text);
   if(Number.isInteger(c.pv)&&c.pv>=0&&c.pv<1e6)o.pv=c.pv;
   if(typeof c.alias==='string')o.alias=c.alias.slice(0,BK.id);
+  const prov=provClean(c.prov);if(prov)o.prov=prov;
   const ss=Array.isArray(c.secs)?c.secs:[];bkCap(cx,ss.length,BK.secs,'sections in a course');
   ss.slice(0,BK.secs).forEach(s=>{if(!bkObj(s))return;const x={title:bkStr(s.title,BK.line),md:bkStr(s.md,BK.text),id:bkStr(s.id,BK.id),kind:s.kind==='module'?'module':'page'};for(const k of['dom','uid'])if(typeof s[k]==='string')x[k]=s[k].slice(0,BK.id);o.secs.push(x)});
   const qs=Array.isArray(c.qs)?c.qs:[];bkCap(cx,qs.length,BK.qs,'questions in a course');
@@ -1705,7 +1735,7 @@ function listHTML(){
   const cs=S.courses.filter(vis).filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q));
   if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search.':'The library is empty. Open Import and choose a course .md file.')+'</p>';
   const by={};cs.forEach(c=>(by[catPath(c.cat)]??=[]).push(c));
-  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(c=>`<button class="card" data-a="open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="mut">About ${c.hours||'?'} hours · ${c.secs.filter(s=>s.kind==='module').length} modules · ${c.qs.length} questions</span><span class="bar"><i style="width:${pct(c)}%"></i></span><span class="mut">${pct(c)}% of modules done · ⭐ ${starsOf(c)}/${mods(c).length*3} · ${dl(c)} ${c.vis==='private'?' · 🔒 Hidden on this device':''} · AI-generated, not reviewed</span><span class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></span></button>`).join('')).join('');
+  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(c=>`<button class="card" data-a="open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="mut">About ${c.hours||'?'} hours · ${c.secs.filter(s=>s.kind==='module').length} modules · ${c.qs.length} questions</span><span class="bar"><i style="width:${pct(c)}%"></i></span><span class="mut">${pct(c)}% of modules done · ⭐ ${starsOf(c)}/${mods(c).length*3} · ${dl(c)} ${c.vis==='private'?' · 🔒 Hidden on this device':''} ${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</span><span class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></span></button>`).join('')).join('');
 }
 function readHTML(c){return readNew(c)}
 const TN=new Map();
@@ -2038,7 +2068,7 @@ function render0(){
   if(V.n==='help'){a.innerHTML=helpHTML();const e=$('#h-'+V.hp);if(e)e.scrollIntoView();return}
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='course'&&C()){const c=C();
-    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
+    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
   V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
