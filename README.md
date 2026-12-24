@@ -64,7 +64,7 @@ docs/DATA-CLASSIFICATION.md  data classification and privacy inventory: what is 
 
 ## Where data lives
 
-State is one JSON object in IndexedDB (`olib` → `kv` → key `s`), with an in-memory fallback when storage is blocked. Clearing site data deletes the library, so use the **Backup** screen to save a full backup file and to restore it (merge or replace). **Export** only saves progress reports, categories, roadmaps and a progress-only file.
+State is kept in IndexedDB (`olib-v2`: one record per course and per progress entry), with an in-memory fallback when storage is blocked. Devices that used an earlier version also keep the old copy (`olib` → `kv` → key `s`), which is no longer updated (docs/STORAGE-V2.md). Clearing site data deletes the library, so use the **Backup** screen to save a full backup file and to restore it (merge or replace). **Export** only saves progress reports, categories, roadmaps and a progress-only file.
 
 ## Course file format (short version)
 
