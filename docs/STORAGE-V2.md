@@ -208,3 +208,23 @@ Measured the same way as above (median of 9 saves, one progress change, headless
 | 1.8 million, 500 | 4x | 34 ms | 24 ms | 985 ms |
 
 The page-hide flush still writes everything, as today. A phone has not been measured.
+
+## 16. Card T1.12b-3 as built (24 December 2026)
+
+**The app now starts from and saves to `olib-v2`.** The first start copies `olib` (section 6). `olib` is not written again. The old `db` object remains in the code, unused, until T1.12c.
+
+| Start result | What the person sees |
+|---|---|
+| normal | the app, as before |
+| copy failed | the old data, with "cannot save here yet" and a Make a backup button. A reload tries again |
+| data could not be read (three tries) | "Your saved data could not be read" and Try again; no library is shown |
+| damaged | "Use the old copy" or restore a full backup, each after a confirmation |
+| saved by a newer version | a message only |
+| no storage | memory only, as before |
+
+- **Older copy changed** (an old tab, or a release that was rolled back): the Backup screen offers "Review and merge", which uses the normal restore preview, always downloads a safety copy first, and is not offered again for the same data.
+- **The page-hide flush** cancels an unfinished save (it writes everything anyway) and commits at once. Without this, a reload during a save could lose the last change (seen in 1 of 8 browser runs).
+- **One change to a module's progress** in a state of about 1 million characters wrote 98 characters; before, it wrote the whole state.
+- **Deleting still leaves the old copy.** Courses and profiles deleted after the move stay in `olib` until it is removed (T1.12c). The Backup screen says so.
+
+**Rolling back this release.** The older app reads `olib`, which holds the data as of the move. Before reverting: in the app, **Back up everything**. After reverting: restore that file. Changes made after the move are otherwise not visible to the older app (they stay in `olib-v2`, and are seen again if this release returns). This must be in the release note.

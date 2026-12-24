@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { v2 } from './helpers/storage.js';
 import fs from 'node:fs';
 
 // T1.12a: the course keeps its Markdown source; "Course file (.md)" downloads it unchanged; a backup carries it.
@@ -49,17 +50,7 @@ test.describe('Course source (T1.12a)', () => {
     await boot(page);
     await importSample(page);
     // simulate a course imported before T1.12a: remove src from the stored state, then reload
-    await page.evaluate(async () => {
-      await new Promise((res, rej) => {
-        const q = indexedDB.open('olib', 1);
-        q.onsuccess = () => {
-          const tx = q.result.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), g = st.get('s');
-          g.onsuccess = () => { const s = g.result; delete s.courses[0].src; delete s.courses[0].pv; st.put(s, 's'); };
-          tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
-        };
-        q.onerror = () => rej(q.error);
-      });
-    });
+    await v2(page, 'courses', store => { store.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; const v = c.value; delete v.src; delete v.pv; c.update(v); c.continue(); }; });
     await page.reload();
     await page.waitForSelector('#app');
     await page.click('[data-a="open"]');

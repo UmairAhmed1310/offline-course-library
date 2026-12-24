@@ -1732,7 +1732,7 @@ function runtimeCheck(needs){
 const ST_STORES=['meta','core','courses','progress'],ST_DATA=ST_STORES.slice(1);
 function makeDbV2(idb,o={}){
   const me=o.writerId||Math.random().toString(36).slice(2),now=o.now||Date.now;
-  let db=null,writable=false,confirmed=new Map(),loadedBy,writes=0,booted='';
+  let db=null,running=null,connected=false,writable=false,confirmed=new Map(),loadedBy,writes=0,booted='';
   const token=()=>me+':'+(++writes); // new for every write, so a second write by another tab is noticed too
   const openAt=(name,version,upgrade)=>new Promise((res,rej)=>{
     const q=version===undefined?idb.open(name):idb.open(name,version);let blocked=false;
@@ -1763,7 +1763,7 @@ function makeDbV2(idb,o={}){
     finally{old.close()}}
   const result=(status,state,x)=>{booted=status;return{status,state,writable,...x}};
   // Copy 'from' (or start with 'initial') into olib-v2 in ONE transaction: write, read back, compare, then meta. Any problem aborts all of it.
-  async function copyIn(from,initial,replace){
+  async function copyIn(from,initial,replace,mark=from){
     const source=from||initial,recs=stSplit(source),want=stCanon(source);
     const t=db.transaction(ST_STORES,'readwrite'),end=done(t);
     let other=false,why=null;
@@ -1776,7 +1776,7 @@ function makeDbV2(idb,o={}){
           if(stCanon(stJoin(back))!==want)throw new Error('the copy does not match the original');
           const n=s=>back.filter(r=>r.store===s).length;
           t.objectStore('meta').put({schema:2,createdAt:now(),appVersion:o.appVersion||'',
-            from:from?{db:'olib',v:1,fingerprint:stFingerprint(from),counts:{courses:n('courses'),progress:n('progress')}}:null},'meta');
+            from:mark?{db:'olib',v:1,fingerprint:stFingerprint(mark),counts:{courses:n('courses'),progress:n('progress')}}:null},'meta');
           t.objectStore('meta').put(token(),'writer')}))})
     }catch(e){abort(t);await end.catch(()=>{});throw e}
     try{await end}catch(e){throw why||e}
@@ -1792,7 +1792,7 @@ function makeDbV2(idb,o={}){
       if(cur.recs.length)return result('corrupt',null,{reason:'records without a description'});
       let old=null;
       try{old=await readOld();
-        if(await copyIn(old,initial,false)){cur=await load();return adopt(old?'migrated':'fresh',cur,null)}
+        if(await copyIn(old,initial,false)){cur=await load();return adopt(old?'migrated':'fresh',cur,null,old?JSON.stringify(old).length:0)}
         cur=await load()}
       catch(e){return result('failed',old,{reason:String(e&&e.message||e)})}}
     const meta=cur.meta;
@@ -1800,16 +1800,18 @@ function makeDbV2(idb,o={}){
     if(!stPlain(meta)||meta.schema!==2)return result('corrupt',null,{reason:'the description cannot be read'});
     let old=null;try{old=await readOld()}catch(e){} // only to notice that an older copy of the app changed 'olib'
     const changed=!!old&&(!meta.from||meta.from.fingerprint!==stFingerprint(old));
-    return adopt('loaded',cur,changed?old:null)}
-  function adopt(status,cur,oldState){
+    return adopt('loaded',cur,changed?old:null,old?JSON.stringify(old).length:0)}
+  function adopt(status,cur,oldState,oldSize=0){
     let state;try{state=stJoin(cur.recs)}catch(e){return result('corrupt',null,{reason:e.message})}
     confirmed=new Map(cur.recs.map(r=>[stKey(r.store,r.key),stSnap(r.value)])); // from what is stored, so a stray key is deleted later
     loadedBy=cur.writer;writable=true;
-    return result(status,state,{oldChanged:!!oldState,oldState})}
+    return result(status,state,{oldChanged:!!oldState,oldState,oldSize})}
   async function connect(){
+    connected=false;if(db){db.close();db=null}
     if(!idb)throw new Error('IndexedDB is not available');
     db=await openAt('olib-v2',1,q=>ST_STORES.forEach(s=>q.result.createObjectStore(s)));
     db.onversionchange=()=>{writable=false;db.close()};
+    connected=true;
     if(!ST_STORES.every(s=>db.objectStoreNames.contains(s)))throw Object.assign(new Error('a store is missing'),{corrupt:true})}
   async function boot(initial){
     writable=false;
@@ -1818,6 +1820,7 @@ function makeDbV2(idb,o={}){
       writable=false;const reason=String(e&&e.message||e);
       if(e&&e.name==='VersionError')return result('newer',null,{reason});
       if(e&&e.corrupt)return result('corrupt',null,{reason});
+      if(connected)return result('failed',null,{reason}); // olib-v2 opened but could not be read: 'olib' may be stale, so show nothing
       let old=null;try{old=idb?await readOld():null}catch(x){return result(x&&(x.name==='SecurityError'||x.name==='InvalidStateError')?'unavailable':'failed',null,{reason})} // access refused: as today, memory only
       return result(old?'failed':'unavailable',old,{reason})}}
   // "Try the old copy" for corrupt data, only after the person confirms. Replaces olib-v2 only if 'olib' can be read and copied.
@@ -1829,20 +1832,38 @@ function makeDbV2(idb,o={}){
       await copyIn(old,null,true);
       return adopt('migrated',await load(),null)}
     catch(e){return result('corrupt',null,{reason:String(e&&e.message||e)})}}
+  // Restore a backup over data that could not be read, only after the person confirms. 'olib' is left as it is.
+  async function replaceCorrupt(state){
+    if(booted!=='corrupt'||!db)return false;
+    try{let old=null;try{old=await readOld()}catch(e){}
+      await copyIn(null,state,true,old);booted='';return true}
+    catch(e){return false}}
+  // The person has merged the older copy: remember it, so it is not offered again until it changes.
+  async function ackOld(old){
+    if(!writable)return false;
+    try{const t=db.transaction('meta','readwrite'),end=done(t),m=t.objectStore('meta');
+      m.get('meta').onsuccess=e=>{const x=e.target.result;if(stPlain(x)&&x.schema===2)m.put({...x,from:{...x.from,db:'olib',v:1,fingerprint:stFingerprint(old)}},'meta')};
+      await end;return true}
+    catch(e){return false}}
   // One save. whole=true queues every write at once (page hide); otherwise the changes are worked out inside the transaction.
   function write(state,whole){
     if(!writable)return{ok:false,end:Promise.resolve(false)};
     let t;try{t=db.transaction(ST_STORES,'readwrite')}catch(e){return{ok:false,end:Promise.resolve(false)}}
     // A later transaction on the same stores runs its requests only after this one has finished, so 'confirmed' is current when issue() reads it.
-    let next=null;
-    const end=done(t).then(()=>{confirmed=next;return true},()=>false);
+    let next=null;const op={t,by:null}; // by: the page-hide write that replaced this save, whose result it then reports
+    const end=done(t).then(()=>{if(running===op)running=null;confirmed=next;return true},()=>{if(running===op)running=null;return op.by||false});
     const issue=full=>{
       const recs=stSplit(state),d=stDiff(full?new Map():confirmed,recs);next=d.next;
       if(full)putAll(t,recs);
       else{for(const x of d.del)t.objectStore(x.store).delete(x.key);for(const x of d.put)t.objectStore(x.store).put(x.value,x.key)}
       t.objectStore('meta').put(token(),'writer')};
     const guard=f=>{try{f();return true}catch(e){abort(t);return false}};
-    if(whole)return{ok:guard(()=>issue(true)),end};
+    if(whole){
+      // An unfinished save cannot go on once the page is closing, and would hold this one back. This one writes everything, so cancel it.
+      const prev=running,ok=guard(()=>issue(true));
+      if(ok){if(prev){prev.by=end;abort(prev.t)}if(t.commit)t.commit()} // commit now: the page may not live to see the requests succeed
+      return{ok,end}}
+    running=op;
     let other;
     const ok=guard(()=>{
       const m=t.objectStore('meta').get('meta'),w=t.objectStore('meta').get('writer');
@@ -1851,7 +1872,7 @@ function makeDbV2(idb,o={}){
         other=w.result!==loadedBy&&!String(w.result).startsWith(me+':');
         issue(other)})});
     return{ok,end}}
-  return{boot,retryFromOld,
+  return{boot,retryFromOld,replaceCorrupt,ackOld,
     set:state=>write(state,false).end,
     flush:state=>write(state,true).ok,
     close:()=>{writable=false;if(db)db.close()},
@@ -1931,12 +1952,21 @@ function scrollStops(){for(const e of document.querySelectorAll('#app pre,#app t
 new MutationObserver(scrollStops).observe($('#app'),{childList:true,subtree:true});
 addEventListener('resize',scrollStops);
 document.addEventListener('toggle',scrollStops,true); // in case a browser gives a closed <details> no size (Chromium does size it: untested elsewhere)
-const W=makeWriter(()=>db.set(S));
+/* T1.12b-3: the app starts from and saves to 'olib-v2'. 'db' above reads and writes the old 'olib' and the app no longer calls it (docs/STORAGE-V2.md section 16). */
+const store=makeDbV2(typeof indexedDB==='undefined'?undefined:indexedDB);
+const W=makeWriter(()=>store.set(S));
 /* T1.11: on hide, write once more if a change is not confirmed yet (best-effort: browsers do not promise to finish a write during unload). */
-const flushNow=()=>{if(W.dirty)db.flush()};
+const flushNow=()=>{if(W.dirty)store.flush(S)};
 addEventListener('pagehide',flushNow);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushNow()});
-const save=async()=>{const ok=await W.save();$('#st').textContent=ok?'':'Saving is unavailable here, so progress lasts only until you close this page.';return ok};
+let BOOT=null,OLD=null; // BOOT: result of the start; OLD: the older copy, when it changed after the move
+const NOSAVE='Saving is unavailable here, so progress lasts only until you close this page.';
+function saveNote(ok){
+  const st=$('#st'),kind=ok?'':!BOOT||BOOT.status==='unavailable'?'none':BOOT.status==='failed'?'ro':!store.writable?'reload':'none';
+  if(st.dataset.kind===kind)return;st.dataset.kind=kind; // a live region: change it only when the message changes
+  if(kind==='ro')st.innerHTML=`This version cannot save here yet, so changes made now will be lost. Your stored data has not been touched, and what you see may be from before your last change. <button data-a='nav' data-id='bk'>Make a backup</button>`;
+  else st.textContent=kind==='reload'?'The app was updated in another tab, so this tab can no longer save. Reload the page.':kind?NOSAVE:''}
+const save=async()=>{const ok=await W.save();saveNote(ok);return ok};
 
 function bar(){
   $('#bar').innerHTML=`<label class="mut">Profile <select id="pf">${S.profiles.map(p=>`<option value="${esc(p.id)}"${p.id===S.active?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -2125,13 +2155,16 @@ function restoreHTML(){
   h+=`<fieldset><legend>How should it be restored?</legend><label><input type='radio' name='bkm' value='merge' ${mode==='merge'?'checked':''}> <b>Merge</b> (recommended). Adds the profiles, courses, categories and roadmaps that are missing here and keeps everything that is already on this device. If both have progress for the same profile and course, the record with more completed modules is kept. Settings and the active profile stay as they are.</label><label><input type='radio' name='bkm' value='replace' ${mode==='replace'?'checked':''} ${full?'':'disabled'}> <b>Replace everything</b>. Deletes everything on this device and uses only the backup.${full?'':' Not available: this file only holds progress.'}</label></fieldset>`;
   if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
   return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
+function oldHTML(){
+  return(OLD?`<div class='toast w'><p>Data from an older copy of the app was found on this device. Nothing is merged unless you choose to.</p><button data-a='oldmerge'>Review and merge</button></div>`:'')+
+  (BOOT&&BOOT.oldSize?`<p class='mut'>A copy of your data from before the storage change is still kept on this device (about ${Math.max(1,Math.round(BOOT.oldSize/1024))} KB). It is not updated, and it still holds things you delete from now on. Clearing this site's data removes both copies.</p>`:'')}
 function bkHTML(){
   const last=S.cfg.lastBackup,tx=backupNoticeText(backupNotice(last,S.prog,Date.now(),V.per),last),m=V.bkmsg;
   return`<h2>Backup and restore</h2><p>Your courses and progress are stored only in this browser. Clearing the site data, a browser clean-up or losing this device deletes them. A backup file is the only copy that survives that, so save one regularly and keep it somewhere safe.</p>`+
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
-  storageHTML()+
+  storageHTML()+oldHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
 function storageHTML(){
   const s=storageSummary(V.est,V.per),m=V.permsg;
@@ -2178,7 +2211,7 @@ async function bkRestore(){
   V.bkbusy=1;
   try{
     const now=Date.now();let safety=null;
-    if(mode==='replace'){
+    if(mode==='replace'||p.older){
       const sb=buildBackup(S,{now});
       if(!sb.ok){V.bkdone={ok:false,err:'The safety copy of your current data could not be made. '+sb.err};return}
       safety=bkFileName('safety',now);dlf(safety,JSON.stringify(sb.backup),'application/json')}
@@ -2190,6 +2223,7 @@ async function bkRestore(){
     if(mode==='replace')next.cfg.lastBackup=noteBackup(p.r.clean.exportedAt||now,next.prog);
     S=next;V.cid=null;V.res=null;V.run=null;V.bkmsg=null;
     V.bkdone={ok:true,lines:restoreSummary(r.report),safety,saved:await save()};
+    if(p.older&&V.bkdone.saved&&await store.ackOld(p.older))OLD=null;
     V.imp=null;V.bkc=false;V.bkmode='merge'}
   catch(err){V.bkdone={ok:false,err:errText(err)}}
   finally{V.bkbusy=0;render()}}
@@ -2384,7 +2418,9 @@ function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySele
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a.indexOf('pk')===0){await pkAct(a,id);return}
-  if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
+  if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
+    V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
+  else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,true))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
@@ -2548,14 +2584,34 @@ function addInfo(){
 function readFailed(e){console.error('Saved data could not be read:',e);
   $('#app').innerHTML=`<div class='toast w' role='alert'><h2>Your saved data could not be read</h2><p>Nothing has been changed or deleted. Close other tabs of this app, then try again. Do not clear this site's data: that would delete it.</p><p><button class='pri' id='rr'>Try again</button></p></div>`;
   $('#rr').onclick=()=>location.reload()}
-(async()=>{let s;try{s=await db.get()}catch(e){readFailed(e);return}if(s)S=s;S.cfg??={lock:true};S.cats??=[];S.roads??=[];S.gone??={};S.unl??={};S.courses.forEach(c=>{c.owner??=S.profiles[0].id;c.vis??='public'});
+// A read that failed is tried three times. A failed read never becomes an empty library (FIX-BOOTREAD).
+async function startStore(){
+  for(let i=1;;i++){const r=await store.boot(S);if(r.status!=='failed'||r.state||i>2)return r;await new Promise(f=>setTimeout(f,200*i))}}
+function stopScreen(title,body){$('#app').innerHTML=`<div class='toast w' role='alert'><h2>${title}</h2>${body}</div>`}
+function corruptScreen(){
+  stopScreen('This device\u2019s data could not be read',`<p>Nothing has been deleted. You can go back to the copy from before the storage change, or restore a backup file.</p><p><button class='pri' id='oldc'>Use the old copy</button></p><p><label>Restore a backup file <input type='file' id='bkfix' accept='.json,.txt,application/json'></label></p><div id='fixmsg' role='status'></div>`);
+  const msg=$('#fixmsg'),ask=(text,label,go)=>{msg.innerHTML=`<p>${text}</p><button id='fixyes'>${label}</button>`;$('#fixyes').onclick=go},say=t=>{msg.textContent=t};
+  $('#oldc').onclick=()=>ask('This replaces the unreadable data with the old copy. Changes made after the storage change will be lost.','Yes, use the old copy',async()=>{
+    const r=await store.retryFromOld();if(r.status==='migrated')location.reload();else say('That did not work, and nothing was changed: '+r.reason)});
+  $('#bkfix').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    let v;try{v=f.size>BK.chars*4?{ok:false,err:'This file is too large to be a backup.'}:validateBackup(await f.text())}catch(x){v={ok:false,err:'The file could not be read.'}}
+    if(!v.ok||v.clean.kind!=='olib-backup'){say(v.ok?'This is an old progress file. A full backup is needed here.':v.err);return}
+    ask('This replaces the unreadable data with the backup.','Yes, restore this backup',async()=>{
+      const r=restoreBackup(S,v.clean,{mode:'replace',poolOf:pool,now:Date.now()});
+      if(r.ok&&await store.replaceCorrupt(r.state))location.reload();else say('That did not work, and nothing was changed.')})}}
+(async()=>{let r;try{r=await startStore()}catch(e){readFailed(e);return}BOOT=r;
+  if(r.status==='newer'){stopScreen('This data was saved by a newer version of the app','<p>Nothing has been changed. Reload the page to get the newer version.</p>');return}
+  if(r.status==='corrupt'){console.error('Saved data could not be read:',r.reason);corruptScreen();return}
+  if(r.status==='failed'&&!r.state){readFailed(r.reason);return}
+  if(r.status==='failed')console.error('Saved data could not be moved:',r.reason);
+  if(r.state)S=r.state;OLD=r.oldState||null;S.cfg??={lock:true};S.cats??=[];S.roads??=[];S.gone??={};S.unl??={};S.courses.forEach(c=>{c.owner??=S.profiles[0].id;c.vis??='public'});
 
   // T1.2b migration (replaces the T1.2 block, which never changed anything): for EVERY profile, a module without scored questions is marked done when a later module has progress. New flag name, because S.migratedEmptyPool is already true on devices that loaded the PR #5 build. S.migEmptyPool2.marked lists every mark added, so it can be undone by hand.
   if(!S.migEmptyPool2){try{const now=Date.now(),marked=migrateEmptyPoolDone(S.prog,S.courses,pool,now);S.migEmptyPool2={t:now,marked};await save()}catch(e){console.error('T1.2b migration skipped:',e)}}
   // T1.12a: rebuild parsed courses from their saved source when the parser version is newer (nothing happens while PV is the version that imported them). Progress ids are checked; see refreshCourses.
   try{const rf=refreshCourses(S.courses,parseCourse);if(rf.stamped){S.courses=rf.courses;await save()}if(rf.skipped.ids||rf.skipped.parse)console.warn('T1.12a: '+(rf.skipped.ids+rf.skipped.parse)+' course(s) were not refreshed from their saved source (ids would change or the source no longer parses). Re-import them.')}catch(e){console.error('T1.12a refresh skipped:',e)}
 
-  if(!pkFromAddress())render();refreshStorage();if(!await db.h())$('#st').textContent='Saving is unavailable here, so progress lasts only until you close this page.'})();
+  if(!pkFromAddress())render();refreshStorage();if(!store.writable)saveNote(false)})();
 </script>
 <script>
 /* Offline shell: cache the page so a hosted copy still opens without a network (T1.13a).
