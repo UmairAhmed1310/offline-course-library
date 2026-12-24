@@ -22,7 +22,9 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0007_reporting.up.sql` | (API-08, database part) Course outlines and the staff report functions |
 | `migrations/0007_reporting.down.sql` | Rollback; destroys registered outlines (dump first); no learning data is lost |
 | `migrations/0009_erasure_guard.up.sql` / `.down.sql` | (API-11 fix) Only the erasure role can mark a member erased; `app.erase_member` finishes rows that were only marked |
-| `../test/*.test.js` | 192 tests on an in-process Postgres (PGlite) |
+| `migrations/0008_limits.up.sql` / `.down.sql` | (API-10, first part) Rate limits, job records, usage snapshot; see "Limits, job records and alerts" |
+| `../limits/` | Server helpers for API-10 |
+| `../test/*.test.js` | 218 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -138,6 +140,36 @@ reset row_security;
 ```
 
 Then call `app.erase_member(tenant_id, id)` for each, as `app_retention`. A backup restored from before the erasure brings the data back and needs the same step.
+
+## Limits, job records and alerts (API-10, migration 0008)
+
+Requires 0001 to 0005; does not depend on 0006 or 0007. No server calls any of this yet.
+
+| Piece | What it does |
+|---|---|
+| `app.take_rate_limit(name, key)` | Counts one request in a fixed window; returns allowed, remaining and retry-after seconds. Run as `app_limiter`, in its own transaction |
+| `app.prune_rate_counters()` | Removes windows older than two days (run as `app_retention`) |
+| `app.usage_snapshot()` | Database size, event totals, five busiest tenant ids, refusals, last good backup, restore drill and purge (run as `app_monitor`) |
+| `app.job_runs` | Backup, restore drill and purge jobs record success or failure here (as `app_monitor`) |
+| `limits/limits.js` | Keyed hash for network addresses, the member-then-tenant check, the 429 reply |
+| `limits/alerts.js` | Alert rules and a plain-text report |
+
+| Limit | Starting value (not measured) |
+|---|---|
+| `member_request` | 120 per minute |
+| `member_sync` | 30 per minute |
+| `tenant_request` | 3000 per minute |
+| `address_signin` | 100 per 15 minutes per address |
+
+- **Server rules.** Check the address limit before sign-in, then member before tenant. If the limiter fails or raises, refuse the request. Keep the address-hash secret in the server's secret store; changing it starts address counts again.
+- **Jobs.** Each job records success and failure. The alerts show a failed latest run, a missing or old backup and restore drill; a purge that never ran raises nothing.
+- **What the monitor can read.** Counter names, times and refusal counts (not keys), job records, and each event's tenant and arrival time.
+- **Erasure.** `app.erase_member` also removes that member's counters. A membership marked erased by any other route keeps them until the two-day prune, which needs a scheduler.
+- **Fixed windows** allow up to twice the limit across a window edge.
+- **Roles.** Grant `app_limiter` and `app_monitor` to the connection roles that need them. `app_limiter` can change counters, so only trusted server code may use it.
+- **Already in place:** ingest accepts at most 500 events and 1 MiB per batch.
+- **Not here:** HTTP server and body-size cap, the platform's own sign-in and email limits, CDN and cache metrics, sync-backlog age (the server cannot see unsent events), a scheduler, delivery of alerts to anyone, a dashboard screen, client back-off. Counter writes add database load and size; not measured.
+- **Rollback.** `0008.down` drops counters, limit values and job history; no learning data is touched. It can run on its own.
 
 ## Deploying to a real Postgres (not done yet)
 
