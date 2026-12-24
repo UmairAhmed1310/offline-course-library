@@ -21,7 +21,8 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0006_assignments.down.sql` | Rollback; destroys assignments (dump first) |
 | `migrations/0007_reporting.up.sql` | (API-08, database part) Course outlines and the staff report functions |
 | `migrations/0007_reporting.down.sql` | Rollback; destroys registered outlines (dump first); no learning data is lost |
-| `../test/*.test.js` | 174 tests on an in-process Postgres (PGlite) |
+| `migrations/0009_erasure_guard.up.sql` / `.down.sql` | (API-11 fix) Only the erasure role can mark a member erased; `app.erase_member` finishes rows that were only marked |
+| `../test/*.test.js` | 192 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -116,16 +117,38 @@ A fifth function, `app.report_targets`, is the shared list of who is assigned wh
 - **Retention changes reports.** Reports are computed from events. When the retention purge deletes old events, a finished course can show as not started again, and sync health can show a learner as never synced. Before a tenant sets a retention period, decide whether completion must be kept longer (that needs a stored summary, not built).
 - **Not here:** rejected-event counts and retry counts (rejected events are not stored), exports, paging, an HTTP path. Speed on large data is not measured.
 
+## Erasure guard (migration 0009)
+
+Requires 0001 to 0006. Before 0009 a tenant admin could set a membership to `erased` with a plain update: nothing was deleted and `app.erase_member` answered `already_erased`. Now only `app_retention` (and roles that bypass row security) can create, set, change or delete an `erased` membership, no one can add an erased member to a group, and `app.erase_member` removes remaining events, group links, assignments and the sign-in identity even when the row already says `erased`.
+
+**Still open (older than 0009, not fixed here):** before erasure an admin can delete a membership that has no events, or point it at another user, so that the identity is never scrubbed; the identity role can change a user's kind or restore a scrubbed identity; a request already in progress can store an event just after erasure; and erasing one person from two tenants at the same moment can leave the identity unscrubbed. Running erasure again, or the query below, catches the last two.
+
+Applying 0009 changes no data. On a database that held data before it, list rows to re-run erasure on. Run as a superuser or a role with `BYPASSRLS`; the first line makes any other role get an error instead of an empty result:
+
+```sql
+set row_security = off;
+select m.tenant_id, m.id from app.memberships m join app.users u on u.id = m.user_id
+ where m.status = 'erased' and (
+       exists (select 1 from app.events e where e.tenant_id = m.tenant_id and e.membership_id = m.id)
+    or exists (select 1 from app.group_members g where g.tenant_id = m.tenant_id and g.membership_id = m.id)
+    or exists (select 1 from app.assignments a where a.tenant_id = m.tenant_id and a.membership_id = m.id)
+    or (u.kind = 'person' and u.auth_subject not like 'erased:%'
+        and not exists (select 1 from app.memberships o where o.user_id = m.user_id and o.status <> 'erased')));
+reset row_security;
+```
+
+Then call `app.erase_member(tenant_id, id)` for each, as `app_retention`. A backup restored from before the erasure brings the data back and needs the same step.
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001 to 0007) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (all of them, by number) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0007.down` drops the outlines and report functions (roll it back before 0006). `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0009.down` restores the 0006 behaviour, including the erasure defect. `0007.down` drops the outlines and report functions (roll it back before 0006). `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Hosting note
