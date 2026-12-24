@@ -1,7 +1,7 @@
 // API-11 tests (database part): retention purge and learner erasure, run as the app_retention role.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql, down6Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql, down6Sql, down7Sql } from './helpers.js';
 import { randomUUID } from 'node:crypto';
 
 const ret = (db, fn) => db.transaction(async (tx) => { await tx.exec('set local role app_retention'); return fn(tx); });
@@ -234,6 +234,7 @@ test('rollback_0005_removes_retention_and_keeps_learning_data', async () => {
   const { db, t, m } = await freshDb();
   await addEvent(db, t['tenant-a'], m.a_learner, 1);
   await ret(db, (tx) => tx.query(`select app.erase_member($1, $2)`, [t['tenant-a'], m.a_learner2]));
+  await db.exec(down7Sql);
   await db.exec(down6Sql); // newer migrations first
   await db.exec(down5Sql);
   assert.equal(await count(db), 1);

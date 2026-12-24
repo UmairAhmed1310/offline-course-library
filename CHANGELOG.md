@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- backend: basic staff reports in the database (API-08): assignment completion, module progress, assessment summary and sync health, computed when asked (nothing derived is stored). A small immutable course outline per release gives the totals; without one, completion is shown as unknown. Admins see the tenant, instructors their groups; learners are refused. Migration 0007 with a rollback. Tested on PGlite only; no endpoint or screen yet.
 - Storage v2 save speed (T1.12b-2b): changes are found by comparing each record with a snapshot that shares its text, instead of hashing it. In headless Chromium a save through the new adapter is now as fast as today’s or faster (docs/STORAGE-V2.md section 15). Not wired. Rollback: revert the change and the `vercel.json` hash together.
 - Storage v2, card 2 (T1.12b-2): an adapter for a new `olib-v2` database (`makeDbV2`) that copies the existing data, verifies it, never writes to `olib`, and goes read-only when something is wrong. 30 unit tests with `fake-indexeddb` (new dev dependency, pinned) and 4 browser tests. Not wired: the app still saves as before. Rollback: revert the commits together.
 - Self-host discovery (DEP-04, draft): `docs/SELF-HOST-DISCOVERY.md` (go/no-go gate, questions, responsibilities, price test) and `tools/selfhost-cost.mjs`, which turns your own figures into cost and minimum fees. No customer asked; self-hosting is not offered.
