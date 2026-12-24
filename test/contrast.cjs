@@ -84,6 +84,19 @@ function checkContrast(name, fgHex, bgHex, minRatio) {
   return { name, ratio: ratio.toFixed(2), min: minRatio, pass, fg: fgHex, bg: bgHex };
 }
 
+// The warning box text colour is read from the stylesheet, so this check cannot drift from the real rule.
+function toastW(vars) {
+  const m = /\.toast\.w\{[^}]*?(?:;|\{)color:(?:var\(--([\w-]+)\)|(#[0-9a-fA-F]{6}))/.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'));
+  if (!m) throw new Error('.toast.w text colour not found in index.html');
+  return m[1] ? vars[m[1]] : m[2];
+}
+
+// Buttons sit on --card; without their own colour they would inherit the box text colour.
+if (!/\.toast button\{color:var\(--fg\)\}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'))) {
+  console.error('❌ FAIL .toast button must set color:var(--fg)');
+  process.exit(1);
+}
+
 // Define critical text/background pairs to check
 const pairs = [
   // Light mode
@@ -92,7 +105,7 @@ const pairs = [
   { name: 'light: button.pri (white on ac)', fg: '#ffffff', bg: lightVars.ac, min: 4.5 },
   { name: 'light: .pill.d (white on ok)', fg: '#ffffff', bg: lightVars.ok, min: 4.5 },
   { name: 'light: .toast (white on ok)', fg: '#ffffff', bg: lightVars.ok, min: 4.5 },
-  { name: 'light: .toast.w (white on wn)', fg: '#ffffff', bg: lightVars.wn, min: 4.5 },
+  { name: 'light: .toast.w (bg on wn)', fg: toastW(lightVars), bg: lightVars.wn, min: 4.5 },
   { name: 'light: .hb help button (white on ac)', fg: '#ffffff', bg: lightVars.ac, min: 4.5 },
   { name: 'light: .bar i (ok on line)', fg: lightVars.ok, bg: lightVars.line, min: 3 },
   { name: 'light: .ok text on bg', fg: lightVars.ok, bg: lightVars.bg, min: 4.5 },
@@ -105,7 +118,7 @@ const pairs = [
   { name: 'dark: button.pri (white on ac)', fg: '#ffffff', bg: darkVars.ac, min: 4.5 },
   { name: 'dark: .pill.d (white on ok-bg)', fg: '#ffffff', bg: darkVars['ok-bg'], min: 4.5 },
   { name: 'dark: .toast (white on ok-bg)', fg: '#ffffff', bg: darkVars['ok-bg'], min: 4.5 },
-  { name: 'dark: .toast.w (dark on wn)', fg: darkVars.bg, bg: darkVars.wn, min: 4.5 },
+  { name: 'dark: .toast.w (bg on wn)', fg: toastW(darkVars), bg: darkVars.wn, min: 4.5 },
   { name: 'dark: .hb help button (white on ac)', fg: '#ffffff', bg: darkVars.ac, min: 4.5 },
   { name: 'dark: .bar i (ok on line)', fg: darkVars.ok, bg: darkVars.line, min: 3 },
   { name: 'dark: .ok text on bg', fg: darkVars.ok, bg: darkVars.bg, min: 4.5 },

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
+
 ### Added
 - backend: rate limits, job records and usage alerts in the database and server helpers (API-10, first part): migration 0008, `backend/limits/`, 26 tests. Not connected to any server; limit values are unmeasured starting points.
 - Quiz practice from a saved package (PKG-06a): on the `#packages` screen, Open lists a package's activities; the quiz type can be answered and checked (single choice, several choices, true or false, number, short answer shown for self-check, fill in the blank). Other types show their text version. Practice only: answers and results are not stored and do not change progress. No stored data change. Rollback: revert.
