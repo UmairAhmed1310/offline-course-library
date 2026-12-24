@@ -79,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wording about hiding courses and about privacy is honest: a hidden course is hidden from other profiles on this device, not secured; Help has a new Privacy section; the footer says profiles have no passwords (T1.14).
 
 ### Fixed
+- The package ZIP reader no longer refuses a package that contains a Word, Excel or PowerPoint file (PKG-03d). The signature of an end record inside a file is ignored unless it also reaches the end of the archive; two records that both do are still refused. No stored data or format change. Rollback: revert.
 - The diagnostic answer key is now also read from the `| P | Ans | Domain |` table of section 0.6, for items the `Answers:` line does not cover. The line wins if they disagree; the import report says when the table was used and warns about conflicts and unreadable rows. A table-only diagnostic is now usable, so its questions and answer table no longer show in the About page (T7.1, PKG-01).
 - Existing learners are no longer locked out of course modules that have no scored questions (T1.2b). The one-time repair runs for every profile on the device.
 - Quiz answers are kept if the screen redraws; submitting with unanswered questions now asks first, and unanswered items show as "Not answered" in the results (T1.8).

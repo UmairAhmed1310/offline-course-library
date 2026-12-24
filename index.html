@@ -781,7 +781,10 @@ function zipScan(u){
  const dv=new DataView(u.buffer,u.byteOffset,u.length),n=u.length;
  const sig=(p,s)=>p>=0&&p+4<=n&&dv.getUint32(p,true)===s;
  let p=-1;const lo=Math.max(0,n-22-65535);
- for(let i=n-22;i>=lo;i--)if(sig(i,ZP.eocdSig)){if(p<0)p=i;else{er('ZIP_EOCD_AMBIGUOUS','','More than one end-of-archive record was found.');return R}}
+ /* PKG-03d: the signature also occurs inside files (a .docx is a ZIP). The LAST one is the end record, as other tools read it, and it must reach the end of the
+    file (checked below). An earlier one counts only if it also reaches the end; then two tools could disagree, so the archive is refused. */
+ const ends=i=>i+22+dv.getUint16(i+20,true)===n;
+ for(let i=n-22;i>=lo;i--)if(sig(i,ZP.eocdSig)){if(p<0)p=i;else if(ends(i)){er('ZIP_EOCD_AMBIGUOUS','','More than one end-of-archive record was found.');return R}}
  if(p<0){er('ZIP_NO_EOCD','','This is not a ZIP archive (no end-of-archive record).');return R}
  if(p+22+dv.getUint16(p+20,true)!==n){er('ZIP_TRAILING_DATA','','Extra bytes follow the end-of-archive record, or its comment length is wrong.');return R}
  if(sig(p-20,ZP.loc64)){er('ZIP_ZIP64','','ZIP64 archives are not accepted.');return R}

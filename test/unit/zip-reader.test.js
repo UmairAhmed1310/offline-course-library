@@ -90,7 +90,9 @@ describe('archive structure (zipScan)', () => {
   });
   it('rejects two end records, data after the end, and a wrong comment length', () => {
     const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0);
-    bad(one({ name: 'a.txt', data: enc('a') }, { beforeEocd: e }), 'ZIP_EOCD_AMBIGUOUS');
+    bad(one({ name: 'a.txt', data: enc('a') }, { beforeEocd: e }), 'ZIP_CD_BOUNDS'); // not an end record (its length does not reach the end); the extra bytes break the directory bounds
+    const full = Buffer.from(e); full.writeUInt16LE(22, 20);
+    bad(one({ name: 'a.txt', data: enc('a') }, { beforeEocd: full }), 'ZIP_EOCD_AMBIGUOUS');
     bad(one({ name: 'a.txt', data: enc('a') }, { after: Buffer.from('junk') }), 'ZIP_TRAILING_DATA');
     bad(one({ name: 'a.txt', data: enc('a') }, { commentLen: 5 }), 'ZIP_TRAILING_DATA');
   });
@@ -232,5 +234,50 @@ describe('hostile input never throws and never passes', () => {
   });
   it('junk that is not an archive at all', async () => {
     for (const j of [null, undefined, 5, 'zip', {}, [], new Uint8Array(0), new Uint8Array(1e5)]) { const r = await open(j); assert.equal(r.ok, false); }
+  });
+});
+
+// PKG-03d: the bytes of an end record inside a file (a .docx, .xlsx or .pptx is a ZIP itself) must not reject the package.
+describe('PKG-03d: which record ends the archive', () => {
+  const rec = (commentLen = 0, tail = '') => { const b = Buffer.alloc(22); b.writeUInt32LE(0x06054b50, 0); b.writeUInt16LE(commentLen, 20); return Buffer.concat([b, Buffer.from(tail)]); };
+  const inner = () => zip([{ name: 'word.xml', data: enc('<x/>') }]);
+  const scan = (u) => codes(zipScan(u));
+
+  it('accepts a ZIP file stored as it is, at the end of the archive', () => {
+    assert.deepEqual(scan(one({ name: 'a.docx', data: inner(), method: 0 })), []);
+  });
+
+  it('accepts one held in uncompressed deflate blocks, so its bytes stay readable', () => {
+    const data = inner();
+    const u = one({ name: 'a.docx', data, packed: new Uint8Array(deflateRawSync(data, { level: 0 })) }); // level 0 = stored blocks, as deflate emits for data it cannot shrink
+    const b = Buffer.from(u); let records = 0;
+    for (let i = b.indexOf('PK\x05\x06'); i >= 0; i = b.indexOf('PK\x05\x06', i + 1)) records++;
+    assert.equal(records, 2, 'the inner end record really is visible in the archive');
+    assert.deepEqual(scan(u), []);
+  });
+
+  it('opens a whole package with a Word asset, listed and hash-checked', async () => {
+    const doc = inner();
+    const files = goldFiles().map((f) => {
+      if (f.name !== 'manifest.json') return f;
+      const m = JSON.parse(Buffer.from(f.data));
+      m.assets.push({ path: 'assets/template.docx', sha256: sha2(doc), bytes: doc.length, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', licence: 'original', source: '' });
+      return { ...f, data: enc(JSON.stringify(m)) };
+    });
+    const r = await open(zip([...files, { name: 'assets/template.docx', data: doc, method: 0 }]));
+    assert.deepEqual(JSON.parse(JSON.stringify(r.errors)), []);
+    assert.equal(sha2(r.entries.find((e) => e.path === 'assets/template.docx').data), sha2(doc));
+  });
+
+  it('refuses two records that both reach the end (another tool could pick the other one)', () => {
+    assert.deepEqual(scan(one({ name: 'a.txt', data: enc('a') }, { comment: rec() })), ['ZIP_EOCD_AMBIGUOUS']);
+  });
+
+  it('refuses it when an earlier record reaches the end and the last one does not', () => {
+    for (const comment of [rec(5), rec(0, 'tail')]) assert.deepEqual(scan(one({ name: 'a.txt', data: enc('a') }, { comment })), ['ZIP_EOCD_AMBIGUOUS']);
+  });
+
+  it('refuses a second whole archive appended to the first', () => {
+    assert.ok(scan(new Uint8Array(Buffer.concat([Buffer.from(sound()), Buffer.from(inner())]))).length > 0);
   });
 });
