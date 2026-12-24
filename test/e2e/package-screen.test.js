@@ -156,6 +156,34 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('worksheet and chart questions can be answered, and fit a narrow phone', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const q = (n) => page.getByRole('group', { name: `Question ${n}`, exact: true });
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.locator('#app .card', { hasText: 'Password worksheet' }).click();
+    await q(1).getByRole('textbox').fill('12');
+    await q(2).getByLabel('Make it longer with unrelated words').check();
+    await q(3).getByRole('textbox').fill('a password manager');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('3 of 3 marked answers correct.');
+    await expect(q(2).getByLabel('Make it longer with unrelated words')).toBeChecked();
+    await fits();
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await page.locator('#app .card', { hasText: 'Read the chart' }).click();
+    await expect(page.getByRole('table', { name: /Reported phishing emails/ })).toBeVisible();
+    expect((await page.getByRole('table').boundingBox()).width).toBeGreaterThan(250);
+    expect((await page.locator('.qz-bar').last().boundingBox()).width).toBeGreaterThan(20);
+    await q(1).getByLabel('Apr').check();
+    await q(2).getByRole('textbox').fill('12');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('2 of 2 marked answers correct.');
+    await fits();
+    expect(errors).toEqual([]);
+  });
+
   test('other types show their text version, and Back returns step by step', async ({ page }) => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();

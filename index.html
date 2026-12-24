@@ -51,7 +51,7 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:.8rem 0;padding:.
 legend{font-weight:600;padding:0 .3rem;max-width:100%}
 label{display:block;padding:.3rem 0}
 .ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}
-.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
+.qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
 .hero{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0}.xp{font-weight:700}.path{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}.pill{min-width:2.2rem;text-align:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.85rem;background:var(--bg)}.pill.d{background:var(--ok-bg);color:#fff;border-color:var(--ok-bg)}.pill.c{border-color:var(--ac);color:var(--ac);font-weight:700}.toast{background:var(--ok-bg);color:#fff;border-radius:8px;padding:.6rem .9rem;margin:.5rem 0;font-weight:600}.toast.w{background:var(--wn);color:var(--bg)}.toast button{color:var(--fg)}mark{background:#ffd54a;color:#000;border-radius:2px}mark.cur{background:#ff9d2e;outline:2px solid var(--ac)}.nav.lk{opacity:.65}.cnt{float:right;color:var(--mut);font-size:.8rem}details.card{background:var(--card);border:1px solid var(--line);border-radius:6px}summary{cursor:pointer;min-height:44px;padding:.2rem 0}
 .info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
 @media(max-width:720px){.split{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto}.nav{white-space:nowrap}}
@@ -1535,7 +1535,7 @@ function appStale(mine,page){
 const qzOwn=(o,k)=>o&&typeof o==='object'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
 const qzNorm=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim().toLowerCase():'';
 /* PKG-06b: match, sort and categorize are answered with one list per item ('pick'), so they work by keyboard and touch without dragging. */
-const QZ_TYPES=['quiz','match','sort','categorize'];
+const QZ_TYPES=['quiz','match','sort','categorize','chart','worksheet'];
 const QZ_ASK={match:'Choose the match for each item.',sort:'Choose a position for each step (1 is first).',categorize:'Choose a group for each item.'};
 const qzPlay=a=>!!a&&QZ_TYPES.indexOf(a.type)>-1&&qzItems(a).length>0;
 function qzChoices(list,field){ // [{id,text}] with usable, unrepeated ids
@@ -1550,8 +1550,39 @@ function qzPicks(a){
  else if(t==='categorize')options=qzChoices(qzOwn(d,'buckets'),'label');
  else{options=items.map((x,i)=>({id:String(i+1),text:String(i+1)}));items=qzAbc(items)}
  return items.map(x=>({id:x.id,kind:options.length>1?'pick':'',stem:x.text,options,parts:[]}))}
+/* PKG-06c: worksheet fields and choices, and chart questions (quiz-shaped, under data.questions) with the chart shown as a table. */
+function qzSheet(a){ // answerable blocks in order; text blocks travel with the next one ('after' for the last)
+ const seen=new Set(),R=[];let text=[];
+ for(const b of actList(qzOwn(a&&a.data,'blocks'))){
+  if(!b||typeof b!=='object')continue;
+  if(b.kind==='text'){const t=actClean(b.text,ACT_MAX.out);if(t)text.push(t);continue}
+  if(b.kind!=='field'&&b.kind!=='choice')continue;
+  const id=actId(b.id);if(!id||seen.has(id))continue;seen.add(id);
+  const options=[],had=new Set();
+  if(b.kind==='choice')for(const o of actList(b.options)){const t=actClean(o,ACT_MAX.text);if(t&&!had.has(qzNorm(t))){had.add(qzNorm(t));options.push({id:'o'+(options.length+1),text:t})}}
+  const kind=b.kind==='choice'?(options.length>1?'choice':''):b.input==='number'?'numeric':'text';
+  R.push({id,kind,stem:actClean(b.prompt,ACT_MAX.out),options,parts:[],before:text,after:[]});text=[]}
+ if(R.length)R[R.length-1].after=text;
+ return R}
+function qzChart(a){ // the chart as a table, so it reads without colour or sight; bars only when every value is a number of 0 or more
+ const c=qzOwn(a&&a.data,'chart'),cats=actList(qzOwn(c,'categories')).slice(0,60),series=actList(qzOwn(c,'series')).filter(s=>s&&typeof s==='object').slice(0,6);
+ if(!cats.length||!series.length)return'<p class="bd">The chart data could not be shown.</p>';
+ const val=(s,i)=>{const v=actList(s.values)[i];return typeof v==='number'&&isFinite(v)?v:null};
+ const all=[];series.forEach(s=>cats.forEach((x,i)=>all.push(val(s,i))));
+ const max=all.every(v=>v!==null&&v>=0)?all.reduce((m,v)=>Math.max(m,v),0):0;
+ const T=(v,d)=>esc(actClean(v,ACT_MAX.text)||d),unit=actClean(c.unit,40),title=T(c.title,'Chart');
+ return'<div class="qz-chart" role="region" tabindex="0" aria-label="'+title+'"><table><caption>'+title+(unit?' ('+esc(unit)+')':'')+'</caption><thead><tr><th scope="col">'+T(c.x_label,'Category')+'</th>'
+  +series.map((s,n)=>'<th scope="col">'+T(s.name,'Series '+(n+1))+'</th>').join('')+'</tr></thead><tbody>'
+  +cats.map((x,i)=>'<tr><th scope="row">'+T(x,String(i+1))+'</th>'+series.map(s=>{const v=val(s,i);return'<td>'+(v===null?'–':v)+(max&&v!==null?'<span class="qz-bar" aria-hidden="true" style="width:'+Math.round(v/max*100)+'%"></span>':'')+'</td>'}).join('')+'</tr>').join('')
+  +'</tbody></table></div>'}
 function qzKeys(a){ // item id -> key. A key that does not fit the activity marks nothing
  const s=a&&a.solution,t=a&&a.type,K=Object.create(null);
+ if(t==='worksheet'){const f=qzOwn(s,'fields');
+  for(const q of qzSheet(a)){const k=qzOwn(f,q.id),ok=qzOwn(k,'accepted'),want=Array.isArray(ok)?ok.map(qzNorm).filter(Boolean):[];
+   if(q.kind==='numeric')K[q.id]=k;
+   else if(q.kind==='text')K[q.id]=want;
+   else if(q.kind==='choice')K[q.id]=q.options.filter(o=>want.indexOf(qzNorm(o.text))>-1).map(o=>o.id)}
+  return K}
  if(t==='match'){for(const p of actList(qzOwn(s,'pairs'))){if(!Array.isArray(p)||p.length!==2)continue;const l=actId(p[0]),r=actId(p[1]);if(l&&r)(K[l]||(K[l]=[])).push(r)}return K}
  if(t==='categorize'){const m=qzOwn(s,'map');for(const x of qzPicks(a)){const b=actId(qzOwn(m,x.id));if(b)K[x.id]=[b]}return K}
  if(t==='sort'){const order=actList(qzOwn(s,'order')).map(actId),items=qzPicks(a);
@@ -1559,9 +1590,10 @@ function qzKeys(a){ // item id -> key. A key that does not fit the activity mark
   return K}
  return qzOwn(s,'answers')}
 function qzItems(a){ // [{id,kind,stem,options:[{id,text}],parts:[{text}|{blank}]}], only items with a usable, unrepeated id
- if(a&&QZ_TYPES.indexOf(a.type)>0)return qzPicks(a);
+ if(a&&qzOwn(QZ_ASK,a.type))return qzPicks(a);
+ if(a&&a.type==='worksheet')return qzSheet(a);
  const d=a&&a.data,seen=new Set(),R=[];
- for(const x of actList(d&&d.items)){
+ for(const x of actList(a&&a.type==='chart'?qzOwn(d,'questions'):d&&d.items)){
   if(!x||typeof x!=='object')continue;
   const id=actId(x.id);if(!id||seen.has(id))continue;seen.add(id);
   const stem=actClean(x.stem,ACT_MAX.out),had=new Set(),options=[];
@@ -1581,7 +1613,8 @@ function qzMark(item,key,v){ // -> 'right' | 'wrong' | 'blank' | 'self' | 'nokey
   const lists=ids.map(b=>{const l=qzOwn(key,b);return Array.isArray(l)?l.map(qzNorm).filter(Boolean):[]});
   return lists.some(l=>!l.length)?'nokey':got.every((g,i)=>lists[i].indexOf(g)>-1)?'right':'wrong'}
  const t=typeof v==='string'?v.trim():'';if(!t)return'blank';
- if(k==='pick')return!Array.isArray(key)||!key.length?'nokey':key.indexOf(t)>-1?'right':'wrong';
+ if(k==='text'){const got=qzNorm(t);return!Array.isArray(key)||!key.length?'nokey':key.indexOf(got)>-1?'right':'wrong'}
+ if(k==='pick'||k==='choice')return!Array.isArray(key)||!key.length?'nokey':key.indexOf(t)>-1?'right':'wrong';
  if(k==='mcq')return typeof key!=='string'?'nokey':t===key?'right':'wrong';
  if(k==='truefalse')return typeof key!=='boolean'?'nokey':t===String(key)?'right':'wrong';
  if(k==='numeric'){const want=qzOwn(key,'value'),tol=qzOwn(key,'tolerance');if(typeof want!=='number'||!isFinite(want))return'nokey';
@@ -1597,14 +1630,16 @@ function qzGrade(a,resp){
 function qzBody(a,resp,res){ // the inside of actFrame. res (from qzGrade) is null until "Check answers"
  const off=res?' disabled':'',has=(v,x)=>Array.isArray(v)&&v.indexOf(x)>-1;
  const ask=a&&qzOwn(QZ_ASK,a.type);
- return(ask?'<p class="mut">'+ask+'</p>':'')+qzItems(a).map((q,n)=>{
+ const para=l=>(l||[]).map(t=>'<p>'+esc(t)+'</p>').join('');
+ return(ask?'<p class="mut">'+ask+'</p>':'')+(a&&a.type==='chart'?qzChart(a):'')+qzItems(a).map((q,n)=>{
   const v=qzOwn(resp,q.id),r=res&&res.items[n],label='Question '+(n+1),name='pq'+n;
   const radio=(type,val,text,on)=>'<label class="qz-o"><input type="'+type+'" name="'+name+'" value="'+esc(val)+'"'+(on?' checked':'')+off+'> '+esc(text)+'</label>';
-  let h='<fieldset data-q="'+esc(q.id)+'" data-kind="'+q.kind+'"><legend>'+(ask?esc(q.stem):label)+'</legend>';
+  let h=para(q.before)+'<fieldset data-q="'+esc(q.id)+'" data-kind="'+q.kind+'"><legend>'+(ask?esc(q.stem):label)+'</legend>';
   if(q.kind==='fill')h+='<p>'+q.parts.map(p=>p.blank?'<input type="text" data-b="'+esc(p.blank)+'" aria-label="'+label+', blank" autocomplete="off" value="'+esc(typeof qzOwn(v,p.blank)==='string'?v[p.blank]:'')+'"'+off+'>':esc(p.text)).join('')+'</p>';
   else if(!ask)h+='<p>'+esc(q.stem)+'</p>';
   if(q.kind==='pick')h+='<select aria-label="'+esc((a.type==='sort'?'Position of ':a.type==='match'?'Match for ':'Group for ')+q.stem)+'"'+off+'><option value="">Choose…</option>'+q.options.map(o=>'<option value="'+esc(o.id)+'"'+(v===o.id?' selected':'')+'>'+esc(o.text)+'</option>').join('')+'</select>';
-  if(q.kind==='mcq')h+=q.options.map(o=>radio('radio',o.id,o.text,v===o.id)).join('');
+  if(q.kind==='text')h+='<input type="text" aria-label="'+label+', your answer" autocomplete="off" value="'+esc(typeof v==='string'?v:'')+'"'+off+'>';
+  if(q.kind==='mcq'||q.kind==='choice')h+=q.options.map(o=>radio('radio',o.id,o.text,v===o.id)).join('');
   if(q.kind==='multi')h+=q.options.map(o=>radio('checkbox',o.id,o.text,has(v,o.id))).join('');
   if(q.kind==='truefalse')h+=radio('radio','true','True',v==='true')+radio('radio','false','False',v==='false');
   if(q.kind==='numeric')h+='<input type="text" inputmode="decimal" aria-label="'+label+', your number" autocomplete="off" value="'+esc(typeof v==='string'?v:'')+'"'+off+'>';
@@ -1616,7 +1651,7 @@ function qzBody(a,resp,res){ // the inside of actFrame. res (from qzGrade) is nu
    else if(r.state==='blank')h+='<p class="bd">Not answered</p>';
    else if(r.state==='nokey')h+='<p class="mut">No answer key: not marked.</p>';
    else h+='<div class="qz-self"><p><b>Check this one yourself (not marked).</b></p>'+(r.model?'<p>Model answer: '+esc(r.model)+'</p>':'')+(r.criteria.length?'<ul>'+r.criteria.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>':'')+'</div>'}
-  return h+'</fieldset>'}).join('')}
+  return h+'</fieldset>'+para(q.after)}).join('')}
 function qzSummary(a,res){ // one line, plain text
  const fb=a&&a.feedback,all=res.marked>0&&res.right===res.marked,t=actClean(qzOwn(fb,all?'correct':'incorrect'),ACT_MAX.text);
  return res.right+' of '+res.marked+' marked answers correct.'+(res.self?' '+res.self+' to check yourself.':'')+(res.nokey?' '+res.nokey+' not marked.':'')+(t?' '+t:'')}
@@ -2113,7 +2148,7 @@ function qzRead(){ // what is on the screen now
   const R=Object.create(null);
   document.querySelectorAll('#app fieldset[data-q]').forEach(f=>{const k=f.dataset.kind,id=f.dataset.q,all=[...f.querySelectorAll('input,textarea,select')];
     if(k==='multi')R[id]=all.filter(x=>x.checked).map(x=>x.value);
-    else if(k==='mcq'||k==='truefalse'){const c=all.find(x=>x.checked);R[id]=c?c.value:''}
+    else if(k==='mcq'||k==='choice'||k==='truefalse'){const c=all.find(x=>x.checked);R[id]=c?c.value:''}
     else if(k==='fill'){const o=Object.create(null);all.forEach(x=>{o[x.dataset.b]=x.value});R[id]=o}
     else if(all[0])R[id]=all[0].value});
   return R}
@@ -2121,7 +2156,7 @@ const pkTop=()=>{const h=$('#app [data-vh]');if(h){h.tabIndex=-1;h.focus()}windo
 function pkHTML(){
   if(V.pkv)return pkViewHTML();
   const p=V.pk,l=V.pkl,off=V.pkbusy||!l?' disabled':''; // no picking until the list has been read: that redraw would drop the file
-  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort and group</b> activities can be answered so far; the rest show a text version. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
+  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart and worksheet</b> activities can be answered so far; the rest show a text version. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
   if(V.pkmsg)h+=`<p class="${V.pkmsg.ok?'ok':'bd'}">${V.pkmsg.ok?'✔':'✖'} ${esc(V.pkmsg.t)}</p>`;
   if(V.pkbusy)h+=`<p class="mut">Working…</p>`;
   h+=`<div class="row"><label for="pkfile">Add a package (.olib.zip)</label><input type="file" id="pkfile" accept=".zip"${off}></div>`;
