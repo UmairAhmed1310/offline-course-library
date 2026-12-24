@@ -43,3 +43,6 @@ First version, nothing to migrate. Rollback: revert the commits. Old code never 
 Address `#packages`; there is no menu link until a saved package can be studied. A picked file is checked with `pkOpen` and shown; only "Save to this device" stores it. Saved packages can be copied to a file, restored and removed (with a confirmation). Packages belong to the device, not to a profile.
 
 Not done: studying a package, the signature check, folder import, a Web Worker (a large package freezes the page while it is checked), and the security review that PKG-11 asks for before packages from third parties are used.
+
+## Quiz practice (PKG-06a)
+"Open" reads the saved files (hashes checked again) and lists the activities. `quiz` is rendered and marked in the page; every other type shows the PKG-05b text version. The answer key is inside the package, so marking is practice only and proves nothing. A wrong answer does not reveal the right one; a short answer is shown with its model answer for the learner to compare. Nothing is stored. Not done: the other renderers, events (RT-03 is not connected), images in questions, the course text of the package.

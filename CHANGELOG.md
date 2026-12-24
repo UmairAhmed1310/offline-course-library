@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - backend: rate limits, job records and usage alerts in the database and server helpers (API-10, first part): migration 0008, `backend/limits/`, 26 tests. Not connected to any server; limit values are unmeasured starting points.
+- Quiz practice from a saved package (PKG-06a): on the `#packages` screen, Open lists a package's activities; the quiz type can be answered and checked (single choice, several choices, true or false, number, short answer shown for self-check, fill in the blank). Other types show their text version. Practice only: answers and results are not stored and do not change progress. No stored data change. Rollback: revert.
 - Sync outbox (RT-04): pure functions in the CORE block for batches within the server limits, per-event results, retry with backoff, and holding back private courses and other accounts. Not wired: nothing is sent. See `docs/EVENT-LOG.md`.
 - Learning event log (RT-03): pure, append-only log in the CORE block whose events match the server's ingest format, with per-device sequence numbers, a projection that does not depend on arrival order, and compaction that keeps totals exactly. Not wired: nothing is stored or sent. See `docs/EVENT-LOG.md`.
 - Package backup copy (PKG-04b): a stored package version can be saved to one `olib-package-copy` file and restored through the full package validator. Not wired: no screen yet; the existing backup file is unchanged. No migration. Rollback: revert. docs/PACKAGE-STORAGE.md. High tier.
