@@ -17,6 +17,8 @@ export const up6Sql = readFileSync(join(dir, '0006_assignments.up.sql'), 'utf8')
 export const down6Sql = readFileSync(join(dir, '0006_assignments.down.sql'), 'utf8');
 export const up7Sql = readFileSync(join(dir, '0007_reporting.up.sql'), 'utf8');
 export const down7Sql = readFileSync(join(dir, '0007_reporting.down.sql'), 'utf8');
+export const up9Sql = readFileSync(join(dir, '0009_erasure_guard.up.sql'), 'utf8');
+export const down9Sql = readFileSync(join(dir, '0009_erasure_guard.down.sql'), 'utf8');
 export const up2Sql = readFileSync(join(dir, '0002_tenant_authorisation.up.sql'), 'utf8');
 export const down2Sql = readFileSync(join(dir, '0002_tenant_authorisation.down.sql'), 'utf8');
 
@@ -33,6 +35,7 @@ export async function freshDb() {
   await db.exec(up5Sql);
   await db.exec(up6Sql);
   await db.exec(up7Sql);
+  await db.exec(up9Sql);
   const t = {};
   for (const slug of ['tenant-a', 'tenant-b']) {
     t[slug] = (await db.query(`insert into app.tenants (slug, name) values ($1, $2) returning id`, [slug, slug.toUpperCase()])).rows[0].id;
