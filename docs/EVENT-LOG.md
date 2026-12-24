@@ -1,0 +1,78 @@
+# Local learning event log and outbox (RT-03, RT-04)
+
+**Status:** pure logic in the CORE block of `index.html`, tested, **not wired**. Nothing creates, stores or sends an event yet. Tier: high (stored history, sync): owner and security reviewer before merge.
+
+## Event
+Exactly the fields `app.ingest_events` accepts (`backend/db/README.md`), so an event can be sent unchanged:
+`event_id, device_id, device_sequence, event_type, course_id, occurred_at, schema_version` and, when they apply, `package_hash, item_id, outcome, mode`.
+There is no field for answer text, question text, names or tenant. Absent optional fields are left out, not `null`.
+
+- `event_id`: lower-case UUID, supplied by the caller. `occurred_at`: supplied by the caller, ISO with milliseconds. The functions read no clock and no random source.
+- `item_id` for an activity part: `evItemId(activity, part)`. The course has its own field. This settles the draft key of CONTRACTS section 15 for events.
+
+## Log
+`{v:1, device, next, folded:{device: sequence}, rows, tail}`. `tail` holds whole events, `rows` holds totals of folded ones.
+
+| Function | Does |
+|---|---|
+| `evLogNew(device)` | empty log. The device id is random, one per installation, and **never restored from a backup** |
+| `evAppend(log, input, id, now)` | adds an event of this device with the next number. Returns `{log, ev, err}` |
+| `evMerge(log, events, now)` | adds events from elsewhere; counts `added, duplicate, conflict, folded, invalid` |
+| `evRekey(log, device)` | new device id after a restore, so old numbers are not used twice |
+| `evProject(log)` | one row per course, event type, item, package hash and mode: count, outcome counts, first and last |
+| `evCompact(log, opts)` | folds the oldest events into `rows`; totals stay exactly the same |
+
+`evProject` and `evCompact` expect a log these functions built. Checking a log read from storage is RT-02/RT-05 work.
+
+## Rules
+- **Order:** `first` and `last` are chosen by `occurred_at`, then device id, then sequence, so arrival order does not matter. A wrong device clock can therefore pick the wrong "last". Counts are not affected.
+- **No "highest score wins":** counts and first and last are kept. A new package version or another mode is a separate row.
+- **Compaction** (`keep`, default 2000 newest events left whole):
+  - folds nothing unless the event id is in `settled` (sync has finished with it) or `noSync: true`;
+  - folds only an unbroken run of sequence numbers per device, so "at or below the mark" means "already counted";
+  - what is lost: the separate events (time of each answer, event ids).
+- A repeat of a folded event is reported as `folded` and not counted. A *different* event with a folded number is reported the same way, because the two can no longer be told apart. A broken producer that reuses a folded event id under a new number would be counted twice.
+
+## Outbox (RT-04)
+
+`box = {v:1, account, done, fails, until}`, kept beside the log. An event with no entry in `done` is pending. Nothing is marked "in flight", so a reload or a lost answer sends it again and the server counts it once.
+
+| State | Meaning |
+|---|---|
+| pending | will be sent |
+| held | its course is not on the shareable list: saved on this device only |
+| synced | the server answered `accepted` or `duplicate` |
+| attention | the server rejected it (reason kept), or it is not a valid event |
+| dismissed | a rejected event the learner has seen |
+
+| Function | Does |
+|---|---|
+| `obNew(account)` | one outbox per log and signed-in account; `account` is an opaque key, not a name or email |
+| `obShareable(courses)` | ids of courses that may leave the device: `vis` absent or `public` |
+| `obBatch(box, log, {account, courses, now})` | at most 500 events and about 1 MB, in log order; `why` says why nothing is sent |
+| `obResult(box, sent, response, now)` | applies per-event results; an answer that settles nothing counts as a failure |
+| `obFail(box, now)` | waits 5 s, doubling to 1 hour |
+| `obRetry`, `obDismiss` | only for rejected events |
+| `obSettled(box)`, `obPrune(box, log)` | what `evCompact` may fold; forget folded entries |
+| `obStatus(box, log, courses)` | counts per state |
+
+- **Fails closed:** without the list of shareable courses nothing is sent. Another account gets nothing.
+- **Limit:** events made while a course was private are sent if it is later made public. The owner's rule may need the history dropped instead.
+- **Limit:** events folded with `noSync` before an account was connected can never be sent.
+- **For RT-05:** the account is bound to the outbox, not to the log. A restore must not put one learner's log under another's account.
+- Not here: the HTTP call, sign-in, sign-out, scheduling, random jitter, storage and screens.
+
+## Not covered
+- **Reset and delete.** The server has no event type for them, so totals do not know about a course reset. Needs a decision, a migration and a schema version before sync.
+- **Storage** (`olib-v2`, key `[deviceId, seq]` in `STORAGE-V2.md`): RT-02. **Backup:** RT-05; until then nothing may store events for a learner.
+- **Hidden and private courses** must never be sent (`DATA-CLASSIFICATION.md` section 7). The log keeps their events; the outbox below holds them back.
+- **Exact time** (finding F5) is kept as the server contract asks. Owner decision still open.
+- **Learner model (T3.2, `LEARNER-MODEL.md`)** is a separate, still proposed design with topic, score and confidence, which the server does not accept. This log does not replace it.
+
+## Found while testing
+- The server answers `invalid_event` (not the field's own reason) when a value fails to convert, for example a malformed UUID or month 13.
+- A NUL character or half a surrogate pair in one event makes the server refuse the **whole batch**. The client refuses such an event.
+- Course ids from a title are at most 60 characters, but an ownership copy adds `--` and the profile id, and a restored profile id may be up to 100. Such an id can pass the server's limit of 100; its events are refused (`invalid_course_id`). the outbox shows them as needing attention.
+
+## Backup and rollback
+Nothing is stored, so there is no migration. Rollback: revert the commits.

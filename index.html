@@ -1337,6 +1337,153 @@ function homePlan(courses,profProg,now,hooks){
     const r=bkObj(P[c.id])?P[c.id]:{},done=bkObj(r.done)?r.done:{},m=(Array.isArray(c.secs)?c.secs:[]).find(s=>bkObj(s)&&s.kind==='module'&&!done[s.id]&&open(c,s));
     if(m){out.next={c,m};break}}
   return out}
+/* ---- RT-03: learner event log (pure data: no storage, no sync, no clock, no random; nothing calls it yet). docs/EVENT-LOG.md.
+   An event is exactly what app.ingest_events (backend migration 0003) accepts, so it can be sent unchanged.
+   log = {v:1, device, next, folded:{device: highest sequence folded}, rows: totals of folded events, tail: events kept}.
+   Every function returns a new log and never changes the one passed in. ---- */
+const EV={v:1,
+ types:['session_started','lesson_completed','activity_completed','assessment_completed'],
+ outcomes:['correct','incorrect','partial','completed','skipped'],
+ modes:['practice','assessment','review'],
+ keys:['event_id','device_id','device_sequence','event_type','course_id','package_hash','item_id','outcome','mode','occurred_at','schema_version'],
+ server:['tenant_id','learner_id','membership_id','user_id','role'],
+ seqMax:999999999999999};
+const evHas=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function evStr(s,max){ // non-empty, at most max characters (code points, as Postgres counts), no NUL, no half surrogate pair (jsonb would refuse the whole batch)
+ if(typeof s!=='string'||!s||s.length>max*2)return false;
+ let n=0;for(const ch of s){const c=ch.codePointAt(0);if(!c||(c>=0xd800&&c<=0xdfff))return false;n++}
+ return n<=max}
+const evSeq=n=>Number.isInteger(n)&&n>=0&&n<=EV.seqMax;
+function evCheck(e,now){ // '' or the server's reason code. now (ms) is optional: without it the future limit is not checked
+ if(!e||typeof e!=='object'||Array.isArray(e))return'not_an_object';
+ for(const k of Object.keys(e)){if(EV.server.indexOf(k)>-1)return'forbidden_field:'+k;if(EV.keys.indexOf(k)<0)return'unknown_field'}
+ if(typeof e.event_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(e.event_id))return'invalid_event_id';
+ if(e.schema_version!==EV.v)return'unsupported_schema_version';
+ if(!evStr(e.device_id,100))return'invalid_device_id';
+ if(!evSeq(e.device_sequence))return'invalid_device_sequence';
+ if(!evStr(e.course_id,100))return'invalid_course_id';
+ if(EV.types.indexOf(e.event_type)<0)return'invalid_event_type';
+ if(evHas(e,'package_hash')&&!(typeof e.package_hash==='string'&&/^sha256:[0-9a-f]{64}$/.test(e.package_hash)))return'invalid_package_hash';
+ if(evHas(e,'item_id')&&!evStr(e.item_id,200))return'invalid_item_id';
+ if(evHas(e,'outcome')&&EV.outcomes.indexOf(e.outcome)<0)return'invalid_outcome';
+ if(evHas(e,'mode')&&EV.modes.indexOf(e.mode)<0)return'invalid_mode';
+ const at=e.occurred_at,t=typeof at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at)?Date.parse(at):NaN;
+ if(!isFinite(t)||new Date(t).toISOString()!==at)return'invalid_occurred_at';
+ if(t<Date.UTC(2020,0,1)||(typeof now==='number'&&t>now+864e5))return'occurred_at_out_of_range';
+ return''}
+const evItemId=(activityId,partId)=>String(activityId).length+':'+activityId+'|'+String(partId).length+':'+partId; // the course has its own field
+function evLogNew(device){return evStr(device,100)?{v:EV.v,device,next:1,folded:{},rows:[],tail:[]}:null}
+const evMark=(log,d)=>evHas(log.folded,d)?log.folded[d]:-1;
+const evSame=(a,b)=>EV.keys.every(k=>a[k]===b[k]);
+function evPut(log,e){ // e has passed evCheck. -> {log, status: added|duplicate|conflict|folded}
+ for(const x of log.tail){
+  if(x.event_id===e.event_id)return{log,status:evSame(x,e)?'duplicate':'conflict'};
+  if(x.device_id===e.device_id&&x.device_sequence===e.device_sequence)return{log,status:'conflict'}}
+ if(e.device_sequence<=evMark(log,e.device_id))return{log,status:'folded'}; // that number is already in the totals: cannot tell a repeat from a clash
+ const next=e.device_id===log.device?Math.max(log.next,e.device_sequence+1):log.next;
+ return{log:{...log,next,tail:[...log.tail,{...e}]},status:'added'}}
+function evAppend(log,input,id,now){ // a new event of this device. input: {type, course, item, outcome, mode, pack}; id: a fresh UUID; now: ms
+ const i=input&&typeof input==='object'?input:{};
+ const e={event_id:id,device_id:log.device,device_sequence:log.next,event_type:i.type,course_id:i.course,occurred_at:'',schema_version:EV.v};
+ if(typeof now==='number'&&isFinite(now)&&Math.abs(now)<8.64e15)e.occurred_at=new Date(now).toISOString();
+ for(const[from,to]of[['pack','package_hash'],['item','item_id'],['outcome','outcome'],['mode','mode']])if(i[from]!==undefined&&i[from]!==null)e[to]=i[from];
+ const err=evCheck(e,now);
+ if(err)return{log,ev:null,err};
+ const r=evPut(log,e);
+ return r.status==='added'?{log:r.log,ev:e,err:''}:{log,ev:null,err:r.status}}
+function evMerge(log,events,now){ // events from elsewhere (a backup). Nothing is dropped without being counted
+ const n={added:0,duplicate:0,conflict:0,folded:0,invalid:0};let out=log;
+ for(const e of Array.isArray(events)?events:[]){
+  if(evCheck(e,now)){n.invalid++;continue}
+  const r=evPut(out,e);out=r.log;n[r.status]++}
+ return{log:out,...n}}
+function evRekey(log,device){ // after a restore: take a new device id so old sequence numbers are never used twice. null if the id is not new
+ if(!evStr(device,100)||device===log.device||evHas(log.folded,device)||log.tail.some(e=>e.device_id===device))return null;
+ return{...log,device,next:1}}
+const evCmp=(a,b)=>a<b?-1:a>b?1:0;
+const evStamp=(a,b)=>evCmp(a[0],b[0])||evCmp(a[1],b[1])||a[2]-b[2]; // [time, device, sequence]
+function evOne(e){const stamp=[e.occurred_at,e.device_id,e.device_sequence,e.outcome||''];
+ return{course:e.course_id,type:e.event_type,item:e.item_id||'',pack:e.package_hash||'',mode:e.mode||'',n:1,outcomes:e.outcome?{[e.outcome]:1}:{},first:stamp,last:stamp}}
+const evKey=r=>JSON.stringify([r.course,r.type,r.item,r.pack,r.mode]);
+function evFold(rows){ // one row per course, type, item, content version and mode; the order of the input does not matter
+ const m=new Map();
+ for(const r of rows){const k=evKey(r),a=m.get(k);
+  if(!a){m.set(k,{...r,outcomes:{...r.outcomes}});continue}
+  a.n+=r.n;
+  for(const o of Object.keys(r.outcomes))a.outcomes[o]=(a.outcomes[o]||0)+r.outcomes[o];
+  if(evStamp(r.first,a.first)<0)a.first=r.first;
+  if(evStamp(r.last,a.last)>0)a.last=r.last}
+ return[...m.keys()].sort().map(k=>{const r=m.get(k),o={};for(const x of EV.outcomes)if(r.outcomes[x])o[x]=r.outcomes[x];return{...r,outcomes:o}})}
+const evProject=log=>evFold([...log.rows,...log.tail.map(evOne)]);
+function evCompact(log,opts){ // fold old events into totals. keep: newest events left whole. settled: ids sync has finished with; noSync: true when the device never syncs
+ const o=opts||{},keep=Number.isInteger(o.keep)&&o.keep>=0?o.keep:2000,done=new Set(Array.isArray(o.settled)?o.settled:[]);
+ let over=log.tail.length-keep;
+ if(over<=0)return log;
+ const folded=new Map(Object.entries(log.folded)),gone=new Set(),at=new Map(); // Maps: a device id may be any string
+ for(const e of log.tail){if(!at.has(e.device_id))at.set(e.device_id,new Map());at.get(e.device_id).set(e.device_sequence,e)}
+ for(const e of log.tail){ // oldest added first
+  if(over<=0)break;
+  const d=e.device_id,m=at.get(d);
+  for(;over>0;over--){ // only an unbroken run from the mark, so "at or below the mark" always means "already counted"
+   const next=(folded.get(d)||0)+1,x=m.get(next);
+   if(!x||!(o.noSync===true||done.has(x.event_id)))break;
+   gone.add(x);folded.set(d,next)}}
+ if(!gone.size)return log;
+ return{...log,folded:Object.fromEntries(folded),rows:evFold([...log.rows,...[...gone].map(evOne)]),tail:log.tail.filter(e=>!gone.has(e))}}
+/* ---- RT-04: outbox and sync state (pure data: no network, storage, clock or random; nothing calls it yet). docs/EVENT-LOG.md.
+   box = {v:1, account, done:{event id: 'ok' | 'no:reason' | 'gone'}, fails, until}. An event with no entry is pending, so a
+   reload or a lost answer only sends it again, and the server counts it once. ---- */
+const OB={v:1,events:500,bytes:1000000,first:5000,max:36e5};
+const obNew=account=>evStr(account,200)?{v:OB.v,account,done:{},fails:0,until:0}:null;
+function obShareable(courses){ // ids that may leave the device: only courses positively known not to be private
+ return(Array.isArray(courses)?courses:[]).filter(c=>c&&typeof c.id==='string'&&(c.vis===undefined||c.vis==='public')).map(c=>c.id)}
+function obBytes(s){let n=0;for(const ch of s){const c=ch.codePointAt(0);n+=c<128?1:c<2048?2:c<65536?3:4}return n}
+function obState(box,e,share){ // 'synced' | 'dismissed' | 'attention' | 'held' | 'pending'
+ if(evHas(box.done,e.event_id)){const d=box.done[e.event_id];return d==='ok'?'synced':d==='gone'?'dismissed':'attention'}
+ if(evCheck(e))return'attention';
+ return share.has(e.course_id)?'pending':'held'}
+function obBatch(box,log,opts){ // opts: {account, courses: ids allowed to leave, now}. -> {events, why}; why is '' or why nothing is sent
+ const o=opts||{},none=why=>({events:[],why});
+ if(o.account!==box.account)return none('other_account');
+ if(typeof o.now!=='number'||!isFinite(o.now))return none('no_time');
+ if(box.until>o.now&&box.until-o.now<=OB.max)return none('waiting'); // a wait longer than the maximum means the clock moved back
+ const share=new Set(Array.isArray(o.courses)?o.courses:[]),events=[];let size=20;
+ for(const e of log.tail){
+  if(events.length>=OB.events)break;
+  if(obState(box,e,share)!=='pending')continue;
+  const n=obBytes(JSON.stringify(e))+32; // the server measures jsonb text, which has a space after every ':' and ','
+  if(size+n>OB.bytes)break;
+  size+=n;events.push({...e})}
+ return events.length?{events,why:''}:none('nothing')}
+function obFail(box,now){ // the request did not get an answer we can use: wait longer each time, keep everything pending
+ const fails=box.fails+1;
+ return{...box,fails,until:now+Math.min(OB.first*2**Math.min(fails-1,20),OB.max)}}
+function obResult(box,sent,response,now){ // sent: the events of the batch. Only a clear answer for the same event changes its state
+ const list=response&&Array.isArray(response.results)?response.results:[],done={...box.done};let n=0;
+ for(const r of list){
+  if(!r||typeof r!=='object'||!Number.isInteger(r.index)||r.index<0||r.index>=sent.length)continue;
+  const id=sent[r.index].event_id;
+  if(typeof r.event_id==='string'&&r.event_id!==id)continue;
+  if(r.status==='accepted'||r.status==='duplicate')done[id]='ok';
+  else if(r.status==='rejected')done[id]='no:'+(typeof r.reason==='string'?r.reason.slice(0,80):'');
+  else continue;
+  n++}
+ if(!n)return obFail(box,now);
+ return{...box,done,fails:0,until:0}}
+function obMark(box,ids,value){ // only rejected events can be retried or dismissed
+ const done={...box.done};
+ for(const id of Array.isArray(ids)?ids:[])if(evHas(done,id)&&done[id].indexOf('no:')===0){if(value)done[id]=value;else delete done[id]}
+ return{...box,done}}
+const obRetry=(box,ids)=>obMark(box,ids,''); // for example after the server was updated
+const obDismiss=(box,ids)=>obMark(box,ids,'gone'); // the learner has seen it; compaction may now fold it
+const obSettled=box=>Object.keys(box.done).filter(id=>box.done[id]==='ok'||box.done[id]==='gone'); // for evCompact
+function obPrune(box,log){ // forget entries for events that are no longer in the log (folded)
+ const keep=new Set(log.tail.map(e=>e.event_id));
+ return{...box,done:Object.fromEntries(Object.entries(box.done).filter(([id])=>keep.has(id)))}}
+function obStatus(box,log,courses){ // counts for the screen: held = saved on this device only
+ const share=new Set(Array.isArray(courses)?courses:[]),n={pending:0,synced:0,dismissed:0,attention:0,held:0};
+ for(const e of log.tail)n[obState(box,e,share)]++;
+ return n}
 /*ENDCORE*/
 /*STORE2*/
 /* T1.12b-2: storage v2 adapter and the copy migration from 'olib' (docs/STORAGE-V2.md sections 6, 8 and 14). Not wired: the app still uses db below.
