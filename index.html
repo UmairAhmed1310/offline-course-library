@@ -1524,6 +1524,11 @@ const PKW={NOT_VERIFIED:'This package did not pass the checks, so it was not sav
  NOT_FOUND:'That package is no longer saved on this device.',CORRUPT:'The data is damaged.',QUOTA:'There is not enough storage space in this browser.',NO_STORAGE:'This browser is not allowing storage, so packages cannot be saved.',
  NOT_A_COPY:'This is not a package copy made by this app.',NEWER:'This copy was made by a newer version of the app.',TOO_BIG:'This file is too large.',INVALID:'The package inside this copy did not pass the checks.',FAILED:'It did not work. Nothing was changed.'};
 const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.FAILED;
+/* ---- RT-07: is the published page running different app code from this one? False whenever it cannot tell. ---- */
+function appStale(mine,page){
+ if(typeof mine!=='string'||mine.indexOf('/*CORE*/')<0||typeof page!=='string'||page.indexOf('id="app"')<0)return false; // not this app's page: a portal, an error
+ const t=page.replace(/\r\n?/g,'\n'); // the browser gives script text with \n line ends
+ return t.indexOf('</html>')>-1&&t.indexOf('<script>'+mine+'<\/script>')<0}
 /*ENDCORE*/
 /*STORE2*/
 /* T1.12b-2: storage v2 adapter and the copy migration from 'olib' (docs/STORAGE-V2.md sections 6, 8 and 14). Not wired: the app still uses db below.
@@ -2340,6 +2345,16 @@ if('serviceWorker' in navigator){
     document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})})
   }).catch(function(){})});
 }
+// A release that changes only this page does not change sw.js, so no worker event fires: ask for the page itself (RT-07).
+var appTag=document.currentScript.previousElementSibling,appSrc=appTag&&appTag.tagName==='SCRIPT'?appTag.textContent:'',askedAt=0,told=false;
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden||told||navigator.onLine===false||Date.now()-askedAt<9e5)return;
+  askedAt=Date.now();
+  // the query keeps the worker from answering out of its cache
+  fetch('/?update-check',{cache:'no-store',redirect:'error'}).then(function(r){return r.status===200?r.text():''}).then(function(t){
+    if(appStale(appSrc,t)){told=true;offerReload()}
+  }).catch(function(){});
+});
 function offerReload(){
   if(document.getElementById('upd'))return;
   var p=document.createElement('p'),go=document.createElement('button'),later=document.createElement('button');
