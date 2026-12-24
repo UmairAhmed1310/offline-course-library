@@ -1,6 +1,6 @@
 # Hosted control plane: database (API-02)
 
-Status: **foundation only (API-02, API-04, API-07 and API-09 database parts), test data only.** Nothing here is deployed. The static app does not use it.
+Status: **foundation only (API-02, API-04, API-06, API-07, API-08, API-09 and API-11 database parts), test data only.** Nothing here is deployed. The static app does not use it.
 Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs/THREAT-MODEL-backend.md`.
 
 ## What is here
@@ -19,7 +19,9 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0005_retention.down.sql` | Rollback; drops the retention settings and sets erased memberships back to `removed` (erased data is not restored) |
 | `migrations/0006_assignments.up.sql` | (API-06, database part) Course assignments to groups and learners |
 | `migrations/0006_assignments.down.sql` | Rollback; destroys assignments (dump first) |
-| `../test/*.test.js` | 129 tests on an in-process Postgres (PGlite) |
+| `migrations/0007_reporting.up.sql` | (API-08, database part) Course outlines and the staff report functions |
+| `migrations/0007_reporting.down.sql` | Rollback; destroys registered outlines (dump first); no learning data is lost |
+| `../test/*.test.js` | 174 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -80,7 +82,7 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 
 **Backups and restores (a hosting rule, not code).** Erased data stays in older backup files until they expire. Keep dump files for a fixed, short time (proposal: 35 days) and say so in the customer terms. After any restore, run erasure again for every person erased since that backup. The list of erased membership ids must therefore be kept **outside** the database (for example the `member.erased` audit rows exported with each backup), because a restore to an earlier point also brings back an earlier audit log. Do this in the restore drill.
 
-**Not built:** the scheduler, the operator or HTTP path that calls erasure, exports, tenant closure, derived reporting rows (API-08), the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
+**Not built:** the scheduler, the operator or HTTP path that calls erasure, exports, tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
 
 ## Course assignments (API-06, database part)
 
@@ -93,16 +95,37 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 - **Audit:** every create and change writes an `assignment.*` row. Erasure deletes the person's direct assignments; audit rows keep the membership id and course release.
 - **Not checked:** that the release exists, is signed or is current (there is no package registry yet, API-05), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
 
+## Staff reports (API-08, database part)
+
+Four functions, each run as the caller inside `app.begin_request`, so row security applies. Admins see the tenant; instructors see their own groups and those groups' members; learners and integrations are refused.
+
+| Function | Returns |
+|---|---|
+| `app.report_completion(assignment?)` | One row per active assignment and learner: `not_started`, `in_progress` or `completed`, items done and total, last activity (server time), overdue, and whether the learner has activity on another release of the course |
+| `app.report_module_progress(assignment)` | Items done and total per learner and module |
+| `app.report_assessment(assignment)` | Per item: learners, attempts, correct, incorrect, partial (every attempt is counted) |
+| `app.report_sync_health()` | Per active learner: last received, events and devices in 7 days, longest delay in 7 days |
+
+A fifth function, `app.report_targets`, is the shared list of who is assigned what. It has no role check of its own: a learner calling it gets only what row security already shows them. A direct assignment to a staff member is listed like any other.
+
+- **Course outline.** `app.release_outlines` holds the item list of one release: `[{"item_id","module_id","kind"}]`, at most 5000 items. An admin registers it; it cannot be edited, only deleted and registered again (audited). The `item_id` values must be the ones devices send in events. Nothing fills it automatically yet.
+- **Without an outline** totals and overdue are empty and nobody is shown as `completed`.
+- **Events without a package hash** are accepted by ingest but cannot be tied to a release, so no report counts them. The client must send the hash.
+- **Done** means a matching `*_completed` event for the same course id and package hash, outcome not `skipped`. A wrong answer still counts as done.
+- **Trust.** These are results reported by devices: practice evidence, not official grades or certificates.
+- **Retention changes reports.** Reports are computed from events. When the retention purge deletes old events, a finished course can show as not started again, and sync health can show a learner as never synced. Before a tenant sets a retention period, decide whether completion must be kept longer (that needs a stored summary, not built).
+- **Not here:** rejected-event counts and retry counts (rejected events are not stored), exports, paging, an HTTP path. Speed on large data is not measured.
+
 ## Deploying to a real Postgres (not done yet)
 
-1. Apply the up files in order (0001 to 0006) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
+1. Apply the up files in order (0001 to 0007) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
 2. Grant `app_request` and `app_identity` to the connection role the API uses.
 3. **Before real data:** re-run these tests' checks against the real managed Postgres (schema audit, role attributes, no-context test). PGlite is not the production database; its results are evidence about the SQL, not about the host.
 
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0007.down` drops the outlines and report functions (roll it back before 0006). `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Hosting note
@@ -113,6 +136,6 @@ There is no server yet. The app is deployed as static files on Vercel from GitHu
 
 - Sign-in, sessions, account linking: API-03.
 - Audit log, support access, deletion and retention: API-09, API-11.
-- The HTTP sync endpoint, client outbox and retry (RT-xx), assignment checks (API-06), derived reporting (API-08).
+- The HTTP sync endpoint, client outbox and retry (RT-xx), assignment checks (API-06), stored reporting snapshots.
 - Rate limits, cost controls and alerts (API-10).
 - Any claim that the system is secure. Threats are "closed" only when their test exists and passes; here that means TI-1 (database part), TI-2 (database rows), TI-3, TI-4, TI-5 and AU-5 at the database layer, on PGlite only. Not covered: package/asset paths, caches and logs (TI-6, TI-7), and a compromised API (see residual risk).

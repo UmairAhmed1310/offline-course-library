@@ -1,7 +1,7 @@
 // API-06 tests: course assignments to groups, classes and learners. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up6Sql, down6Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up6Sql, down6Sql, down7Sql } from './helpers.js';
 
 const HASH = 'sha256:' + 'a'.repeat(64);
 const HASH2 = 'sha256:' + 'b'.repeat(64);
@@ -200,6 +200,7 @@ test('definer_list_unchanged_and_new_functions_are_not_public', async () => {
 test('rollback_0006_keeps_other_data_restores_erasure_and_can_be_applied_again', async () => {
   const { db, t, m, g } = await freshDb();
   await admin(db, { group_id: g.a_class });
+  await db.exec(down7Sql);
   await db.exec(down6Sql);
   assert.equal(Number((await db.query(`select count(*) c from pg_tables where schemaname='app' and tablename='assignments'`)).rows[0].c), 0);
   assert.equal(Number((await db.query(`select count(*) c from app.memberships`)).rows[0].c), 6);

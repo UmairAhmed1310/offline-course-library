@@ -1,7 +1,7 @@
 // API-09 tests (database part): audit log written by triggers, append-only, readable by admins only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up4Sql, down4Sql, down5Sql, down6Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up4Sql, down4Sql, down5Sql, down6Sql, down7Sql } from './helpers.js';
 
 const maxId = async (db) => Number((await db.query(`select coalesce(max(id), 0) m from app.audit_log`)).rows[0].m);
 const since = async (db, id) => (await db.query(`select * from app.audit_log where id > $1 order by id`, [id])).rows;
@@ -158,6 +158,7 @@ test('schema_audit_audit_log_has_forced_rls_and_only_a_select_policy_for_the_req
 
 test('rollback_0004_removes_the_log_and_triggers_and_keeps_the_data', async () => {
   const { db, t, u } = await freshDb();
+  await db.exec(down7Sql);
   await db.exec(down6Sql); // newer migrations first
   await db.exec(down5Sql);
   await db.exec(down4Sql);
