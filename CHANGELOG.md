@@ -85,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wording about hiding courses and about privacy is honest: a hidden course is hidden from other profiles on this device, not secured; Help has a new Privacy section; the footer says profiles have no passwords (T1.14).
 
 ### Fixed
+- An open tab or installed app is now told when a new release is published (RT-07). Before, only a change to `sw.js` showed the notice. The app asks for its own page when it comes back into view, at most once in 15 minutes.
 - A failed read of saved data at startup no longer shows an empty library and then saves over the data. The app tries three times, then says the data could not be read and writes nothing.
 - The package ZIP reader no longer refuses a package that contains a Word, Excel or PowerPoint file (PKG-03d). The signature of an end record inside a file is ignored unless it also reaches the end of the archive; two records that both do are still refused. No stored data or format change. Rollback: revert.
 - The diagnostic answer key is now also read from the `| P | Ans | Domain |` table of section 0.6, for items the `Answers:` line does not cover. The line wins if they disagree; the import report says when the table was used and warns about conflicts and unreadable rows. A table-only diagnostic is now usable, so its questions and answer table no longer show in the About page (T7.1, PKG-01).

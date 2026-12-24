@@ -230,6 +230,6 @@ describe('requests the worker must leave alone', () => {
     untouched(env.fetch('/', { mode: 'navigate', headers: { Authorization: 'Bearer x' } }));
   });
   it('files that are not in the shell list, and shell files with a query string', () => {
-    untouched(env.fetch('/anything.json')); untouched(env.fetch('/examples/sample-course.md')); untouched(env.fetch('/icon.svg?v=2'));
+    untouched(env.fetch('/anything.json')); untouched(env.fetch('/examples/sample-course.md')); untouched(env.fetch('/icon.svg?v=2')); untouched(env.fetch('/?update-check')); // RT-07
   });
 });

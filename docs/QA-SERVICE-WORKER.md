@@ -23,3 +23,12 @@ Setup: open DevTools, Application, Service Workers and Cache Storage. Use a fres
 Known limits (not fixed by T1.13a): the worker does not cache anything except the four shell files, so a future package or
 media download needs its own cache design (PKG-04, RT-07). Browsers may delete site data without warning; the Backup screen
 is the only protection. `vercel.json` is unchanged: `/sw.js` is already served with `max-age=0, must-revalidate`.
+
+## Release notice (RT-07)
+When the app comes back into view (at most once in 15 minutes, only while online) it requests `/?update-check`, which the worker leaves alone, and compares the page's app script with the one running. It shows the same notice as a worker update. A release that changes only styles or markup is not announced; it arrives at the next reload. Check by hand on the preview:
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 12 | Keep the app open, publish a release that changes app code only, switch away and back after 15 minutes | The notice appears once | |
+| 13 | Same, with no release | No notice | |
+| 14 | Same, offline | No notice, no error | |
