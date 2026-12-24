@@ -882,6 +882,30 @@ async function pkJoin(record,blobs,sha256){ // blobs: Map sha256 -> bytes. Every
   if(!d||d.length!==f.bytes||await sha256(d)!==f.sha256)return{error:'CORRUPT',path:f.path};
   entries.push({path:f.path,size:f.bytes,data:d})}
  return{record,entries}}
+/* PKG-04b: a backup copy of one stored package, file format "olib-package-copy" schema 1: {format,schema,record,blobs:{sha256:base64}}.
+   Not a ZIP on purpose: zipScan refuses an archive that holds another ZIP (an Office file) near its end. Separate from "olib-backup",
+   which is capped at 50 million characters and whose older readers would drop unknown keys without saying so.
+   A copy is untrusted input: reading it checks every hash and then runs the whole package validator, as for a new import. */
+const PKC={fmt:'olib-package-copy',schema:1,chars:1.4e8};
+function pkB64(u){let s='';for(let i=0;i<u.length;i+=0x6000)s+=btoa(String.fromCharCode.apply(null,u.subarray(i,i+0x6000)));return s}
+function pkUnb64(t){const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+function pkCopyText(record,entries){ // record and entries as pkJoin returns them
+ const hash=new Map(record.files.map(f=>[f.path,f.sha256])),blobs={};
+ for(const e of entries){const h=hash.get(e.path);if(!(h in blobs))blobs[h]=pkB64(e.data)}
+ return JSON.stringify({format:PKC.fmt,schema:PKC.schema,record,blobs})}
+async function pkCopyRead(text,sha256){ // returns a result like pkOpen's (pass it to pkStore.put) plus at, or {ok:false,code}
+ const bad=code=>({ok:false,code});
+ if(typeof text!=='string')return bad('NOT_A_COPY');
+ if(text.length>PKC.chars)return bad('TOO_BIG');
+ let d;try{d=JSON.parse(text)}catch(e){return bad('NOT_A_COPY')}
+ if(!d||d.format!==PKC.fmt)return bad('NOT_A_COPY');
+ if(d.schema!==PKC.schema)return bad(d.schema>PKC.schema?'NEWER':'NOT_A_COPY');
+ if(!pkRecordOk(d.record)||!d.blobs||typeof d.blobs!=='object')return bad('CORRUPT');
+ const blobs=new Map();
+ try{for(const f of d.record.files){const t=d.blobs[f.sha256];if(!blobs.has(f.sha256)){if(typeof t!=='string')return bad('CORRUPT');blobs.set(f.sha256,pkUnb64(t))}}}catch(e){return bad('CORRUPT')}
+ const j=await pkJoin(d.record,blobs,sha256);if(j.error)return bad('CORRUPT');
+ const r=await pkVerify(j.entries,sha256);if(!r.ok)return{ok:false,code:'INVALID',errors:r.errors};
+ r.entries=j.entries;r.at=typeof d.record.at==='string'?d.record.at.slice(0,40):'';return r}
 /* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
    - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
    - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
@@ -1456,7 +1480,7 @@ const db={d:undefined,m:null,
   /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
   flush(){const d=this.d;if(!d)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
 /* PKG-04a: package storage, in its OWN database so the learner data in 'olib' is never touched. NOT WIRED: nothing calls pkStore yet.
-   Packages are NOT in backups yet (PKG-04b); do not add an import screen before they are. Nothing here throws; failures are {ok:false,code}. */
+   They are backed up one file per version (exportCopy, restoreCopy), not by the Backup screen yet; an import screen must offer both. Nothing here throws; failures are {ok:false,code}. */
 const pkSha=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',u)),b=>b.toString(16).padStart(2,'0')).join('');
 function pkStore(idb,name){
  const fail=code=>({ok:false,code});
@@ -1470,7 +1494,11 @@ function pkStore(idb,name){
    try{t=d.transaction(['packages','files'],mode);t.oncomplete=()=>r(out);t.onabort=bad;
     work(t.objectStore('packages'),t.objectStore('files'),v=>{out=v})}catch(e){try{t.abort()}catch(x){}r(fail('FAILED'))}}).finally(()=>d.close())};
  const key=(cid,ver)=>typeof cid==='string'&&typeof ver==='string'?[cid,ver]:null;
- return{
+ const api={
+  async exportCopy(cid,ver){const g=await api.get(cid,ver);if(!g.ok)return g;
+   try{return{ok:true,name:'olib-package-'+g.record.cid+'-'+g.record.ver+'.json',text:pkCopyText(g.record,g.entries)}}catch(e){return fail('FAILED')}},
+  async restoreCopy(text){let r;try{r=await pkCopyRead(text,pkSha)}catch(e){return fail('FAILED')}
+   return r.ok?api.put(r,r.at):r},
   async put(res,at){let s;try{s=await pkSplit(res,pkSha,at)}catch(e){return fail('FAILED')}
    if(s.error)return fail(s.error);
    const rec=s.record;
@@ -1496,7 +1524,8 @@ function pkStore(idb,name){
      const all=P.getAll();all.onsuccess=()=>{ // if any record is damaged we cannot know what it uses, so no file is deleted
        const sound=pkRecordOk(rec)&&all.result.every(pkRecordOk),dead=sound?pkUnused(rec,all.result):[];
        for(const h of dead)F.delete(h);
-       done({ok:true,filesRemoved:dead.length})}}})}}}
+       done({ok:true,filesRemoved:dead.length})}}})}};
+ return api}
 let S={profiles:[{id:'p1',name:'Me'}],active:'p1',courses:[],prog:{},cats:[],roads:[],gone:{},unl:{},cfg:{lock:true}};
 const V={n:'lib',cid:null,tab:'read',sid:null,q:'',f:'',res:null,imp:null,run:null,fi:0,tot:0,hp:''};
 const $=s=>document.querySelector(s);

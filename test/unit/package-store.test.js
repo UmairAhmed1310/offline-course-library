@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
-const ctx = createContext({ TextDecoder, DecompressionStream });
-runInContext(core + '\n;globalThis.__P__={PK,pkOpen,pkSplit,pkJoin,pkRecordOk,pkSameFiles,pkUnused};', ctx);
-const { PK, pkOpen, pkSplit, pkJoin, pkRecordOk, pkSameFiles, pkUnused } = ctx.__P__;
+const ctx = createContext({ TextDecoder, DecompressionStream, btoa, atob });
+runInContext(core + '\n;globalThis.__P__={PK,PKC,pkCopyText,pkCopyRead,pkOpen,pkSplit,pkJoin,pkRecordOk,pkSameFiles,pkUnused};', ctx);
+const { PK, PKC, pkCopyText, pkCopyRead, pkOpen, pkSplit, pkJoin, pkRecordOk, pkSameFiles, pkUnused } = ctx.__P__;
 
 const sha = async (u) => createHash('sha256').update(u).digest('hex');
 const zipBytes = new Uint8Array(readFileSync(join(root, 'test', 'fixtures', 'package', 'golden.olib.zip')));
@@ -120,5 +120,62 @@ describe('PKG-04a: same release, and what may be deleted', () => {
     assert.deepEqual(Array.from(pkUnused(rec('a', 'b', 'b', 'c'), [rec('c', 'd')])), ['a', 'b']);
     assert.deepEqual(Array.from(pkUnused(rec('a'), [])), ['a']);
     assert.deepEqual(Array.from(pkUnused(rec('a'), [rec('a')])), []);
+  });
+});
+
+describe('PKG-04b: backup copy of a package', () => {
+  const make = async () => {
+    const { record, blobs } = await split();
+    const j = await pkJoin(record, blobs, sha);
+    return { record, entries: j.entries, text: pkCopyText(j.record, j.entries) };
+  };
+  const edit = async (fn) => { const d = JSON.parse((await make()).text); await fn(d); return pkCopyRead(JSON.stringify(d), sha); };
+
+  it('reads back the same files, validated and hash-checked', async () => {
+    const { record, entries, text } = await make();
+    const r = await pkCopyRead(text, sha);
+    assert.equal(r.ok, true);
+    assert.equal(r.hashesChecked, true);
+    assert.equal(r.signature, 'not-checked');
+    assert.equal(r.at, record.at);
+    assert.equal(r.manifest.course_id, record.cid);
+    assert.equal(r.entries.length, entries.length);
+    for (const e of entries) assert.deepEqual(Buffer.from(r.entries.find((x) => x.path === e.path).data), Buffer.from(e.data));
+    assert.ok(pkSameFiles(record, (await pkSplit(r, sha, '')).record));
+  });
+
+  it('keeps a binary file larger than one base64 chunk exactly', async () => {
+    const data = new Uint8Array(70001).map((_, i) => (i * 31) % 256);
+    const h = await sha(data);
+    const d = JSON.parse(pkCopyText({ files: [{ path: 'assets/a.md', sha256: h }] }, [{ path: 'assets/a.md', data }]));
+    assert.equal(await sha(Buffer.from(d.blobs[h], 'base64')), h);
+    assert.equal(d.blobs[h], Buffer.from(data).toString('base64'));
+  });
+
+  it('refuses what is not a copy', async () => {
+    for (const t of [null, 5, '', 'x', 'null', '{}', '{"format":"olib-backup","schema":1}']) assert.equal((await pkCopyRead(t, sha)).code, 'NOT_A_COPY', String(t));
+    assert.equal((await edit((d) => { d.schema = 2; })).code, 'NEWER');
+    assert.equal((await edit((d) => { d.schema = 0; })).code, 'NOT_A_COPY');
+    const huge = { length: PKC.chars + 1 };
+    assert.equal((await pkCopyRead(huge, sha)).code, 'NOT_A_COPY'); // only real strings are read
+    assert.equal((await pkCopyRead(' '.repeat(PKC.chars + 1), sha)).code, 'TOO_BIG');
+  });
+
+  it('a damaged copy is CORRUPT', async () => {
+    const h = (d) => d.record.files[0].sha256;
+    for (const fn of [(d) => { delete d.record; }, (d) => { delete d.blobs; }, (d) => { delete d.blobs[h(d)]; }, (d) => { d.blobs[h(d)] = 5; },
+      (d) => { d.blobs[h(d)] = '!!!'; }, (d) => { d.blobs[h(d)] = Buffer.from('other').toString('base64'); }]) {
+      assert.equal((await edit(fn)).code, 'CORRUPT', String(fn));
+    }
+  });
+
+  it('matching hashes do not get a bad package past the validator', async () => {
+    const r = await edit(async (d) => {
+      const f = d.record.files.find((x) => x.path === 'manifest.json');
+      const data = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(d.blobs[f.sha256], 'base64')), package_schema: 'olib-package/9' }));
+      f.sha256 = await sha(data); f.bytes = data.length; d.blobs[f.sha256] = data.toString('base64');
+    });
+    assert.equal(r.code, 'INVALID');
+    assert.ok(r.errors.some((e) => e.code === 'MANIFEST_SCHEMA'));
   });
 });

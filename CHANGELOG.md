@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Package backup copy (PKG-04b): a stored package version can be saved to one `olib-package-copy` file and restored through the full package validator. Not wired: no screen yet; the existing backup file is unchanged. No migration. Rollback: revert. docs/PACKAGE-STORAGE.md. High tier.
 - Package storage (PKG-04a): a verified course package can be kept in its own IndexedDB database `olib-pkg` (files stored once by sha256, a release is never overwritten, every read is checked). Not wired: no screen calls it, the learner database is untouched, and packages are not yet in backups (PKG-04b). No migration. Rollback: revert. docs/PACKAGE-STORAGE.md. High tier.
 - backend: basic staff reports in the database (API-08): assignment completion, module progress, assessment summary and sync health, computed when asked (nothing derived is stored). A small immutable course outline per release gives the totals; without one, completion is shown as unknown. Admins see the tenant, instructors their groups; learners are refused. Migration 0007 with a rollback. Tested on PGlite only; no endpoint or screen yet.
 - Storage v2 save speed (T1.12b-2b): changes are found by comparing each record with a snapshot that shares its text, instead of hashing it. In headless Chromium a save through the new adapter is now as fast as today’s or faster (docs/STORAGE-V2.md section 15). Not wired. Rollback: revert the change and the `vercel.json` hash together.

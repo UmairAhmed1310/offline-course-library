@@ -140,6 +140,26 @@ test.describe('package storage (PKG-04a)', () => {
     expect(out).toEqual({ aborted: false, full: { ok: false, code: 'QUOTA' }, files: 0 });
   });
 
+  test('save a copy, remove the package, restore it; restoring again changes nothing; other content is refused', async ({ page }) => {
+    const out = await page.evaluate(async () => {
+      const a = await T.store.put(await T.open(), 'then');
+      const copy = await T.store.exportCopy(a.cid, a.ver);
+      await T.store.remove(a.cid, a.ver);
+      const back = await T.store.restoreCopy(copy.text);
+      const again = await T.store.restoreCopy(copy.text);
+      const list = await T.store.list();
+      const got = await T.store.get(a.cid, a.ver);
+      await T.store.remove(a.cid, a.ver);
+      await T.store.put(await T.as(a.ver, true), 'x');
+      return { name: copy.name, want: `olib-package-${a.cid}-${a.ver}.json`, back, again, at: list.packages[0].at, ok: got.ok,
+        clash: await T.store.restoreCopy(copy.text), junk: await T.store.restoreCopy('junk'), none: await T.store.exportCopy('nope', '1.0') };
+    });
+    expect(out.name).toBe(out.want);
+    expect(out.back).toMatchObject({ ok: true, added: true });
+    expect(out.again).toMatchObject({ ok: true, added: false });
+    expect(out).toMatchObject({ at: 'then', ok: true, clash: { ok: false, code: 'CONFLICT' }, junk: { ok: false, code: 'NOT_A_COPY' }, none: { ok: false, code: 'NOT_FOUND' } });
+  });
+
   test('the learner database is not touched', async ({ page }) => {
     const out = await page.evaluate(async () => {
       const read = async () => JSON.stringify(await db.get());
