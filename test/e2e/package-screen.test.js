@@ -137,6 +137,25 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('match, sort and group are answered from lists', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const run = async (name, picks, summary) => {
+      await page.locator('#app .card', { hasText: name }).click();
+      for (const [label, option] of picks) await page.getByLabel(label, { exact: true }).selectOption({ label: option });
+      await page.getByRole('button', { name: 'Check answers' }).click();
+      await expect(page.locator('#qzsum')).toContainText(summary);
+      await expect(page.getByLabel(picks[0][0], { exact: true })).toBeDisabled();
+      expect((await page.getByLabel(picks[0][0], { exact: true }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    };
+    await run('Match the control to its job', [['Match for Policy', 'Sets the rules'], ['Match for Firewall', 'Counts visitors']], '1 of 4 marked answers correct.');
+    await run('Put the steps in order', [['Position of Do not click anything', '1'], ['Position of Report it', '2'], ['Position of Tell a colleague', '3'], ['Position of Delete it', '4']], '4 of 4 marked answers correct.');
+    await run('Sort the warning signs', [['Group for A message that says act in 5 minutes', 'Looks risky']], '1 of 4 marked answers correct.');
+    expect(errors).toEqual([]);
+  });
+
   test('other types show their text version, and Back returns step by step', async ({ page }) => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();
