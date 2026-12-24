@@ -64,7 +64,7 @@ describe('T1.4b: line endings at import', () => {
   it('T1.12a: src is the file exactly as given, line endings included, and pv is the parser version', () => {
     const crlf = toCRLF(lf), r = parseCourse(crlf);
     assert.equal(r.course.src, crlf);
-    assert.equal(r.course.pv, 1);
+    assert.equal(r.course.pv, 2);
     assert.equal(parseCourse(lf).course.src, lf);
   });
 

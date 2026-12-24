@@ -21,7 +21,7 @@ const old = (c) => { const d = { ...c }; d.pv = 0; return d; }; // a course buil
 describe('what parseCourse now keeps', () => {
   it('the exact file as src, and the parser version', () => {
     const c = parseCourse(sample).course;
-    assert.equal(c.src, sample); assert.equal(c.pv, PV); assert.equal(PV, 1);
+    assert.equal(c.src, sample); assert.equal(c.pv, PV); assert.equal(PV, 2);
   });
   it('a file over 5 MB is still refused, so src never exceeds the backup limit', () => {
     const r = parseCourse('x'.repeat(5e6 + 1)); assert.ok(r.rep.errors.length && !r.course);

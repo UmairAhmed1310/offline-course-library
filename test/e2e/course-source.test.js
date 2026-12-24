@@ -42,7 +42,7 @@ test.describe('Course source (T1.12a)', () => {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-a="bkmake"]')]);
     const j = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
     expect(j.state.courses[0].src).toBe(fs.readFileSync(SAMPLE, 'utf8'));
-    expect(j.state.courses[0].pv).toBe(1);
+    expect(j.state.courses[0].pv).toBe(2);
   });
 
   test('a course stored without a source has no source button', async ({ page }) => {

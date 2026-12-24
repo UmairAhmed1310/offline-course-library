@@ -69,7 +69,7 @@ Values the skill fixes: `level` is `beginner`, `intermediate` or `advanced`; `mo
 | Part | App |
 |---|---|
 | The H2 `Library Data` | Reads. The section is skipped when the app builds the reading text. If it is missing, the course is treated as legacy and ids are derived from module numbers. |
-| Course metadata table | **Does not read.** None of `course_id`, `course_version`, `category`, `review_status`, `reviewed_by`, `generator` or any other metadata field is used. (T1.15 will read the provenance fields.) |
+| Course metadata table | Reads `ai_generated`, `review_status`, `reviewed_by`, `reviewed_on`, `course_version`, `generator`, `generated_on`, `last_verified` (T1.15, section 4.2) and `course_id` (as an alias). No other field is used. |
 | Course index, rows of kind `module` | Reads. The number in the label links the row to the module, and the row's ID is stored as that module's `uid`. |
 | Course index, rows of kind `question` | Reads. The label (`Q12`) links the row to the question, and the row's ID is stored as the question's `uid`. |
 | Course index, other kinds (`task`, `case`, `diagnostic`) | Does not read. |
@@ -92,6 +92,10 @@ No schema number changed. An older app ignores both fields, and an older backup 
 **Refresh rule** (`reparseCourse`, `refreshCourses`; runs once at start-up): when `PV` is higher than a stored course's `pv` and the course has a `src`, the app parses `src` again and replaces the parsed parts (title, hours, sections, questions, diagnostic). It keeps `id`, `src`, owner, visibility, password fields, import date, category and alias, and it never touches progress. It applies the result **only if the module ids and the question keys (`uid`, else the number) are exactly the same as before**, because progress is stored under them. Otherwise the course stays exactly as it was and the console says so; the course has to be re-imported. Nothing runs while `pv` equals `PV`, so shipping T1.12a changes no stored course. **Bump `PV` only together with a parser change that should reach existing courses, and add a test for it.** A bump that changes ids is safe (those courses are skipped) but then does nothing for them.
 
 **Not done in T1.12a:** splitting the single stored object into several stores, a stored-state schema number, the migration with a rollback key (T1.12b, design note first), a visible message when a course is skipped, and a marker on old practice history (T1.6's "older version" idea).
+
+### 4.2 Stored course field added by T1.15: `prov`
+
+Optional object with the fields above, as the course file states them. It is **not verified**: anyone can write `reviewed` in a file, so the app always says "According to the course file". Rules (`provClean`, used on import and on restore): only the listed fields; `ai_generated` is `yes` or `no`; `review_status` is one of the four states; `reviewed` without a reviewer name and a `YYYY-MM-DD` date keeps no review claim; dates must be `YYYY-MM-DD`; each value at most 120 characters. `signature` and `content_hash` are never read. The library card never says "Reviewed" (REVIEW-WORKFLOW question 7 is open); the course page does, with the name and date. A course without `prov` shows "Source not stated". No schema number: the field is optional, an older app ignores it, and its backups drop it. `PV` is now 2, so courses that have `src` get `prov` at the next start.
 
 ## 5. C2: the diagnostic in the course text
 
