@@ -272,4 +272,4 @@ Not decided here: the CSS for `.act-frame` and friends (PKG-06 adds it with the 
 
 ## 17. Learning event log (RT-03)
 
-The event is the server's ingest format (`backend/db/README.md`, "Events and sync ingest"); `schema_version` 1. A new field, type, outcome or mode needs a new server migration, a schema version decision, and the same change in `EV` in the same patch. `backend/test/event-log-conformance.test.js` checks the two sides against each other. Rules: `docs/EVENT-LOG.md`. Nothing is wired yet.
+The event is the server's ingest format (`backend/db/README.md`, "Events and sync ingest"); `schema_version` 1. A new field, type, outcome or mode needs a new server migration, a schema version decision, and the same change in `EV` in the same patch. `backend/test/event-log-conformance.test.js` checks the two sides against each other. Rules: `docs/EVENT-LOG.md`, including the outbox states (RT-04). Nothing is wired yet.

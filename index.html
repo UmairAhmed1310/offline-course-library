@@ -1430,6 +1430,60 @@ function evCompact(log,opts){ // fold old events into totals. keep: newest event
    gone.add(x);folded.set(d,next)}}
  if(!gone.size)return log;
  return{...log,folded:Object.fromEntries(folded),rows:evFold([...log.rows,...[...gone].map(evOne)]),tail:log.tail.filter(e=>!gone.has(e))}}
+/* ---- RT-04: outbox and sync state (pure data: no network, storage, clock or random; nothing calls it yet). docs/EVENT-LOG.md.
+   box = {v:1, account, done:{event id: 'ok' | 'no:reason' | 'gone'}, fails, until}. An event with no entry is pending, so a
+   reload or a lost answer only sends it again, and the server counts it once. ---- */
+const OB={v:1,events:500,bytes:1000000,first:5000,max:36e5};
+const obNew=account=>evStr(account,200)?{v:OB.v,account,done:{},fails:0,until:0}:null;
+function obShareable(courses){ // ids that may leave the device: only courses positively known not to be private
+ return(Array.isArray(courses)?courses:[]).filter(c=>c&&typeof c.id==='string'&&(c.vis===undefined||c.vis==='public')).map(c=>c.id)}
+function obBytes(s){let n=0;for(const ch of s){const c=ch.codePointAt(0);n+=c<128?1:c<2048?2:c<65536?3:4}return n}
+function obState(box,e,share){ // 'synced' | 'dismissed' | 'attention' | 'held' | 'pending'
+ if(evHas(box.done,e.event_id)){const d=box.done[e.event_id];return d==='ok'?'synced':d==='gone'?'dismissed':'attention'}
+ if(evCheck(e))return'attention';
+ return share.has(e.course_id)?'pending':'held'}
+function obBatch(box,log,opts){ // opts: {account, courses: ids allowed to leave, now}. -> {events, why}; why is '' or why nothing is sent
+ const o=opts||{},none=why=>({events:[],why});
+ if(o.account!==box.account)return none('other_account');
+ if(typeof o.now!=='number'||!isFinite(o.now))return none('no_time');
+ if(box.until>o.now&&box.until-o.now<=OB.max)return none('waiting'); // a wait longer than the maximum means the clock moved back
+ const share=new Set(Array.isArray(o.courses)?o.courses:[]),events=[];let size=20;
+ for(const e of log.tail){
+  if(events.length>=OB.events)break;
+  if(obState(box,e,share)!=='pending')continue;
+  const n=obBytes(JSON.stringify(e))+32; // the server measures jsonb text, which has a space after every ':' and ','
+  if(size+n>OB.bytes)break;
+  size+=n;events.push({...e})}
+ return events.length?{events,why:''}:none('nothing')}
+function obFail(box,now){ // the request did not get an answer we can use: wait longer each time, keep everything pending
+ const fails=box.fails+1;
+ return{...box,fails,until:now+Math.min(OB.first*2**Math.min(fails-1,20),OB.max)}}
+function obResult(box,sent,response,now){ // sent: the events of the batch. Only a clear answer for the same event changes its state
+ const list=response&&Array.isArray(response.results)?response.results:[],done={...box.done};let n=0;
+ for(const r of list){
+  if(!r||typeof r!=='object'||!Number.isInteger(r.index)||r.index<0||r.index>=sent.length)continue;
+  const id=sent[r.index].event_id;
+  if(typeof r.event_id==='string'&&r.event_id!==id)continue;
+  if(r.status==='accepted'||r.status==='duplicate')done[id]='ok';
+  else if(r.status==='rejected')done[id]='no:'+(typeof r.reason==='string'?r.reason.slice(0,80):'');
+  else continue;
+  n++}
+ if(!n)return obFail(box,now);
+ return{...box,done,fails:0,until:0}}
+function obMark(box,ids,value){ // only rejected events can be retried or dismissed
+ const done={...box.done};
+ for(const id of Array.isArray(ids)?ids:[])if(evHas(done,id)&&done[id].indexOf('no:')===0){if(value)done[id]=value;else delete done[id]}
+ return{...box,done}}
+const obRetry=(box,ids)=>obMark(box,ids,''); // for example after the server was updated
+const obDismiss=(box,ids)=>obMark(box,ids,'gone'); // the learner has seen it; compaction may now fold it
+const obSettled=box=>Object.keys(box.done).filter(id=>box.done[id]==='ok'||box.done[id]==='gone'); // for evCompact
+function obPrune(box,log){ // forget entries for events that are no longer in the log (folded)
+ const keep=new Set(log.tail.map(e=>e.event_id));
+ return{...box,done:Object.fromEntries(Object.entries(box.done).filter(([id])=>keep.has(id)))}}
+function obStatus(box,log,courses){ // counts for the screen: held = saved on this device only
+ const share=new Set(Array.isArray(courses)?courses:[]),n={pending:0,synced:0,dismissed:0,attention:0,held:0};
+ for(const e of log.tail)n[obState(box,e,share)]++;
+ return n}
 /*ENDCORE*/
 /*STORE2*/
 /* T1.12b-2: storage v2 adapter and the copy migration from 'olib' (docs/STORAGE-V2.md sections 6, 8 and 14). Not wired: the app still uses db below.

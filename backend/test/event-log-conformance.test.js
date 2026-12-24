@@ -65,3 +65,24 @@ test('characters the client refuses would sink the whole batch on the server', a
   }
   assert.equal(Number((await db.query('select count(*) c from app.events')).rows[0].c), 0, 'the good event was lost with the bad one');
 });
+
+test('outbox: a worst-case batch fits the server limits and its answer settles every event', async () => {
+  const { db, t, u } = await freshDb();
+  const ob = createContext({});
+  runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))
+    + '\n;globalThis.X={evLogNew,evAppend,obNew,obBatch,obResult,obStatus}', ob);
+  const O = ob.X, now = Date.now(), course = '\u0001'.repeat(100);
+  let log = O.evLogNew('d'.repeat(100));
+  for (let i = 1; i <= 520; i++) log = O.evAppend(log, { type: 'activity_completed', course, item: '\u0001'.repeat(200) }, uuid(i), now).log;
+  let box = O.obNew('acct-1'), total = 0;
+  for (let round = 0; round < 3; round++) {
+    const b = O.obBatch(box, log, { account: 'acct-1', courses: [course], now });
+    if (!b.events.length) break;
+    const res = await ingest(db, u.u2, t['tenant-a'], J(b.events));
+    assert.equal(res.rejected, 0);
+    total += res.accepted;
+    box = O.obResult(box, b.events, res, now);
+  }
+  assert.equal(total, 520);
+  assert.equal(O.obStatus(box, log, [course]).synced, 520);
+});
