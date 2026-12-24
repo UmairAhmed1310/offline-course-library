@@ -1,0 +1,105 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// PKG-03c: the course packages screen, reached only at #packages.
+const golden = 'test/fixtures/package/golden.olib.zip';
+const title = JSON.parse(readFileSync('test/fixtures/package/golden/manifest.json', 'utf8')).title;
+
+const open = async (page) => { await page.goto('/#packages'); await expect(page.locator('#app')).toContainText('No packages saved yet'); };
+const count = (page) => page.evaluate(async () => (await pkStore(indexedDB).list()).packages.length);
+const save = async (page) => { await page.setInputFiles('#pkfile', golden); await page.getByRole('button', { name: 'Save to this device' }).click(); await expect(page.locator('#app')).toContainText('Saved on this device.'); };
+
+test.describe('course packages screen (PKG-03c)', () => {
+  test('is not in the menu, and the address opens it on a page already loaded', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#app')).toContainText('library is empty');
+    await expect(page.locator('#bar')).not.toContainText(/package/i);
+    await page.evaluate(() => { location.hash = 'packages'; });
+    await expect(page.getByRole('heading', { name: 'Course packages' })).toBeFocused();
+    expect(new URL(page.url()).hash).toBe('');
+    await page.getByRole('button', { name: 'Library' }).click();
+    await expect(page.locator('#app')).toContainText('library is empty');
+  });
+
+  test('checks first, stores only after confirmation, and keeps it over a reload', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await open(page);
+    await page.setInputFiles('#pkfile', golden);
+    const app = page.locator('#app');
+    await expect(app).toContainText('Signature: not checked');
+    await expect(app).toContainText(title);
+    expect(await count(page)).toBe(0);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(app).not.toContainText('Signature: not checked');
+    expect(await count(page)).toBe(0);
+    await save(page);
+    await page.goto('/#packages');
+    await expect(app).toContainText(title);
+    await page.setInputFiles('#pkfile', golden);
+    await page.getByRole('button', { name: 'Save to this device' }).click();
+    await expect(app).toContainText(/already saved/);
+    expect(await count(page)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('a file that is not a package is rejected and nothing is stored', async ({ page }) => {
+    await open(page);
+    await page.setInputFiles('#pkfile', { name: '<img src=x onerror=window.__x=1>.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip at all, but long enough to be looked at') });
+    await expect(page.locator('#app')).toContainText('This package was rejected. Nothing was saved.');
+    await expect(page.locator('#app')).toContainText('ZIP_NO_EOCD');
+    await expect(page.locator('#app')).toContainText('<img src=x');
+    await expect(page.locator('#app img')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save to this device' })).toHaveCount(0);
+    expect(await count(page)).toBe(0);
+  });
+
+  test('remove asks first', async ({ page }) => {
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Remove / }).click();
+    await page.getByRole('button', { name: 'Keep it' }).click();
+    expect(await count(page)).toBe(1);
+    await page.getByRole('button', { name: /^Remove / }).click();
+    await page.getByRole('button', { name: 'Yes, remove it' }).click();
+    await expect(page.locator('#app')).toContainText('No packages saved yet');
+    expect(await count(page)).toBe(0);
+  });
+
+  test('a saved copy restores the package after it was removed; another file does not', async ({ page }) => {
+    await open(page); await save(page);
+    const wait = page.waitForEvent('download');
+    await page.getByRole('button', { name: /^Save a copy/ }).click();
+    const path = await (await wait).path();
+    await page.getByRole('button', { name: /^Remove / }).click();
+    await page.getByRole('button', { name: 'Yes, remove it' }).click();
+    await expect(page.locator('#app')).toContainText('No packages saved yet');
+    await page.setInputFiles('#pkrest', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+    await expect(page.locator('#app')).toContainText('not a package copy');
+    expect(await count(page)).toBe(0);
+    await page.setInputFiles('#pkrest', path);
+    await expect(page.locator('#app')).toContainText('Restored from the copy.');
+    expect(await count(page)).toBe(1);
+  });
+
+  test('without storage the screen says so', async ({ page }) => {
+    await page.addInitScript(() => { const o = indexedDB.open.bind(indexedDB); IDBFactory.prototype.open = function (n, v) { if (n === 'olib-pkg') throw new Error('blocked'); return o(n, v); }; });
+    await page.goto('/#packages');
+    await expect(page.locator('#app')).toContainText('not allowing storage');
+    await page.setInputFiles('#pkfile', golden);
+    await page.getByRole('button', { name: 'Save to this device' }).click();
+    await expect(page.locator('#app')).toContainText('not allowing storage');
+    await expect(page.getByRole('button', { name: 'Save to this device' })).toBeEnabled();
+  });
+
+  test('fits a narrow phone without sideways scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page);
+    await page.setInputFiles('#pkfile', golden);
+    await expect(page.getByRole('button', { name: 'Save to this device' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
+
+  test('a file cannot be picked before the saved list has been read', async ({ page }) => {
+    await open(page);
+    expect(await page.evaluate(() => { V.pkl = null; render(); return document.querySelector('#pkfile').disabled && document.querySelector('#pkrest').disabled; })).toBe(true);
+  });
+});

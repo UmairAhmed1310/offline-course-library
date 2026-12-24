@@ -1,6 +1,6 @@
 # Package storage (PKG-04a)
 
-Status: **built, not wired**. No screen calls it, so no learner data is created yet. High tier: needs the owner and the security reviewer.
+Status: **used by one screen (PKG-03c)**, reached only at the `#packages` address. Opening that screen creates the `olib-pkg` database. High tier: needs the owner and the security reviewer.
 
 ## What it does
 `pkStore(indexedDB)` keeps a package that `pkOpen` has passed: `put`, `list`, `get`, `remove`. Nothing throws; a failure is `{ok:false, code}` with `NOT_VERIFIED`, `CONFLICT`, `NOT_FOUND`, `CORRUPT`, `QUOTA`, `NO_STORAGE` or `FAILED`.
@@ -37,4 +37,9 @@ Golden package round-trips byte for byte and survives a reload; conflict, shared
 - Limits: the whole file is built and parsed in memory (a 100 MB package is about 134 million characters; not tried near that size or on a phone). Restore validates with today's rules, so a future stricter rule could refuse an old copy. "Replace everything" does not remove packages. The file is not signed or encrypted.
 
 ## Migration and rollback
-First version, nothing to migrate. Rollback: revert the commits. Old code never opens `olib-pkg`; since nothing calls `pkStore`, the database does not exist on any device. A later change of layout must raise the database version or the record `v`.
+First version, nothing to migrate. Rollback: revert the commits. Old code never opens `olib-pkg`; on a device where the `#packages` screen was opened the database stays, unused. Save copies of packages first. A later change of layout must raise the database version or the record `v`.
+
+## The screen (PKG-03c)
+Address `#packages`; there is no menu link until a saved package can be studied. A picked file is checked with `pkOpen` and shown; only "Save to this device" stores it. Saved packages can be copied to a file, restored and removed (with a confirmation). Packages belong to the device, not to a profile.
+
+Not done: studying a package, the signature check, folder import, a Web Worker (a large package freezes the page while it is checked), and the security review that PKG-11 asks for before packages from third parties are used.
