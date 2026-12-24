@@ -1619,13 +1619,16 @@ function makeDbV2(idb,o={}){
     get writable(){return writable}}}
 /*ENDSTORE2*/
 
-const db={d:undefined,m:null,
+/* A read that fails must never pass for "nothing saved": get() rejects, and from then on nothing is written (FIX-BOOTREAD). */
+const db={d:undefined,m:null,ro:false,
   open(){return new Promise(r=>{try{const q=indexedDB.open('olib',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})},
   async h(){if(this.d===undefined)this.d=await this.open();return this.d},
-  async get(){const d=await this.h();if(!d)return this.m;return new Promise(r=>{try{const q=d.transaction('kv').objectStore('kv').get('s');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}})},
-  async set(s){this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
+  read(d){return new Promise((r,j)=>{try{const q=d.transaction('kv').objectStore('kv').get('s');q.onsuccess=()=>r(q.result||null);q.onerror=()=>j(q.error)}catch(e){j(e)}})},
+  async get(){const d=await this.h();if(!d)return this.m;
+    for(let i=1;;i++){try{return await this.read(d)}catch(e){if(i>2){this.ro=true;throw e}await new Promise(r=>setTimeout(r,200*i))}}},
+  async set(s){if(this.ro)return false;this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
   /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
-  flush(){const d=this.d;if(!d)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
+  flush(){const d=this.d;if(!d||this.ro)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
 /* PKG-04a: package storage, in its OWN database so the learner data in 'olib' is never touched. NOT WIRED: nothing calls pkStore yet.
    They are backed up one file per version (exportCopy, restoreCopy), not by the Backup screen yet; an import screen must offer both. Nothing here throws; failures are {ok:false,code}. */
 const pkSha=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',u)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -2204,7 +2207,10 @@ function addInfo(){
     b.className='info';b.dataset.a='info';b.dataset.id=k;b.setAttribute('aria-label','Help: '+HELP[k][0]);b.textContent='\u24d8';
     w.className='iw';t.replaceWith(w);w.append(t,b)})
 }
-(async()=>{const s=await db.get();if(s)S=s;S.cfg??={lock:true};S.cats??=[];S.roads??=[];S.gone??={};S.unl??={};S.courses.forEach(c=>{c.owner??=S.profiles[0].id;c.vis??='public'});
+function readFailed(e){console.error('Saved data could not be read:',e);
+  $('#app').innerHTML=`<div class='toast w' role='alert'><h2>Your saved data could not be read</h2><p>Nothing has been changed or deleted. Close other tabs of this app, then try again. Do not clear this site's data: that would delete it.</p><p><button class='pri' id='rr'>Try again</button></p></div>`;
+  $('#rr').onclick=()=>location.reload()}
+(async()=>{let s;try{s=await db.get()}catch(e){readFailed(e);return}if(s)S=s;S.cfg??={lock:true};S.cats??=[];S.roads??=[];S.gone??={};S.unl??={};S.courses.forEach(c=>{c.owner??=S.profiles[0].id;c.vis??='public'});
 
   // T1.2b migration (replaces the T1.2 block, which never changed anything): for EVERY profile, a module without scored questions is marked done when a later module has progress. New flag name, because S.migratedEmptyPool is already true on devices that loaded the PR #5 build. S.migEmptyPool2.marked lists every mark added, so it can be undone by hand.
   if(!S.migEmptyPool2){try{const now=Date.now(),marked=migrateEmptyPoolDone(S.prog,S.courses,pool,now);S.migEmptyPool2={t:now,marked};await save()}catch(e){console.error('T1.2b migration skipped:',e)}}
