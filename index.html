@@ -852,6 +852,36 @@ async function pkOpen(u,sha256,inflate){
  const x=await zipExtract(u,s,inflate||zipInflateNative);
  if(x.errors.length)return bad(x.errors);
  const r=await pkVerify(x.entries,sha256);r.entries=r.ok?x.entries:null;return r}
+/* PKG-04a: a verified package as storage records. Pure: no DOM, no IndexedDB (the adapter pkStore is below ENDCORE).
+   One record per course version, keyed [cid,ver]; every file is kept once under its sha256, so versions and courses share equal bytes.
+   A release is immutable: the same [cid,ver] with other content is a conflict, never an overwrite. */
+const PKR={v:1,hex:/^[0-9a-f]{64}$/,cid:/^[a-z0-9]+(?:-[a-z0-9]+)*$/,ver:/^\d+\.\d+$/};
+function pkRecordOk(r){ // stored data is not trusted: check the shape before using it
+ if(!r||typeof r!=='object'||r.v!==PKR.v||typeof r.cid!=='string'||!PKR.cid.test(r.cid)||typeof r.ver!=='string'||!PKR.ver.test(r.ver)||!Array.isArray(r.files)||!r.files.length||r.files.length>PK.maxEntries)return false;
+ const seen=new Set();let total=0;
+ for(const f of r.files){if(!f||typeof f!=='object'||pkPath(f.path)||pkLayout(f.path)||seen.has(f.path)||typeof f.sha256!=='string'||!PKR.hex.test(f.sha256)||!Number.isInteger(f.bytes)||f.bytes<0)return false;seen.add(f.path);total+=f.bytes}
+ return total<=PK.maxMB*1e6}
+async function pkSplit(res,sha256,at){ // res: an ok result of pkOpen. Returns {record,blobs} or {error}
+ if(!res||res.ok!==true||res.hashesChecked!==true||!res.manifest||!Array.isArray(res.entries))return{error:'NOT_VERIFIED'};
+ const m=res.manifest,files=[],blobs=new Map();
+ for(const e of res.entries){if(!e||e.dir)continue;
+  const data=e.data.slice(),h=await sha256(data); // slice: keep only this file's bytes, not the whole archive buffer behind a view
+  if(!blobs.has(h))blobs.set(h,data);
+  files.push({path:e.path,sha256:h,bytes:data.length})}
+ files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+ const record={v:PKR.v,cid:m.course_id,ver:m.course_version,title:m.title,language:m.language,audience:m.audience,mode:m.mode,at:String(at||''),signature:res.signature,files};
+ return pkRecordOk(record)?{record,blobs}:{error:'NOT_VERIFIED'}}
+function pkSameFiles(a,b){return a.files.length===b.files.length&&a.files.every((f,i)=>f.path===b.files[i].path&&f.sha256===b.files[i].sha256&&f.bytes===b.files[i].bytes)}
+function pkUnused(gone,rest){ // hashes of the removed record that no remaining record names
+ const used=new Set();for(const r of rest)if(r&&Array.isArray(r.files))for(const f of r.files)if(f)used.add(f.sha256);
+ return[...new Set(gone.files.map(f=>f.sha256))].filter(h=>!used.has(h))}
+async function pkJoin(record,blobs,sha256){ // blobs: Map sha256 -> bytes. Every file is checked again; any failure returns no files at all
+ if(!pkRecordOk(record))return{error:'CORRUPT'};
+ const entries=[];
+ for(const f of record.files){const d=blobs.get(f.sha256);
+  if(!d||d.length!==f.bytes||await sha256(d)!==f.sha256)return{error:'CORRUPT',path:f.path};
+  entries.push({path:f.path,size:f.bytes,data:d})}
+ return{record,entries}}
 /* T1.11: serialized writes. makeWriter(write) turns an async write function (it must read the latest state itself and resolve true or false) into a queue:
    - at most one write at a time; saves requested while a write runs are coalesced into ONE follow-up write, which sees the latest state;
    - save() resolves with the result of the last write of the chain, which started after the call, so a caller never gets a result older than its change;
@@ -1425,6 +1455,48 @@ const db={d:undefined,m:null,
   async set(s){this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
   /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
   flush(){const d=this.d;if(!d)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
+/* PKG-04a: package storage, in its OWN database so the learner data in 'olib' is never touched. NOT WIRED: nothing calls pkStore yet.
+   Packages are NOT in backups yet (PKG-04b); do not add an import screen before they are. Nothing here throws; failures are {ok:false,code}. */
+const pkSha=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',u)),b=>b.toString(16).padStart(2,'0')).join('');
+function pkStore(idb,name){
+ const fail=code=>({ok:false,code});
+ const open=()=>new Promise(r=>{try{const q=idb.open(name||'olib-pkg',1);
+   q.onupgradeneeded=()=>{q.result.createObjectStore('packages',{keyPath:['cid','ver']});q.result.createObjectStore('files')};
+   q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>d.close();r(d)};q.onerror=()=>r(null)}catch(e){r(null)}});
+ // one transaction per call, so a write is all or nothing. work() must only chain IndexedDB requests (an await would end the transaction)
+ const run=async(mode,work)=>{const d=await open();if(!d)return fail('NO_STORAGE');
+  return new Promise(r=>{let out=fail('FAILED'),t;
+   const bad=()=>r(fail(t.error&&t.error.name==='QuotaExceededError'?'QUOTA':'FAILED'));
+   try{t=d.transaction(['packages','files'],mode);t.oncomplete=()=>r(out);t.onabort=bad;
+    work(t.objectStore('packages'),t.objectStore('files'),v=>{out=v})}catch(e){try{t.abort()}catch(x){}r(fail('FAILED'))}}).finally(()=>d.close())};
+ const key=(cid,ver)=>typeof cid==='string'&&typeof ver==='string'?[cid,ver]:null;
+ return{
+  async put(res,at){let s;try{s=await pkSplit(res,pkSha,at)}catch(e){return fail('FAILED')}
+   if(s.error)return fail(s.error);
+   const rec=s.record;
+   return run('readwrite',(P,F,done)=>{const q=P.get([rec.cid,rec.ver]);q.onsuccess=()=>{const old=q.result;
+     if(old&&!(pkRecordOk(old)&&pkSameFiles(old,rec))){done(fail('CONFLICT'));return}
+     for(const [h,data] of s.blobs)F.put(data,h); // also repairs a lost or damaged file when the same release is added again
+     if(!old)P.add(rec);
+     done({ok:true,added:!old,cid:rec.cid,ver:rec.ver})}})},
+  list(){return run('readonly',(P,F,done)=>{const q=P.getAll();q.onsuccess=()=>done({ok:true,packages:q.result.filter(pkRecordOk),damaged:q.result.filter(x=>!pkRecordOk(x)).length})})},
+  async get(cid,ver){const k=key(cid,ver);if(!k)return fail('NOT_FOUND');
+   const blobs=new Map();
+   const got=await run('readonly',(P,F,done)=>{const q=P.get(k);q.onsuccess=()=>{const rec=q.result;
+     if(!rec){done(fail('NOT_FOUND'));return}
+     if(!pkRecordOk(rec)){done(fail('CORRUPT'));return}
+     for(const f of rec.files){const g=F.get(f.sha256);g.onsuccess=()=>{if(g.result)blobs.set(f.sha256,g.result)}}
+     done({ok:true,record:rec})}});
+   if(!got.ok)return got;
+   try{const j=await pkJoin(got.record,blobs,pkSha);return j.error?fail(j.error):{ok:true,record:j.record,entries:j.entries}}catch(e){return fail('FAILED')}},
+  remove(cid,ver){const k=key(cid,ver);if(!k)return Promise.resolve(fail('NOT_FOUND'));
+   return run('readwrite',(P,F,done)=>{const q=P.get(k);q.onsuccess=()=>{const rec=q.result;
+     if(!rec){done(fail('NOT_FOUND'));return}
+     P.delete(k);
+     const all=P.getAll();all.onsuccess=()=>{ // if any record is damaged we cannot know what it uses, so no file is deleted
+       const sound=pkRecordOk(rec)&&all.result.every(pkRecordOk),dead=sound?pkUnused(rec,all.result):[];
+       for(const h of dead)F.delete(h);
+       done({ok:true,filesRemoved:dead.length})}}})}}}
 let S={profiles:[{id:'p1',name:'Me'}],active:'p1',courses:[],prog:{},cats:[],roads:[],gone:{},unl:{},cfg:{lock:true}};
 const V={n:'lib',cid:null,tab:'read',sid:null,q:'',f:'',res:null,imp:null,run:null,fi:0,tot:0,hp:''};
 const $=s=>document.querySelector(s);
