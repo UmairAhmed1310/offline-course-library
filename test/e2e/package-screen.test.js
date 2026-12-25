@@ -184,6 +184,31 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('label and spreadsheet activities: the picture loads, the template downloads', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await page.locator('#app .card', { hasText: 'Label the address bar' }).click();
+    const img = page.locator('.qz-pic img');
+    await expect.poll(() => img.evaluate((e) => e.naturalWidth)).toBeGreaterThan(0);
+    const box = await img.boundingBox(), mark = await page.locator('.qz-mark').nth(1).boundingBox();
+    expect(Math.abs(mark.x + mark.width / 2 - (box.x + box.width * 0.45))).toBeLessThan(2);
+    for (const [n, name] of [[1, 'Padlock'], [2, 'Web address'], [3, 'Menu']]) await page.getByLabel(`Name for Part ${n}`, { exact: true }).selectOption({ label: name });
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('3 of 3 marked answers correct.');
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await page.locator('#app .card', { hasText: 'Risk sheet' }).click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Download the template/ }).click()]);
+    expect(download.suggestedFilename()).toBe('risk-template.csv');
+    await page.getByRole('textbox', { name: /^Question 1/ }).fill('25000');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('1 of 2 marked answers correct.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(errors).toEqual([]);
+  });
+
   test('other types show their text version, and Back returns step by step', async ({ page }) => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();
