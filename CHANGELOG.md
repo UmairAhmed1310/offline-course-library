@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
 
 ### Added
+- CI: a `Backend Tests (Node)` job runs `npm ci && npm test` in `backend/` on pull requests and pushes to main (read-only token, actions pinned to commit ids, 15 minute limit). It is not part of `Notify` and not a required check.
 - Support lifecycle (DEP-07, draft proposal): `docs/SUPPORT-LIFECYCLE.md` (supported versions, data contracts, upgrade and rollback limits, incidents, end of support), with a test that fails when a contract in the code is missing from it. No support level is promised.
 - Disconnected licensing and updates (DEP-06, design note only): `docs/DISCONNECTED-LICENSING.md`. Nothing is built.
 - Containerised reference deployment (DEP-05, design note only): `docs/CONTAINER-DEPLOYMENT.md`. No image or script exists.
