@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql, down5Sql, down6Sql, down7Sql, down9Sql, down10Sql, down11Sql, down12Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql, down5Sql, down6Sql, down7Sql, down9Sql, down10Sql, down11Sql, down12Sql, down13Sql } from './helpers.js';
 
 const rows = async (tx, sql, args = []) => (await tx.query(sql, args)).rows;
 const ids = (r, k = 'id') => r.map((x) => x[k]).sort();
@@ -194,7 +194,7 @@ test('schema_audit_security_definer_functions_are_exactly_the_reviewed_list', as
       has_function_privilege('public', p.oid, 'execute') public_exec
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'app' and p.prosecdef order by 1`)).rows;
-  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'my_group_ids']);
+  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
   for (const x of r) {
     assert.equal(x.owner, 'app_definer');
     assert.ok((x.proconfig ?? []).some((c) => /^search_path=/.test(c)), `${x.proname}: search_path must be fixed`);
@@ -218,7 +218,8 @@ test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
 
 test('rollback_0002_restores_the_0001_state_and_keeps_data', async () => {
   const { db, t } = await freshDb();
-  await db.exec(down12Sql); // newer migrations first
+  await db.exec(down13Sql); // newer migrations first
+  await db.exec(down12Sql);
   await db.exec(down11Sql);
   await db.exec(down10Sql);
   await db.exec(down9Sql);

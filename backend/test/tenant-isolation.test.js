@@ -34,8 +34,10 @@ test('request_role_is_not_owner_and_not_bypassrls', async () => {
 test('rls_blocks_query_without_tenant_context', async () => {
   const { db } = await freshDb();
   for (const ctx of [undefined, null]) { // never set, and set to empty
+    // embed_launches is reached only through functions: reading it is refused outright.
+    assert.match(await errorOf(() => as(db, 'app_request', ctx, (tx) => count(tx, 'embed_launches'))) ?? '', /permission denied/);
     await as(db, 'app_request', ctx, async (tx) => {
-      for (const t of TABLES) assert.equal(await count(tx, t), 0, `${t} must be empty without tenant context`);
+      for (const t of TABLES.filter((n) => n !== 'embed_launches')) assert.equal(await count(tx, t), 0, `${t} must be empty without tenant context`);
     });
   }
 });

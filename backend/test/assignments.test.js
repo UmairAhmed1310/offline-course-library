@@ -193,7 +193,7 @@ test('erasure_removes_direct_assignments_of_that_person_only', async () => {
 test('definer_list_unchanged_and_new_functions_are_not_public', async () => {
   const { db } = await freshDb();
   const d = (await db.query(`select proname from pg_proc where pronamespace = 'app'::regnamespace and prosecdef order by 1`)).rows;
-  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'my_group_ids']);
+  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
   const p = (await db.query(`select has_function_privilege('public', 'app.my_assignments()', 'execute') p, has_function_privilege('app_identity', 'app.my_assignments()', 'execute') i`)).rows[0];
   assert.deepEqual(p, { p: false, i: false });
 });

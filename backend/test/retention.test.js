@@ -220,13 +220,13 @@ test('schema_audit_every_table_that_names_a_person_is_handled_by_erasure', async
   const rows = (await db.query(`select table_name, column_name from information_schema.columns
     where table_schema = 'app' and column_name in ('membership_id', 'user_id', 'actor_membership_id') order by 1, 2`)).rows;
   assert.deepEqual(rows.map((r) => `${r.table_name}.${r.column_name}`),
-    ['assignments.membership_id', 'audit_log.actor_membership_id', 'events.membership_id', 'group_members.membership_id', 'kept_progress.membership_id', 'memberships.user_id']);
+    ['assignments.membership_id', 'audit_log.actor_membership_id', 'embed_launches.membership_id', 'events.membership_id', 'group_members.membership_id', 'kept_progress.membership_id', 'memberships.user_id']);
 });
 
 test('definer_list_is_unchanged_by_retention', async () => {
   const { db } = await freshDb();
   const r = (await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.prosecdef order by 1`)).rows;
-  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'my_group_ids']);
+  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
   const f = (await db.query(`select proname, prosecdef from pg_proc where pronamespace = 'app'::regnamespace and proname in ('purge_expired_events','erase_member')`)).rows;
   assert.ok(f.every((x) => x.prosecdef === false));
 });

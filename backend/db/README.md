@@ -242,3 +242,13 @@ There is no server yet. The app is deployed as static files on Vercel from GitHu
 - The HTTP sync endpoint, client outbox and retry (RT-xx), assignment checks (API-06), stored reporting snapshots.
 - Rate limits, cost controls and alerts (API-10).
 - Any claim that the system is secure. Threats are "closed" only when their test exists and passes; here that means TI-1 (database part), TI-2 (database rows), TI-3, TI-4, TI-5 and AU-5 at the database layer, on PGlite only. Not covered: package/asset paths, caches and logs (TI-6, TI-7), and a compromised API (see residual risk).
+
+## Embed launch codes (0013, INT-01)
+
+A partner's server, signed in as an `integration` member, asks for a code for one learner. The app exchanges the code once for the learner, tenant, parent origin and optional course. Code: `backend/auth/launch.js`.
+
+- **Acceptance:** single use (also when two attempts race); 60 s default, 10 to 300 s; only the SHA-256 is stored; learners only, never staff; blocked if the membership, user or tenant is no longer active; no direct table access.
+- **The server that will use this must:** take `allowedOrigins` from server-side tenant settings; pass the code in the URL fragment, never the query string, and never log it; rate-limit issue and redeem (API-10); create its session only after a successful redeem.
+- **Limits:** the code is a bearer secret, so whoever holds it first can use it. Redemption does not check which site is framing the app: the stored `parent_origin` is for the server to use in `frame-ancestors` (INT-02). Issued and redeemed codes are not written to the audit log. No per-learner limit on outstanding codes. Expired rows are cleared only when the same tenant issues again. Tested on PGlite only, not a real Postgres.
+- **Review (high tier):** two new `SECURITY DEFINER` functions and one erasure trigger.
+- **Backup and rollback:** nothing to back up (codes live for minutes). `0013...down.sql` removes it all. Roll 0013 back before 0002.
