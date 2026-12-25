@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
 
 ### Added
+- Support lifecycle (DEP-07, draft proposal): `docs/SUPPORT-LIFECYCLE.md` (supported versions, data contracts, upgrade and rollback limits, incidents, end of support), with a test that fails when a contract in the code is missing from it. No support level is promised.
+- Disconnected licensing and updates (DEP-06, design note only): `docs/DISCONNECTED-LICENSING.md`. Nothing is built.
+- Containerised reference deployment (DEP-05, design note only): `docs/CONTAINER-DEPLOYMENT.md`. No image or script exists.
+- Dedicated hosting (DEP-03, design note only): `docs/DEDICATED-HOSTING.md`. Nothing is provisioned.
+- Tenant brand loader (DEP-02b, not hooked up): `tenant-brand.js` and a `brand` command in `tools/hosted-tenant.mjs`, contract `olib-brand/1`. No page loads it yet, so the app is unchanged.
 - Integration catalogue (INT-10): `docs/INTEGRATIONS.md` lists each connection, its version, status and prerequisites, with a test that keeps it in step with the files. Documentation only.
 - Partner API contract (INT-05, second slice, draft): `docs/api/openapi.json` (OpenAPI 3.1, `/v1`) and `docs/PARTNER-API.md` describe the assignment, event and report operations the database layer already has, with a test against the SQL. **Nothing implements it**: no server, nothing deployed. Partner system accounts still cannot use these operations.
 - backend: partner webhook rules (INT-05, first slice): `backend/webhooks/` signs and verifies messages (HMAC-SHA256, 300 s window, repeat refusal), limits events to ids and numbers, sets the retry schedule and refuses private addresses. `docs/WEBHOOKS.md`. Nothing sends yet; no migration or stored-data change. Rollback: revert the commit.

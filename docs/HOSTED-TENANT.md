@@ -45,7 +45,9 @@ Saved courses and progress do **not** follow a learner to a new host. Before a c
 Tell learners to make a backup, mark the entry `retired`, and have the customer remove the DNS record as well as removing the domain from the hosting project. A DNS record left pointing at a host that no longer claims it can be taken over.
 
 ## Still to do
-- **Wiring:** the app must read the tenant for its host and apply it. This edits `index.html` (so also the script hashes in `vercel.json`), and the service worker must cache per-host files.
+- **Hookup:** `tenant-brand.js` exists but no page loads it. Hooking it up needs a `<script src="tenant-brand.js" defer>` tag and a `data-brand-name` attribute in `index.html`, and `tenant-brand.js` in the service worker's shell list (with a new cache version). Then try it in a browser, online and offline.
+- **Brand file:** `node tools/hosted-tenant.mjs brand <registry.json> <tenant-id>` prints it. Publish it as `tenants-public/<host>.json`, and delete it when the tenant is retired. It is public. It holds the host, name and colour only.
+- The loader sets the page title, marked name elements and the browser bar colour. It does not recolour the app (CFG-02) or change the installed app's name (per-host manifest, below).
 - **Per-host manifest:** serving a different `/manifest.webmanifest` per host needs a change to `vercel.json` or the file layout. Not designed or tested.
 - **Theme and logo:** CFG-02.
 - Tenant data isolation on a server is API-04, not this task.
