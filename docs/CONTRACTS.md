@@ -277,3 +277,16 @@ Not decided here: the CSS for `.act-frame` and friends (PKG-06 adds it with the 
 ## 17. Learning event log (RT-03)
 
 The event is the server's ingest format (`backend/db/README.md`, "Events and sync ingest"); `schema_version` 1. A new field, type, outcome or mode needs a new server migration, a schema version decision, and the same change in `EV` in the same patch. `backend/test/event-log-conformance.test.js` checks the two sides against each other. Rules: `docs/EVENT-LOG.md`, including the outbox states (RT-04). Nothing is wired yet.
+
+## 18. Runtime compatibility (RT-10)
+
+`runtimeReport()` lists every format the runtime knows: the rows of section 14 plus those below. `runtimeCheck(needs)` answers whether content or configuration can be used: a required format must be known, in a known version, and of use `reads`. An `optional` one that fails is ignored and listed. Nothing calls either function yet, and nothing new is enforced on import.
+
+| Id | Versions | Use | Source of truth |
+| --- | --- | --- | --- |
+| backup | `1` | reads | `BK.schema` |
+| config | `olib-tenant-config/1` | none | `config/tenant/tenant-config.mjs` |
+| event | `1` | none | `backend/db/migrations/0003_events.up.sql` |
+| embed | `1` | none | `docs/EMBED-PROTOCOL.md` |
+
+A change to one of these versions changes the source, the constant and this table in one patch.

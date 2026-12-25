@@ -7,14 +7,14 @@ import { createContext, runInContext } from 'node:vm';
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))
-  + '\n;globalThis.X={OB,evLogNew,evAppend,evCompact,evProject,obNew,obShareable,obBytes,obBatch,obFail,obResult,obRetry,obDismiss,obSettled,obPrune,obStatus}', ctx);
+  + '\n;globalThis.X={OB,evLogNew,evAppend,evMerge,evCompact,evProject,obNew,obShareable,obBytes,obBatch,obFail,obResult,obRetry,obDismiss,obSettled,obPrune,obStatus}', ctx);
 const X = ctx.X;
 const J = v => JSON.parse(JSON.stringify(v));
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = Date.UTC(2026, 11, 1);
-const build = (n, course = () => 'c1') => {
+const build = (n, course = () => 'c1', share = () => true) => {
   let log = X.evLogNew('dev-1');
-  for (let i = 1; i <= n; i++) log = X.evAppend(log, { type: 'activity_completed', course: course(i), item: 'i' + i }, uuid(i), T + i).log;
+  for (let i = 1; i <= n; i++) log = X.evAppend(log, { type: 'activity_completed', course: course(i), item: 'i' + i, share: share(i) }, uuid(i), T + i).log;
   return log;
 };
 const at = (over = {}) => ({ account: 'acct-1', courses: ['c1'], now: T + 1e6, ...over });
@@ -38,6 +38,25 @@ describe('RT-04 what may leave', () => {
     assert.ok(!JSON.stringify(b.events).includes('secret'));
     assert.deepEqual(J(X.obStatus(box, log, share)), { pending: 1, synced: 0, dismissed: 0, attention: 0, held: 2 });
     for (const courses of [undefined, [], 'c1']) assert.deepEqual(J(X.obBatch(box, log, at({ courses }))), { events: [], why: 'nothing' });
+  });
+
+  it('history from a hidden period is never sent, even after the course is made public', () => {
+    const log = build(3, () => 'c1', i => i === 2);
+    const box = X.obNew('acct-1');
+    assert.equal(ids(X.obBatch(box, log, at()).events), uuid(2));
+    assert.equal(X.obStatus(box, log, ['c1']).held, 2);
+  });
+
+  it('only share === true marks an event, and a merge brings the marks of its own log', () => {
+    for (const share of [undefined, false, 'true', 1]) {
+      assert.deepEqual(J(X.evAppend(X.evLogNew('d'), { type: 'session_started', course: 'c1', share }, uuid(1), T).log.send), {});
+    }
+    const src = build(2, () => 'c1', i => i === 1);
+    const plain = X.evMerge(X.evLogNew('z'), src.tail).log;
+    assert.deepEqual(J(plain.send), {}, 'without the marks everything stays local');
+    const kept = X.evMerge(X.evLogNew('z'), src.tail, undefined, src.send).log;
+    assert.deepEqual(J(kept.send), { [uuid(1)]: 1 });
+    assert.equal(ids(X.obBatch(X.obNew('acct-1'), kept, at()).events), uuid(1));
   });
 
   it('shareable means absent or public visibility, nothing else', () => {
@@ -64,7 +83,7 @@ describe('RT-04 what may leave', () => {
   it('stays within the server count and size limits', () => {
     assert.equal(X.obBatch(X.obNew('acct-1'), build(501), at()).events.length, 500);
     const wide = '\u0001'.repeat(100), log = X.evLogNew('d'.repeat(100));
-    for (let i = 1; i <= 600; i++) log.tail.push({ ...build(1).tail[0], event_id: uuid(i), device_sequence: i, course_id: wide, item_id: '\u0001'.repeat(200) });
+    for (let i = 1; i <= 600; i++) { log.tail.push({ ...build(1).tail[0], event_id: uuid(i), device_sequence: i, course_id: wide, item_id: '\u0001'.repeat(200) }); log.send[uuid(i)] = 1; }
     const b = X.obBatch(X.obNew('acct-1'), log, at({ courses: [wide] }));
     assert.ok(b.events.length > 0 && b.events.length < 500);
     assert.ok(Buffer.byteLength(JSON.stringify({ events: b.events })) <= X.OB.bytes);

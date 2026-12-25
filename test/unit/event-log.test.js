@@ -16,7 +16,7 @@ const J = v => JSON.parse(JSON.stringify(v));
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = Date.UTC(2026, 11, 1);
 const HASH = 'sha256:' + 'a'.repeat(64);
-const IN = { type: 'activity_completed', course: 'course-1', item: 'i1', outcome: 'correct', mode: 'practice', pack: HASH };
+const IN = { share: true, type: 'activity_completed', course: 'course-1', item: 'i1', outcome: 'correct', mode: 'practice', pack: HASH };
 const build = (n, device = 'dev-1', base = 0, input = () => IN) => {
   let log = X.evLogNew(device);
   for (let i = 1; i <= n; i++) log = X.evAppend(log, input(i), uuid(base + i), T + i * 1000).log;
@@ -206,6 +206,19 @@ describe('RT-03 compaction', () => {
     assert.equal(X.evCompact(log, { noSync: true }), log);
     const long = build(2003);
     assert.equal(X.evCompact(long, { noSync: true }).tail.length, 2000);
+  });
+
+  it('keeps the send mark only for shared events still in the log', () => {
+    const log = build(5, 'dev-1', 0, i => ({ ...IN, share: i % 2 === 1 }));
+    assert.deepEqual(Object.keys(log.send), [uuid(1), uuid(3), uuid(5)]);
+    const c = X.evCompact(log, { keep: 2, noSync: true });
+    assert.deepEqual(Object.keys(c.send), [uuid(5)]);
+  });
+
+  it('folds local-only events without waiting for sync, and stops at an unfinished shared one', () => {
+    const log = build(5, 'dev-1', 0, i => ({ ...IN, share: i === 3 }));
+    const c = X.evCompact(log, { keep: 0 });
+    assert.deepEqual(J(c.tail.map(e => e.device_sequence)), [3, 4, 5]);
   });
 
   it('a repeat of a folded event is reported and not counted again', () => {

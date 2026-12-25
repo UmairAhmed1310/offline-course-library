@@ -11,7 +11,7 @@ There is no field for answer text, question text, names or tenant. Absent option
 - `item_id` for an activity part: `evItemId(activity, part)`. The course has its own field. This settles the draft key of CONTRACTS section 15 for events.
 
 ## Log
-`{v:1, device, next, folded:{device: sequence}, rows, tail}`. `tail` holds whole events, `rows` holds totals of folded ones.
+`{v:1, device, next, folded:{device: sequence}, rows, tail, send}`. `tail` holds whole events, `rows` holds totals of folded ones.
 
 | Function | Does |
 |---|---|
@@ -57,7 +57,7 @@ There is no field for answer text, question text, names or tenant. Absent option
 | `obStatus(box, log, courses)` | counts per state |
 
 - **Fails closed:** without the list of shareable courses nothing is sent. Another account gets nothing.
-- **Limit:** events made while a course was private are sent if it is later made public. The owner's rule may need the history dropped instead.
+- **Hidden history stays (owner decision):** `evAppend` marks an event for sending only when `share` is exactly `true`, that is, the course was not private at that moment. The mark is kept in `log.send` and is never added later. An unmarked event is held for good, also after the course is made public; `evCompact` may fold it without waiting. Restore must pass the old log's `send` to `evMerge`, else everything restored stays local.
 - **Limit:** events folded with `noSync` before an account was connected can never be sent.
 - **For RT-05:** the account is bound to the outbox, not to the log. A restore must not put one learner's log under another's account.
 - Not here: the HTTP call, sign-in, sign-out, scheduling, random jitter, storage and screens.
