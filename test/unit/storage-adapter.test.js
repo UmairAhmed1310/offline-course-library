@@ -332,3 +332,83 @@ describe('two tabs', () => {
     assert.equal((await counts(idb)).courses, 2);
   });
 });
+
+describe('what the boot wiring needs (T1.12b-3)', () => {
+  it('reports the size of the old copy', async () => {
+    const { idb, a, r } = await migrated(); a.close();
+    assert.equal(r.oldSize, JSON.stringify(typical()).length);
+    assert.equal((await open(idb))[1].oldSize, r.oldSize);
+    assert.equal((await open(new IDBFactory()))[1].oldSize, 0);
+  });
+  it('a moved database that cannot be read shows nothing, not the stale old copy', async () => {
+    const { idb, a } = await migrated(); a.close();
+    const realGet = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (k) { if (this.name === 'meta') throw new DOMException('no', 'UnknownError'); return realGet.call(this, k); };
+    try {
+      const [b, r] = await open(idb);
+      assert.equal(r.status, 'failed'); assert.equal(r.state, null); assert.equal(await b.set(EMPTY()), false);
+      IDBObjectStore.prototype.get = realGet;
+      assert.equal((await b.boot(EMPTY())).status, 'loaded'); // the same adapter can try again
+    } finally { IDBObjectStore.prototype.get = realGet; }
+  });
+  it('merging is remembered until the old copy changes again', async () => {
+    const { idb, a } = await migrated(); a.close();
+    const changed = typical(); changed.cats = ['x']; await seedOld(idb, changed);
+    const [b, r] = await open(idb);
+    assert.equal(r.oldChanged, true);
+    assert.equal(await b.ackOld(r.oldState), true); b.close();
+    const [c, again] = await open(idb);
+    assert.equal(again.oldChanged, false); c.close();
+    changed.cats = ['y']; await seedOld(idb, changed);
+    assert.equal((await open(idb))[1].oldChanged, true);
+  });
+  it('a backup replaces corrupt data, only then, and olib is not touched', async () => {
+    const { idb, a } = await migrated();
+    assert.equal(await a.replaceCorrupt(EMPTY()), false); a.close();
+    await v2(idb, s => s('courses').delete('a'));
+    const [b] = await open(idb);
+    const backup = { ...EMPTY(), courses: [course('z')] };
+    assert.equal(await b.replaceCorrupt(backup), true);
+    const [, r] = await open(idb);
+    assert.equal(r.status, 'loaded'); same(r.state, backup); assert.equal(r.oldChanged, false);
+    same((await readOldRaw(idb)).v, typical());
+  });
+  it('a replace that fails changes nothing', async () => {
+    const { idb, a } = await migrated(); a.close();
+    await v2(idb, s => s('courses').delete('a'));
+    const before = await counts(idb);
+    const [b] = await open(idb);
+    onPut(() => { throw new Error('full'); });
+    assert.equal(await b.replaceCorrupt(EMPTY()), false);
+    IDBObjectStore.prototype.put = realPut;
+    assert.deepEqual(await counts(idb), before);
+  });
+});
+
+describe('page hide while a save is unfinished (T1.12b-3)', () => {
+  it('the flush replaces the unfinished save, which then reports the flush result', async () => {
+    const { idb, a, S } = await migrated();
+    S.cats = ['first'];
+    const first = a.set(S);
+    let puts = 0; onPut(() => { puts++; });
+    S.cats = ['last'];
+    assert.equal(a.flush(S), true);
+    assert.equal(puts, stSplit(S).size + 1);
+    assert.equal(await first, true);
+    assert.equal(puts, stSplit(S).size + 1); // the cancelled save wrote nothing afterwards
+    IDBObjectStore.prototype.put = realPut;
+    a.close();
+    same((await open(idb))[1].state, S);
+  });
+  it('a flush that cannot be written leaves the unfinished save running', async () => {
+    const { idb, a, S } = await migrated();
+    S.cats = ['first'];
+    const first = a.set(S);
+    onPut(() => { throw new Error('full'); });
+    assert.equal(a.flush(S), false);
+    IDBObjectStore.prototype.put = realPut;
+    assert.equal(await first, true);
+    a.close();
+    same((await open(idb))[1].state, S);
+  });
+});

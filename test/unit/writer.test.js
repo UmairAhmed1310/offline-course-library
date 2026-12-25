@@ -204,16 +204,19 @@ describe('T1.11: many saves with random timing', () => {
 });
 
 describe('T1.11: how the page uses it (source-level guards)', () => {
-  it('all saves go through the writer: db.set is called in one place only, inside makeWriter(...)', () => {
-    const calls = indexHtml.match(/db\.set\(/g) || [];
+  it('all saves go through the writer: store.set is called in one place only, inside makeWriter(...)', () => {
+    const calls = indexHtml.match(/store\.set\(/g) || [];
     assert.equal(calls.length, 1);
-    assert.match(indexHtml, /makeWriter\(\(\)=>db\.set\(S\)\)/);
+    assert.match(indexHtml, /makeWriter\(\(\)=>store\.set\(S\)\)/);
+  });
+  it('the app no longer reads or writes the old storage object (T1.12b-3)', () => {
+    assert.equal((indexHtml.match(/\bdb\.(get|set|flush)\(/g) || []).length, 0);
   });
   it('save() waits for the writer', () => {
     assert.match(indexHtml, /const save=async\(\)=>\{const ok=await W\.save\(\)/);
   });
   it('the page flushes on pagehide and when it becomes hidden, only if a change is unconfirmed', () => {
-    assert.match(indexHtml, /const flushNow=\(\)=>\{if\(W\.dirty\)db\.flush\(\)\}/);
+    assert.match(indexHtml, /const flushNow=\(\)=>\{if\(W\.dirty\)store\.flush\(S\)\}/);
     assert.match(indexHtml, /addEventListener\('pagehide',flushNow\)/);
     assert.match(indexHtml, /addEventListener\('visibilitychange',\(\)=>\{if\(document\.visibilityState==='hidden'\)flushNow\(\)\}\)/);
   });

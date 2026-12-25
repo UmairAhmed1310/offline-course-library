@@ -18,6 +18,7 @@
 // when a module is locked, a leading tick when it is done) and #mdc; and the import report saying "3 modules".
 // It does not depend on button wording or on help text.
 import { test, expect } from '@playwright/test';
+import { seedOld, readStored } from './helpers/storage.js';
 
 const COURSE_A_TITLE = 'Migration Course A';
 const COURSE_B_TITLE = 'Migration Course B';
@@ -90,37 +91,9 @@ Text of the third module.
 `;
 
 // ---- storage helpers (the app's own record) ----
-const readState = page =>
-  page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const open = indexedDB.open('olib', 1);
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const get = db.transaction('kv').objectStore('kv').get('s');
-          get.onsuccess = () => { db.close(); resolve(get.result || null); };
-          get.onerror = () => { db.close(); reject(get.error); };
-        };
-      }),
-  );
-
-const writeState = (page, state) =>
-  page.evaluate(
-    s =>
-      new Promise((resolve, reject) => {
-        const open = indexedDB.open('olib', 1);
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('kv', 'readwrite');
-          tx.objectStore('kv').put(s, 's');
-          tx.oncomplete = () => { db.close(); resolve(true); };
-          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
-        };
-      }),
-    state,
-  );
+// The app loads from and saves to 'olib-v2' (T1.12b-3). writeState plants an old-style state in 'olib' and removes 'olib-v2', so the next start moves it.
+const readState = readStored;
+const writeState = seedOld;
 
 // ---- UI helpers ----
 async function boot(page) {
