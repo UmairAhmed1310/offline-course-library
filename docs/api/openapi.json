@@ -1,0 +1,1332 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Learning Infrastructure Platform API",
+  "version": "0.1.0-draft",
+  "description": "DRAFT. No server implements this and nothing is deployed."
+ },
+ "security": [
+  {
+   "userToken": []
+  }
+ ],
+ "paths": {
+  "/v1/tenants/{tenantId}/me/assignments": {
+   "get": {
+    "operationId": "listMyAssignments",
+    "summary": "What the signed-in person has to study",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor",
+     "learner"
+    ],
+    "x-database": "app.my_assignments",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Assignment"
+           }
+          }
+         },
+         "required": [
+          "rows"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/events/batches": {
+   "post": {
+    "operationId": "submitEvents",
+    "summary": "Send a batch of learning events (safe to retry)",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor",
+     "learner"
+    ],
+    "x-database": "app.ingest_events",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventBatchResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Batch over 500 events or 1 MiB; nothing stored",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventBatch"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/assignments": {
+   "post": {
+    "operationId": "createAssignment",
+    "summary": "Assign one course release to a group or a person",
+    "x-roles": [
+     "org_owner",
+     "org_admin"
+    ],
+    "x-database": "app.assignments",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Assignment"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Already assigned, or target not available",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewAssignment"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/assignments/{assignmentId}/cancel": {
+   "post": {
+    "operationId": "cancelAssignment",
+    "summary": "Cancel an assignment",
+    "x-roles": [
+     "org_owner",
+     "org_admin"
+    ],
+    "x-database": "app.assignments",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "assignmentId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Assignment"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Already cancelled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/reports/completion": {
+   "get": {
+    "operationId": "reportCompletion",
+    "summary": "Completion per assignment and learner",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor"
+    ],
+    "x-database": "app.report_completion",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "assignmentId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Completion"
+           }
+          }
+         },
+         "required": [
+          "rows"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/reports/assignments/{assignmentId}/modules": {
+   "get": {
+    "operationId": "reportModuleProgress",
+    "summary": "Module progress for one assignment",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor"
+    ],
+    "x-database": "app.report_module_progress",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "assignmentId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ModuleProgress"
+           }
+          }
+         },
+         "required": [
+          "rows"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/reports/assignments/{assignmentId}/assessment": {
+   "get": {
+    "operationId": "reportAssessment",
+    "summary": "Assessment counts per item (practice evidence, not grades)",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor"
+    ],
+    "x-database": "app.report_assessment",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "assignmentId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/AssessmentItem"
+           }
+          }
+         },
+         "required": [
+          "rows"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenantId}/reports/sync-health": {
+   "get": {
+    "operationId": "reportSyncHealth",
+    "summary": "When each learner last synced",
+    "x-roles": [
+     "org_owner",
+     "org_admin",
+     "instructor"
+    ],
+    "x-database": "app.report_sync_health",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/SyncHealth"
+           }
+          }
+         },
+         "required": [
+          "rows"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "No active membership, or the role may not do this",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limit reached; wait for Retry-After seconds",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "userToken": {
+    "type": "http",
+    "scheme": "bearer",
+    "bearerFormat": "JWT"
+   }
+  },
+  "schemas": {
+   "Event": {
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "device_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "device_sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999999999999999
+     },
+     "event_type": {
+      "type": "string",
+      "enum": [
+       "session_started",
+       "lesson_completed",
+       "activity_completed",
+       "assessment_completed"
+      ]
+     },
+     "course_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "package_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+     },
+     "item_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "outcome": {
+      "type": "string",
+      "enum": [
+       "correct",
+       "incorrect",
+       "partial",
+       "completed",
+       "skipped"
+      ]
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "practice",
+       "assessment",
+       "review"
+      ]
+     },
+     "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "schema_version": {
+      "type": "integer",
+      "const": 1
+     }
+    },
+    "required": [
+     "event_id",
+     "device_id",
+     "device_sequence",
+     "event_type",
+     "course_id",
+     "occurred_at",
+     "schema_version"
+    ],
+    "additionalProperties": false
+   },
+   "EventBatch": {
+    "type": "object",
+    "properties": {
+     "events": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+       "$ref": "#/components/schemas/Event"
+      }
+     }
+    },
+    "required": [
+     "events"
+    ],
+    "additionalProperties": false
+   },
+   "EventResult": {
+    "type": "object",
+    "properties": {
+     "index": {
+      "type": "integer"
+     },
+     "event_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "duplicate",
+       "rejected"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "not_an_object",
+       "unknown_field",
+       "invalid_event_id",
+       "unsupported_schema_version",
+       "invalid_device_id",
+       "invalid_device_sequence",
+       "invalid_course_id",
+       "invalid_event_type",
+       "invalid_package_hash",
+       "invalid_item_id",
+       "invalid_outcome",
+       "invalid_mode",
+       "invalid_occurred_at",
+       "occurred_at_out_of_range",
+       "invalid_event",
+       "conflict",
+       "forbidden_field:tenant_id",
+       "forbidden_field:learner_id",
+       "forbidden_field:membership_id",
+       "forbidden_field:user_id",
+       "forbidden_field:role",
+       null
+      ]
+     }
+    },
+    "required": [
+     "index",
+     "event_id",
+     "status",
+     "reason"
+    ],
+    "additionalProperties": false
+   },
+   "EventBatchResult": {
+    "type": "object",
+    "properties": {
+     "accepted": {
+      "type": "integer"
+     },
+     "duplicates": {
+      "type": "integer"
+     },
+     "rejected": {
+      "type": "integer"
+     },
+     "results": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/EventResult"
+      }
+     }
+    },
+    "required": [
+     "accepted",
+     "duplicates",
+     "rejected",
+     "results"
+    ],
+    "additionalProperties": false
+   },
+   "NewAssignment": {
+    "type": "object",
+    "properties": {
+     "course_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+     },
+     "course_version": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}[.][0-9]{1,4}$"
+     },
+     "release_sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "package_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+     },
+     "group_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "membership_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "due_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "course_id",
+     "course_version",
+     "release_sequence",
+     "package_hash"
+    ],
+    "additionalProperties": false,
+    "oneOf": [
+     {
+      "required": [
+       "group_id"
+      ]
+     },
+     {
+      "required": [
+       "membership_id"
+      ]
+     }
+    ]
+   },
+   "Assignment": {
+    "type": "object",
+    "properties": {
+     "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "course_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+     },
+     "course_version": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}[.][0-9]{1,4}$"
+     },
+     "release_sequence": {
+      "type": "integer"
+     },
+     "package_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+     },
+     "group_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "membership_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "due_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "active",
+       "cancelled"
+      ]
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "tenant_id",
+     "id",
+     "course_id",
+     "course_version",
+     "release_sequence",
+     "package_hash",
+     "group_id",
+     "membership_id",
+     "due_at",
+     "status",
+     "created_at"
+    ],
+    "additionalProperties": false
+   },
+   "Completion": {
+    "type": "object",
+    "properties": {
+     "assignment_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "membership_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "course_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+     },
+     "course_version": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}[.][0-9]{1,4}$"
+     },
+     "due_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "not_started",
+       "in_progress",
+       "completed"
+      ]
+     },
+     "items_done": {
+      "type": "integer"
+     },
+     "items_total": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "last_activity_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "other_release_activity": {
+      "type": "boolean"
+     },
+     "overdue": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "assignment_id",
+     "membership_id",
+     "course_id",
+     "course_version",
+     "due_at",
+     "status",
+     "items_done",
+     "items_total",
+     "last_activity_at",
+     "other_release_activity",
+     "overdue"
+    ],
+    "additionalProperties": false
+   },
+   "ModuleProgress": {
+    "type": "object",
+    "properties": {
+     "membership_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "module_id": {
+      "type": "string"
+     },
+     "items_done": {
+      "type": "integer"
+     },
+     "items_total": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "membership_id",
+     "module_id",
+     "items_done",
+     "items_total"
+    ],
+    "additionalProperties": false
+   },
+   "AssessmentItem": {
+    "type": "object",
+    "properties": {
+     "item_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "learners": {
+      "type": "integer"
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "correct": {
+      "type": "integer"
+     },
+     "incorrect": {
+      "type": "integer"
+     },
+     "partial": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "item_id",
+     "learners",
+     "attempts",
+     "correct",
+     "incorrect",
+     "partial"
+    ],
+    "additionalProperties": false
+   },
+   "SyncHealth": {
+    "type": "object",
+    "properties": {
+     "membership_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "last_synced_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "events_7d": {
+      "type": "integer"
+     },
+     "devices_7d": {
+      "type": "integer"
+     },
+     "max_delay_seconds_7d": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "membership_id",
+     "last_synced_at",
+     "events_7d",
+     "devices_7d",
+     "max_delay_seconds_7d"
+    ],
+    "additionalProperties": false
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "additionalProperties": false
+   }
+  }
+ }
+}
