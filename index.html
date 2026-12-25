@@ -53,7 +53,7 @@ label{display:block;padding:.3rem 0}
 .ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}
 .qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.qz-pic{position:relative;line-height:0}.qz-pic img{width:100%;height:auto}.qz-mark{position:absolute;transform:translate(-50%,-50%);min-width:1.5rem;height:1.5rem;border-radius:1rem;background:var(--ac);color:var(--bg);font:700 .85rem/1.5rem sans-serif;text-align:center}.qz-dl{display:inline-block;padding:.7rem 0}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
 .hero{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0}.xp{font-weight:700}.path{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}.pill{min-width:2.2rem;text-align:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.85rem;background:var(--bg)}.pill.d{background:var(--ok-bg);color:#fff;border-color:var(--ok-bg)}.pill.c{border-color:var(--ac);color:var(--ac);font-weight:700}.toast{background:var(--ok-bg);color:#fff;border-radius:8px;padding:.6rem .9rem;margin:.5rem 0;font-weight:600}.toast.w{background:var(--wn);color:var(--bg)}.toast button{color:var(--fg)}mark{background:#ffd54a;color:#000;border-radius:2px}mark.cur{background:#ff9d2e;outline:2px solid var(--ac)}.nav.lk{opacity:.65}.cnt{float:right;color:var(--mut);font-size:.8rem}details.card{background:var(--card);border:1px solid var(--line);border-radius:6px}summary{cursor:pointer;min-height:44px;padding:.2rem 0}
-.info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
+.info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}.iw>:not(.info){min-width:0}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
 @media(max-width:720px){.split{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto}.nav{white-space:nowrap}}
 </style>
 </head>
@@ -1926,6 +1926,11 @@ const recOK=(c,m)=>{const p=pool(c,m);if(!p.length){const cp=CP(c.id);return !!c
 const unl=(c,s)=>{const m=mods(c),i=m.indexOf(s);return !S.cfg.lock||s.kind!=='module'||i<1||recOK(c,m[i-1])};
 const starsOf=c=>mods(c).reduce((a,m)=>a+stars((CP(c.id).rec[m.id]||{}).best||0),0);
 const dl=c=>{const d=diffOf(c.qs);return d?d.i+' '+d.n+' ('+d.share+'% higher-order)':'Difficulty not rated'};
+/* RT-09: a code block or wide table that scrolls sideways must be reachable by keyboard; one that fits adds no tab stop. */
+function scrollStops(){for(const e of document.querySelectorAll('#app pre,#app table')){if(e.scrollWidth>e.clientWidth)e.tabIndex=0;else e.removeAttribute('tabindex')}}
+new MutationObserver(scrollStops).observe($('#app'),{childList:true,subtree:true});
+addEventListener('resize',scrollStops);
+document.addEventListener('toggle',scrollStops,true); // in case a browser gives a closed <details> no size (Chromium does size it: untested elsewhere)
 const W=makeWriter(()=>db.set(S));
 /* T1.11: on hide, write once more if a change is not confirmed yet (best-effort: browsers do not promise to finish a write during unload). */
 const flushNow=()=>{if(W.dirty)db.flush()};
