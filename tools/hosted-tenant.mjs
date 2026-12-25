@@ -83,6 +83,11 @@ export function manifestFor(base, config) {
   return { ...base, name: config.product.name.trim(), short_name: short(config.product.name), lang: config.locale.language, theme_color: config.branding.primaryColor };
 }
 
+/** The one public file a tenant's host serves, read by tenant-brand.js. It holds nothing about other tenants. */
+export function brandFor(host, config) {
+  return { schema: 'olib-brand/1', host, name: config.product.name.trim(), color: config.branding.primaryColor };
+}
+
 /** Static checks for one entry. staticOk says nothing about DNS, TLS, the deployment or a browser. */
 export function checkTenant(reg, id, rawConfig, schema) {
   const errors = [];
@@ -125,14 +130,15 @@ function main([cmd, file, arg]) {
     for (const t of reg.tenants.filter(x => x.status !== 'retired')) ok = report(t.id, checkTenant(reg, t.id, load(t), schema)) && ok;
     return ok ? 0 : 1;
   }
-  if (cmd === 'manifest') {
+  if (cmd === 'manifest' || cmd === 'brand') {
     const t = reg.tenants?.find(x => x.id === arg);
     const r = checkTenant(reg, arg, t && validateRegistry(reg).ok ? load(t) : null, schema);
-    if (!r.staticOk || t.status === 'retired') { report('manifest', { ...r, staticOk: false }); return 1; }
-    console.log(JSON.stringify(manifestFor(json(join(root, 'manifest.webmanifest')), r.config), null, 2));
+    if (!r.staticOk || t.status === 'retired') { report(cmd, { ...r, staticOk: false }); return 1; }
+    const out = cmd === 'brand' ? brandFor(t.host, r.config) : manifestFor(json(join(root, 'manifest.webmanifest')), r.config);
+    console.log(JSON.stringify(out, null, 2));
     return 0;
   }
-  console.log('usage: hosted-tenant.mjs check <registry.json> [previous.json] | manifest <registry.json> <tenant-id>');
+  console.log('usage: hosted-tenant.mjs check <registry.json> [previous.json] | manifest|brand <registry.json> <tenant-id>');
   return 2;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
