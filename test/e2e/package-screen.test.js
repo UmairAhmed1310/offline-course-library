@@ -103,3 +103,110 @@ test.describe('course packages screen (PKG-03c)', () => {
     expect(await page.evaluate(() => { V.pkl = null; render(); return document.querySelector('#pkfile').disabled && document.querySelector('#pkrest').disabled; })).toBe(true);
   });
 });
+
+test.describe('quiz practice from a saved package (PKG-06a)', () => {
+  const openQuiz = async (page) => {
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await page.getByRole('button', { name: /Layers of protection quiz/ }).click();
+  };
+  const q = (page, n) => page.getByRole('group', { name: 'Question ' + n, exact: true });
+
+  test('answer, check, try again; nothing is added to progress', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await openQuiz(page);
+    const before = await page.evaluate(() => JSON.stringify(S));
+    await q(page, 1).getByLabel('Policy').check();
+    await q(page, 2).getByLabel('Several controls back each other up').check();
+    await q(page, 2).getByLabel('A failure in one layer is not the end').check();
+    await q(page, 3).getByLabel('True').check();
+    await q(page, 4).getByRole('textbox').fill('20');
+    await q(page, 5).getByRole('textbox').fill('Only what you need.');
+    await q(page, 6).getByRole('textbox').fill('login');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toBeFocused();
+    await expect(page.locator('#qzsum')).toContainText('4 of 5 marked answers correct. 1 to check yourself.');
+    await expect(q(page, 3)).toContainText('Not correct');
+    await expect(q(page, 5)).toContainText('Model answer');
+    await expect(q(page, 4).getByRole('textbox')).toHaveValue('20');
+    await expect(q(page, 1).getByLabel('Policy')).toBeChecked();
+    expect(await page.evaluate(() => JSON.stringify(S))).toBe(before);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(q(page, 4).getByRole('textbox')).toHaveValue('');
+    await expect(page.locator('#app')).not.toContainText('Model answer');
+    expect(errors).toEqual([]);
+  });
+
+  test('match, sort and group are answered from lists', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const run = async (name, picks, summary) => {
+      await page.locator('#app .card', { hasText: name }).click();
+      for (const [label, option] of picks) await page.getByLabel(label, { exact: true }).selectOption({ label: option });
+      await page.getByRole('button', { name: 'Check answers' }).click();
+      await expect(page.locator('#qzsum')).toContainText(summary);
+      await expect(page.getByLabel(picks[0][0], { exact: true })).toBeDisabled();
+      expect((await page.getByLabel(picks[0][0], { exact: true }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    };
+    await run('Match the control to its job', [['Match for Policy', 'Sets the rules'], ['Match for Firewall', 'Counts visitors']], '1 of 4 marked answers correct.');
+    await run('Put the steps in order', [['Position of Do not click anything', '1'], ['Position of Report it', '2'], ['Position of Tell a colleague', '3'], ['Position of Delete it', '4']], '4 of 4 marked answers correct.');
+    await run('Sort the warning signs', [['Group for A message that says act in 5 minutes', 'Looks risky']], '1 of 4 marked answers correct.');
+    expect(errors).toEqual([]);
+  });
+
+  test('worksheet and chart questions can be answered, and fit a narrow phone', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const q = (n) => page.getByRole('group', { name: `Question ${n}`, exact: true });
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.locator('#app .card', { hasText: 'Password worksheet' }).click();
+    await q(1).getByRole('textbox').fill('12');
+    await q(2).getByLabel('Make it longer with unrelated words').check();
+    await q(3).getByRole('textbox').fill('a password manager');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('3 of 3 marked answers correct.');
+    await expect(q(2).getByLabel('Make it longer with unrelated words')).toBeChecked();
+    await fits();
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await page.locator('#app .card', { hasText: 'Read the chart' }).click();
+    await expect(page.getByRole('table', { name: /Reported phishing emails/ })).toBeVisible();
+    expect((await page.getByRole('table').boundingBox()).width).toBeGreaterThan(250);
+    expect((await page.locator('.qz-bar').last().boundingBox()).width).toBeGreaterThan(20);
+    await q(1).getByLabel('Apr').check();
+    await q(2).getByRole('textbox').fill('12');
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('2 of 2 marked answers correct.');
+    await fits();
+    expect(errors).toEqual([]);
+  });
+
+  test('other types show their text version, and Back returns step by step', async ({ page }) => {
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await expect(page.locator('#app .card')).toHaveCount(18);
+    await page.locator('#app .card', { hasText: 'Text version only' }).first().click();
+    await expect(page.locator('.act-fallback')).toContainText('cannot be shown here yet');
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await page.getByRole('button', { name: 'Back to packages' }).click();
+    await expect(page.getByRole('heading', { name: 'Course packages' })).toBeFocused();
+  });
+
+  test('each choice sits on one line with its button, and the whole line is a 44px target', async ({ page }) => {
+    await openQuiz(page);
+    const row = await q(page, 1).locator('label').first().boundingBox();
+    const radio = await q(page, 1).getByLabel('Policy').boundingBox();
+    expect(row.height).toBeGreaterThanOrEqual(44);
+    expect(row.height).toBeLessThan(60);
+    expect(radio.y).toBeGreaterThan(row.y);
+  });
+
+  test('the quiz fits a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openQuiz(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
+});

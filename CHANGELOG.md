@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
+
 ### Added
 - backend: rate limits, job records and usage alerts in the database and server helpers (API-10, first part): migration 0008, `backend/limits/`, 26 tests. Not connected to any server; limit values are unmeasured starting points.
+- Worksheet and chart practice (PKG-06c): a saved package's worksheets and chart questions can be answered on `#packages` and checked; the chart is shown as a table. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash. High tier: renders untrusted package content.
+- Match, sort and categorize practice (PKG-06b): a saved package's match, sort and grouping activities can be answered from lists on `#packages` and checked. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash. High tier: renders untrusted package content.
+- Quiz practice from a saved package (PKG-06a): on the `#packages` screen, Open lists a package's activities; the quiz type can be answered and checked (single choice, several choices, true or false, number, short answer shown for self-check, fill in the blank). Other types show their text version. Practice only: answers and results are not stored and do not change progress. No stored data change. Rollback: revert.
 - Sync outbox (RT-04): pure functions in the CORE block for batches within the server limits, per-event results, retry with backoff, and holding back private courses and other accounts. Not wired: nothing is sent. See `docs/EVENT-LOG.md`.
 - Learning event log (RT-03): pure, append-only log in the CORE block whose events match the server's ingest format, with per-device sequence numbers, a projection that does not depend on arrival order, and compaction that keeps totals exactly. Not wired: nothing is stored or sent. See `docs/EVENT-LOG.md`.
 - Package backup copy (PKG-04b): a stored package version can be saved to one `olib-package-copy` file and restored through the full package validator. Not wired: no screen yet; the existing backup file is unchanged. No migration. Rollback: revert. docs/PACKAGE-STORAGE.md. High tier.
