@@ -33,8 +33,9 @@ test('create_delete_for_memberships_groups_and_group_members_are_audited', async
     await tx.query(`update app.groups set status = 'archived' where id = $1`, [g.a_class2]);
     await tx.query(`insert into app.group_members (tenant_id, group_id, membership_id) values ($1, $2, $3)`, [t['tenant-a'], g.a_class2, m.a_learner]);
     await tx.query(`delete from app.group_members where group_id = $1 and membership_id = $2`, [g.a_class2, m.a_learner]);
-    await tx.query(`delete from app.memberships where id = $1`, [m.a_learner2]); // cascades to its group_members row
   });
+  // Since 0011 an admin cannot delete a membership; an operator still can, and it is still audited.
+  await db.query(`delete from app.memberships where id = $1`, [m.a_learner2]); // cascades to its group_members row
   const actions = (await since(db, mark)).map((r) => r.action);
   assert.equal(actions.length, 7);
   assert.deepEqual(actions.slice(0, 5), ['membership.created', 'group.created', 'group.updated', 'group_member.created', 'group_member.deleted'], 'recorded in order');

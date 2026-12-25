@@ -160,7 +160,8 @@ test('a_group_or_member_with_assignments_cannot_be_deleted', async () => {
   await admin(db, { group_id: g.a_class });
   await admin(db, { membership_id: m.a_learner2 });
   assert.match(await errorOf(() => asAdmin(db, 'a', (tx) => tx.query(`delete from app.groups where id = $1`, [g.a_class]))) ?? '', /foreign key/);
-  assert.match(await errorOf(() => asAdmin(db, 'a', (tx) => tx.query(`delete from app.memberships where id = $1`, [m.a_learner2]))) ?? '', /foreign key/);
+  assert.match(await errorOf(() => asAdmin(db, 'a', (tx) => tx.query(`delete from app.memberships where id = $1`, [m.a_learner2]))) ?? '', /membership_is_kept/);
+  assert.match(await errorOf(() => db.query(`delete from app.memberships where id = $1`, [m.a_learner2])) ?? '', /foreign key/);
 });
 
 test('create_and_cancel_are_audited_with_the_acting_admin', async () => {

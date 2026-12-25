@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { freshDb, as, asAdmin, asMember, errorOf, up9Sql, down9Sql } from './helpers.js';
+import { freshDb, as, asAdmin, asMember, errorOf, up9Sql, down9Sql, up11Sql, down11Sql } from './helpers.js';
 
 const status = async (db, id) => (await db.query('select status from app.memberships where id = $1', [id])).rows[0].status;
 const addEvent = (db, t, m, n = 1) => db.query(`insert into app.events (tenant_id, event_id, membership_id, device_id, device_sequence, event_type, course_id, occurred_at, schema_version)
@@ -55,16 +55,10 @@ test('admin_cannot_delete_an_erased_member_or_put_one_back_in_a_group', async ()
   const { db, t, m, g } = await freshDb();
   await erase(db, t['tenant-a'], m.a_learner);
   const admin = (sql, p) => errorOf(() => asAdmin(db, 'a', (tx) => tx.query(sql, p)));
-  assert.match(await admin('delete from app.memberships where id = $1', [m.a_learner]) ?? '', /erased_is_reserved/);
+  assert.match(await admin('delete from app.memberships where id = $1', [m.a_learner]) ?? '', /membership_is_kept/);
   assert.match(await admin('insert into app.group_members (tenant_id, group_id, membership_id) values ($1, $2, $3)', [t['tenant-a'], g.a_class, m.a_learner]) ?? '', /erased_is_reserved/);
   assert.match(await admin('update app.group_members set membership_id = $1 where membership_id = $2', [m.a_learner, m.a_learner2]) ?? '', /erased_is_reserved/);
   assert.equal(await status(db, m.a_learner), 'erased');
-});
-
-test('admin_can_still_delete_a_member_who_is_not_erased', async () => {
-  const { db, m } = await freshDb();
-  await asAdmin(db, 'a', (tx) => tx.query('delete from app.memberships where id = $1', [m.a_learner2]));
-  assert.equal((await db.query('select 1 from app.memberships where id = $1', [m.a_learner2])).rows.length, 0);
 });
 
 test('a_disabled_but_unscrubbed_identity_is_scrubbed_and_audited', async () => {
@@ -134,10 +128,12 @@ test('request_role_still_cannot_call_erasure', async () => {
 
 test('erasure_guard_rollback_and_reapply', async () => {
   const { db, t, m } = await freshDb();
+  await db.exec(down11Sql); // newer migrations first
   await db.exec(down9Sql);
   await asAdmin(db, 'a', (tx) => tx.query(`update app.memberships set status = 'erased' where id = $1`, [m.a_learner]));
   assert.deepEqual(await erase(db, t['tenant-a'], m.a_learner), { already_erased: true }, 'the 0006 behaviour is back');
   await db.exec(up9Sql);
+  await db.exec(up11Sql);
   assert.equal((await erase(db, t['tenant-a'], m.a_learner)).already_erased, false);
 });
 

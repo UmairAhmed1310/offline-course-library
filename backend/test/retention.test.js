@@ -193,7 +193,7 @@ test('service_accounts_are_not_scrubbed_by_erasure', async () => {
   assert.equal(n, 0);
 });
 
-test('the_retention_role_is_narrow: cannot read event content, cannot edit the audit log, cannot touch other tables', async () => {
+test('the_retention_role_is_narrow: cannot read device data, cannot edit the audit log, cannot touch other tables', async () => {
   const { db, t, m } = await freshDb();
   await addEvent(db, t['tenant-a'], m.a_learner, 1);
   const role = (await db.query(`select rolsuper, rolbypassrls, rolcanlogin from pg_roles where rolname = 'app_retention'`)).rows[0];
@@ -201,7 +201,8 @@ test('the_retention_role_is_narrow: cannot read event content, cannot edit the a
   const owns = (await db.query(`select count(*) c from pg_tables where schemaname = 'app' and tableowner = 'app_retention'`)).rows[0].c;
   assert.equal(Number(owns), 0);
   for (const sql of [
-    `select course_id from app.events`, `select item_id from app.events`,
+    // 0010 lets this role read which item was done (to keep completion); still no device or client time.
+    `select device_id from app.events`, `select occurred_at from app.events`, `select mode from app.events`,
     `update app.audit_log set action = 'x.y'`, `delete from app.audit_log`,
     `insert into app.audit_log (tenant_id, actor_role, action, entity_type) values ('${t['tenant-a']}', 'org_admin', 'retention.purged', 'tenant')`,
     `insert into app.audit_log (tenant_id, actor_role, action, entity_type) values ('${t['tenant-a']}', 'system', 'membership.deleted', 'membership')`,
@@ -219,7 +220,7 @@ test('schema_audit_every_table_that_names_a_person_is_handled_by_erasure', async
   const rows = (await db.query(`select table_name, column_name from information_schema.columns
     where table_schema = 'app' and column_name in ('membership_id', 'user_id', 'actor_membership_id') order by 1, 2`)).rows;
   assert.deepEqual(rows.map((r) => `${r.table_name}.${r.column_name}`),
-    ['assignments.membership_id', 'audit_log.actor_membership_id', 'events.membership_id', 'group_members.membership_id', 'memberships.user_id']);
+    ['assignments.membership_id', 'audit_log.actor_membership_id', 'events.membership_id', 'group_members.membership_id', 'kept_progress.membership_id', 'memberships.user_id']);
 });
 
 test('definer_list_is_unchanged_by_retention', async () => {

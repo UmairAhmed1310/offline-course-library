@@ -24,7 +24,10 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0009_erasure_guard.up.sql` / `.down.sql` | (API-11 fix) Only the erasure role can mark a member erased; `app.erase_member` finishes rows that were only marked |
 | `migrations/0008_limits.up.sql` / `.down.sql` | (API-10, first part) Rate limits, job records, usage snapshot; see "Limits, job records and alerts" |
 | `../limits/` | Server helpers for API-10 |
-| `../test/*.test.js` | 218 tests on an in-process Postgres (PGlite) |
+| `migrations/0010_kept_progress.up.sql` / `.down.sql` | (API-08 / API-11) Completion survives the retention purge |
+| `migrations/0011_erasure_gaps.up.sql` / `.down.sql` | (API-11) Closes ways an erasure could be left incomplete |
+| `migrations/0012_tenant_export.up.sql` / `.down.sql` | (API-11) Tenant export |
+| `../test/*.test.js` | 247 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -85,7 +88,7 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 
 **Backups and restores (a hosting rule, not code).** Erased data stays in older backup files until they expire. Keep dump files for a fixed, short time (proposal: 35 days) and say so in the customer terms. After any restore, run erasure again for every person erased since that backup. The list of erased membership ids must therefore be kept **outside** the database (for example the `member.erased` audit rows exported with each backup), because a restore to an earlier point also brings back an earlier audit log. Do this in the restore drill.
 
-**Not built:** the scheduler, the operator or HTTP path that calls erasure, exports, tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
+**Not built:** the scheduler, the operator or HTTP path that calls erasure or export (the export function is in migration 0012), tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
 
 ## Course assignments (API-06, database part)
 
@@ -116,16 +119,16 @@ A fifth function, `app.report_targets`, is the shared list of who is assigned wh
 - **Events without a package hash** are accepted by ingest but cannot be tied to a release, so no report counts them. The client must send the hash.
 - **Done** means a matching `*_completed` event for the same course id and package hash, outcome not `skipped`. A wrong answer still counts as done.
 - **Trust.** These are results reported by devices: practice evidence, not official grades or certificates.
-- **Retention changes reports.** Reports are computed from events. When the retention purge deletes old events, a finished course can show as not started again, and sync health can show a learner as never synced. Before a tenant sets a retention period, decide whether completion must be kept longer (that needs a stored summary, not built).
+- **Retention and reports.** Since 0010 the purge keeps which items each learner had done (see "Kept progress"), so completion and module progress survive it. Assessment attempt counts, sync health (a learner can show as never synced), "activity on another release" are still lost with the events. A course with nothing finished (only opened, or items skipped) goes back to `not_started`, and "last activity" then shows the last finished item, which can be earlier than before.
 - **Not here:** rejected-event counts and retry counts (rejected events are not stored), exports, paging, an HTTP path. Speed on large data is not measured.
 
 ## Erasure guard (migration 0009)
 
 Requires 0001 to 0006. Before 0009 a tenant admin could set a membership to `erased` with a plain update: nothing was deleted and `app.erase_member` answered `already_erased`. Now only `app_retention` (and roles that bypass row security) can create, set, change or delete an `erased` membership, no one can add an erased member to a group, and `app.erase_member` removes remaining events, group links, assignments and the sign-in identity even when the row already says `erased`.
 
-**Still open (older than 0009, not fixed here):** before erasure an admin can delete a membership that has no events, or point it at another user, so that the identity is never scrubbed; the identity role can change a user's kind or restore a scrubbed identity; a request already in progress can store an event just after erasure; and erasing one person from two tenants at the same moment can leave the identity unscrubbed. Running erasure again, or the query below, catches the last two.
+Further gaps found at the same time are closed by 0011 (below).
 
-Applying 0009 changes no data. On a database that held data before it, list rows to re-run erasure on. Run as a superuser or a role with `BYPASSRLS`; the first line makes any other role get an error instead of an empty result:
+Applying 0009 changes no data. (The query below includes the table added by 0010; leave that line out before 0010 is applied.) On a database that held data before it, list rows to re-run erasure on. Run as a superuser or a role with `BYPASSRLS`; the first line makes any other role get an error instead of an empty result:
 
 ```sql
 set row_security = off;
@@ -134,6 +137,7 @@ select m.tenant_id, m.id from app.memberships m join app.users u on u.id = m.use
        exists (select 1 from app.events e where e.tenant_id = m.tenant_id and e.membership_id = m.id)
     or exists (select 1 from app.group_members g where g.tenant_id = m.tenant_id and g.membership_id = m.id)
     or exists (select 1 from app.assignments a where a.tenant_id = m.tenant_id and a.membership_id = m.id)
+    or exists (select 1 from app.kept_progress p where p.tenant_id = m.tenant_id and p.membership_id = m.id)
     or (u.kind = 'person' and u.auth_subject not like 'erased:%'
         and not exists (select 1 from app.memberships o where o.user_id = m.user_id and o.status <> 'erased')));
 reset row_security;
@@ -171,6 +175,50 @@ Requires 0001 to 0005; does not depend on 0006 or 0007. No server calls any of t
 - **Not here:** HTTP server and body-size cap, the platform's own sign-in and email limits, CDN and cache metrics, sync-backlog age (the server cannot see unsent events), a scheduler, delivery of alerts to anyone, a dashboard screen, client back-off. Counter writes add database load and size; not measured.
 - **Rollback.** `0008.down` drops counters, limit values and job history; no learning data is touched. It can run on its own.
 
+## Kept progress (migration 0010)
+
+Requires 0001 to 0007 and 0009. Owner decision: completion is kept after the retention purge.
+
+- `app.purge_expired_events` copies, from exactly the rows it deletes, which items were done into `app.kept_progress`: learner, course, release hash, item, kind and the time the server last saw it. No answers, scores, attempts, device ids or device times.
+- `app.report_completion` and `app.report_module_progress` count kept items together with events.
+- Readers are the same as for events. The request role cannot write. `app.erase_member` removes the rows, and so does deleting the membership (operators only since 0011).
+- **Item ids now outlive the retention period.** Say so to a customer who sets one. The kept rows have no expiry of their own.
+- Nothing is copied for a member already marked erased.
+- Events purged before 0010 cannot be recovered.
+- `app_retention` can now read the event columns `course_id`, `package_hash`, `event_type`, `item_id` and `outcome`.
+
+## Erasure gaps (migration 0011)
+
+Requires 0001 to 0007, 0009 and 0010.
+
+- Only an operator or the erasure role can delete a membership or change its person or tenant. An admin sets `removed` instead.
+- The identity role cannot change a user's kind, change a scrubbed user, or use the reserved `erased:` subject.
+- Nothing can be stored for an erased member, including by a request already in progress: writers and erasure take the same transaction advisory lock. Two erasures of one person run one after the other. Both need the default READ COMMITTED isolation. Check them on a real Postgres with `test/concurrency-erasure.sh` (not run by `npm test`).
+- **Still open:** an admin of another tenant who knows a user id can add a membership for that person, which keeps their identity from being scrubbed; an operator with a row-security bypass can do anything.
+
+## Tenant export (migration 0012)
+
+`app.export_tenant()` returns one JSON object per row. An org owner or admin calls it inside a request started by `app.begin_request`; anyone else is refused. Writing each row on its own line gives a JSON Lines file.
+
+Format `olib-tenant-export`, version 1:
+
+| Record `type` | Content |
+|---|---|
+| `header` (first) | `format`, `format_version`, `tenant_id`, `exported_at` |
+| `tenant` | the tenant row |
+| `user` | `id`, `auth_issuer`, `auth_subject`, `kind` of each person with a membership in this tenant |
+| `membership`, `group`, `group_member`, `assignment`, `release_outline`, `event`, `kept_progress`, `retention_setting` | the table row; field names are the column names |
+| `audit_entry` | the tenant's audit log, oldest first |
+| `end` (last) | `records` (rows between header and end) and `counts` by type |
+
+A file without the `end` record is incomplete. Timestamps are in UTC. A reader should ignore fields it does not know: new columns appear without a new version; a removed or renamed field needs version 2.
+
+- Each export adds `export.requested` to the audit log, only if the transaction commits, so **the caller must commit**. That entry appears from the next export on.
+- The file holds sign-in identifiers and learning records. Treat it as personal data.
+- Data erased or purged before the export is not in it. A copy already downloaded is not changed by a later erasure.
+- **Not built:** the HTTP path, download links that expire (threat DL-1), rate limiting, import. A suspended or closed tenant cannot start a request, so it cannot export: export before closing. Speed and memory on large tenants are not measured.
+- A new table in schema `app` fails the test suite until it is added to the export or listed as not tenant data.
+
 ## Deploying to a real Postgres (not done yet)
 
 1. Apply the up files in order (all of them, by number) as the migration role with `psql -v ON_ERROR_STOP=1 -f ...`. 0002 needs the migration role to be allowed to create roles and to hand function ownership to `app_definer`; check this on the real host first.
@@ -180,7 +228,7 @@ Requires 0001 to 0005; does not depend on 0006 or 0007. No server calls any of t
 ## Backup and rollback
 
 - Before any migration on a database holding data: take a `pg_dump` and keep it outside the project (ADR-0001 section 4A; the free tier has no automatic backups).
-- Rollback: apply the matching `.down.sql` in reverse order. `0009.down` restores the 0006 behaviour, including the erasure defect. `0007.down` drops the outlines and report functions (roll it back before 0006). `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
+- Rollback: apply the matching `.down.sql` in reverse order. `0012.down` removes the export function only. `0011.down` re-opens the erasure gaps. `0010.down` destroys kept progress (dump first). `0009.down` restores the 0006 behaviour, including the erasure defect. `0007.down` drops the outlines and report functions (roll it back before 0006). `0006.down` drops all assignments (dump first). `0005.down` drops the retention settings (export first; erased data cannot come back). `0004.down` drops the audit log (export first). `0003.down` drops the events table (dump first). `0002.down` keeps all data and restores the 0001 policies (roll back 0005, 0004 and 0003 first). `0001.down` drops schema `app` and everything in it; restore data from the dump if needed. Roles are not dropped.
 - Compatibility rule: migrations are numbered, append-only once merged; a change to a merged migration is a new numbered migration, never an edit.
 
 ## Hosting note
