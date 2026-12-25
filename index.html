@@ -1521,13 +1521,37 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
  const share=new Set(Array.isArray(courses)?courses:[]),n={pending:0,synced:0,dismissed:0,attention:0,held:0};
  for(const e of log.tail)n[obState(box,log,e,share)]++;
  return n}
+/* RT-06: run one package check in a worker (pk-worker.js). Pure: the worker, the timers and the page fallback are passed in.
+   local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
+   nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
+   not then tried on the page. */
+const PKJ_V='4cec5e2b181f5fcd'; // set by tools/pk-worker.mjs
+const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
+function pkJob(make,local,msg,transfer,opts){
+  const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;
+  return new Promise((res,rej)=>{let w,t,sent=false,over=false;
+    const stop=()=>{if(over)return false;over=true;ct(t);if(w){try{w.terminate()}catch(e){}}return true};
+    const here=()=>{if(stop())new Promise(r=>r(local())).then(res,rej)};
+    const bad=code=>{if(stop())rej(new Error(code))};
+    try{w=make()}catch(e){w=null}
+    if(!w){here();return}
+    t=st(here,o.readyMs||PKJ.readyMs);
+    w.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();if(sent)bad('FAILED');else here()};
+    w.onmessageerror=()=>{if(sent)bad('FAILED');else here()};
+    w.onmessage=e=>{const d=e&&e.data;if(over)return;
+      if(!sent){
+        if(!d||d.ready!==PKJ_V){here();return}
+        ct(t);
+        try{w.postMessage(msg,transfer||[])}catch(x){here();return}
+        sent=true;t=st(()=>bad('TIMEOUT'),o.runMs||PKJ.runMs);return}
+      if(d&&d.done){if(stop())res(d.done)}else bad('FAILED')}})}
 /* PKG-03c: what the import screen says about a package. Pure. Every value comes from the package, so the screen must escape it. */
 function pkInfo(res){
  if(!res||res.ok!==true||!res.manifest)return null;
  const m=res.manifest,t=v=>typeof v==='string'?v:'';
  return{cid:t(m.course_id),ver:t(m.course_version),title:t(m.title),language:t(m.language),audience:t(m.audience),mode:t(m.mode),
   files:res.files,bytes:res.bytes,activities:(res.activities||[]).length,signature:t(res.signature)}}
-const PKW={NOT_VERIFIED:'This package did not pass the checks, so it was not saved.',CONFLICT:'This course version is already saved with different content. A release is never overwritten: ask for a new version number, or remove the saved one first.',
+const PKW={TIMEOUT:'Checking took too long and was stopped. Nothing was saved.',NOT_VERIFIED:'This package did not pass the checks, so it was not saved.',CONFLICT:'This course version is already saved with different content. A release is never overwritten: ask for a new version number, or remove the saved one first.',
  NOT_FOUND:'That package is no longer saved on this device.',CORRUPT:'The data is damaged.',QUOTA:'There is not enough storage space in this browser.',NO_STORAGE:'This browser is not allowing storage, so packages cannot be saved.',
  NOT_A_COPY:'This is not a package copy made by this app.',NEWER:'This copy was made by a newer version of the app.',TOO_BIG:'This file is too large.',INVALID:'The package inside this copy did not pass the checks.',FAILED:'It did not work. Nothing was changed.'};
 const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.FAILED;
@@ -1907,7 +1931,7 @@ function pkStore(idb,name){
  const api={
   async exportCopy(cid,ver){const g=await api.get(cid,ver);if(!g.ok)return g;
    try{return{ok:true,name:'olib-package-'+g.record.cid+'-'+g.record.ver+'.json',text:pkCopyText(g.record,g.entries)}}catch(e){return fail('FAILED')}},
-  async restoreCopy(text){let r;try{r=await pkCopyRead(text,pkSha)}catch(e){return fail('FAILED')}
+  async restoreCopy(text,read){let r;try{r=await(read?read(text):pkCopyRead(text,pkSha))}catch(e){return fail(e&&e.message==='TIMEOUT'?'TIMEOUT':'FAILED')}
    return r.ok?api.put(r,r.at):r},
   async put(res,at){let s;try{s=await pkSplit(res,pkSha,at)}catch(e){return fail('FAILED')}
    if(s.error)return fail(s.error);
@@ -2277,6 +2301,9 @@ function pkHTML(){
       return`<div class="hero"><p><b>${esc(r.title)}</b><br><span class="mut">ID: ${esc(r.cid)} · version ${esc(r.ver)} · ${plr(r.files.length,'file','files')}, ${pkSize(r.files.reduce((a,f)=>a+f.bytes,0))}</span></p>`+(V.pkrm===n?`<p>Remove this package from this device, for every profile?</p><div class="row"><button class="pri" data-a="pkdel" data-id="${n}"${off}>Yes, remove it</button><button data-a="pkcancel"${off}>Keep it</button></div>`:`<div class="row"><button class="pri" data-a="pkview" data-id="${n}" aria-label="Open ${who}"${off}>Open</button><button data-a="pkcopy" data-id="${n}" aria-label="Save a copy of ${who}"${off}>Save a copy</button><button data-a="pkrm" data-id="${n}" aria-label="Remove ${who}"${off}>Remove</button></div>`)+`</div>`}).join(''):`<p class="mut">No packages saved yet.</p>`}
   return h+`<div class="row"><label for="pkrest">Restore a saved copy (.json)</label><input type="file" id="pkrest" accept=".json"${off}></div>`}
 const pkShow=()=>{if(V.n==='pkg')render()};
+const pkWorker=()=>typeof Worker==='undefined'?null:new Worker('pk-worker.js');
+const pkCheck=buf=>pkJob(pkWorker,()=>pkOpen(new Uint8Array(buf),pkSha),{op:'open',buf},[buf]);
+const pkCheckCopy=text=>pkJob(pkWorker,()=>pkCopyRead(text,pkSha),{op:'copy',text});
 function pkDone(ok,t){V.pkmsg={ok,t};say(t)}
 async function pkRefresh(){const l=await pkS().list();if(l.ok)l.packages.sort((a,b)=>(a.title+' '+a.ver).localeCompare(b.title+' '+b.ver));V.pkl=l;V.pkrm=null;pkShow()}
 function pkOpenScreen(){V.n='pkg';V.res=null;V.run=null;V.pk=null;V.pkv=null;V.pkmsg=null;V.pkrm=null;V.pkl=null;render();pkRefresh()}
@@ -2290,8 +2317,8 @@ async function pkPick(f){ // check only: nothing is stored until "Save to this d
   await pkRun(async()=>{
     let p;
     try{if(f.size>PK.maxMB*1e6)p={name:f.name,bad:'This file is too large for a package.'};
-      else{p={name:f.name,r:await pkOpen(new Uint8Array(await f.arrayBuffer()),pkSha)}}}
-    catch(e){p={name:f.name,bad:'This file could not be read.'}}
+      else{say('Checking the package.');p={name:f.name,r:await pkCheck(await f.arrayBuffer())}}}
+    catch(e){p={name:f.name,bad:e&&e.message==='TIMEOUT'?pkWhy('TIMEOUT'):'This file could not be read.'}}
     if(seq!==pkSeq)return;
     V.pk=p;say(p.r&&p.r.ok?'Package checked. Not saved yet.':'Package rejected. Nothing was saved.')})}
 async function pkAct(a,id){
@@ -2321,7 +2348,8 @@ async function pkAct(a,id){
 async function pkRestore(f){
   await pkRun(async()=>{
     if(f.size>PKC.chars){pkDone(false,pkWhy('TOO_BIG'));return}
-    const x=await pkS().restoreCopy(await f.text());
+    say('Checking the copy.');
+    const x=await pkS().restoreCopy(await f.text(),pkCheckCopy);
     pkDone(x.ok,x.ok?(x.added?'Restored from the copy.':'This package was already saved. Its files were written again.'):pkWhy(x.code));
     await pkRefresh()})}
 function roadHTML(){
