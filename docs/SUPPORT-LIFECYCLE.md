@@ -12,7 +12,8 @@ A change that an older reader cannot handle gets a new version number, a migrati
 
 | Contract or store | What it covers |
 |---|---|
-| IndexedDB `olib`, version 1 | Data saved in the learner's browser |
+| IndexedDB `olib-v2`, version 1 | Data saved in the learner’s browser (since T1.12b-3) |
+| IndexedDB `olib`, version 1 | The older copy, left untouched after the move (`docs/STORAGE-V2.md` section 16) |
 | `olib-package/2` | Course package |
 | `olib-activity/1` | Activity file |
 | `olib-diagnostic/1` | Diagnostic map |
@@ -22,7 +23,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-tenant-config/1` | Tenant configuration |
 | `olib-hosted-tenants/1` | Which host belongs to which tenant |
 | `olib-brand/1` | Public brand file of a hosted tenant |
-| Database migrations 0001 to 0009 | Backend tables (not deployed) |
+| Database migrations 0001 to 0013 | Backend tables (not deployed) |
 
 What the app does with course contracts is in `docs/CONTRACTS.md` section 14.
 
