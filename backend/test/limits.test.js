@@ -49,7 +49,7 @@ test('limits_new_tables_have_forced_rls_and_no_definer_function_was_added', asyn
   assert.equal(r.length, 3);
   for (const x of r) assert.ok(x.a && x.b, x.relname);
   const d = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and prosecdef order by 1`)).rows;
-  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'my_group_ids']);
+  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
   for (const role of ['app_limiter', 'app_monitor']) {
     const a = (await db.query(`select rolsuper, rolbypassrls, rolcanlogin from pg_roles where rolname = $1`, [role])).rows[0];
     assert.deepEqual([a.rolsuper, a.rolbypassrls, a.rolcanlogin], [false, false, false], role);
