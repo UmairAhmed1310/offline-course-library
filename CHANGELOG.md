@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Code blocks and wide tables that scroll sideways can now be reached and scrolled with the keyboard, and the library screen no longer scrolls sideways on a 320 px screen (RT-09). Startup, download-size and memory budgets are tested; see `docs/BUDGETS.md`.
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
 
 ### Added
