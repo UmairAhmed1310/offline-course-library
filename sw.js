@@ -13,10 +13,10 @@
      is not touched by this worker.
    - Old caches of this app are deleted on activate; caches that belong to anything else are left alone.
    - Bump VERSION when the shell list or a rule above changes. */
-const VERSION = 2;
+const VERSION = 3;
 const PREFIX = 'olib-shell-';
 const CACHE = PREFIX + 'v' + VERSION;
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/pk-worker.js'];
 const NAV_TIMEOUT_MS = 4000;
 const OFFLINE_HTML = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title>' +
   '<body style="font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>You are offline</h1>' +
