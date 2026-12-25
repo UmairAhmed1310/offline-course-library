@@ -1370,7 +1370,8 @@ function homePlan(courses,profProg,now,hooks){
   return out}
 /* ---- RT-03: learner event log (pure data: no storage, no sync, no clock, no random; nothing calls it yet). docs/EVENT-LOG.md.
    An event is exactly what app.ingest_events (backend migration 0003) accepts, so it can be sent unchanged.
-   log = {v:1, device, next, folded:{device: highest sequence folded}, rows: totals of folded events, tail: events kept}.
+   log = {v:1, device, next, folded:{device: highest sequence folded}, rows: totals of folded events, tail: events kept,
+   send:{event id: 1}}. An event not listed in send stays on this device for good (made while the course was not shareable).
    Every function returns a new log and never changes the one passed in. ---- */
 const EV={v:1,
  types:['session_started','lesson_completed','activity_completed','assessment_completed'],
@@ -1403,7 +1404,7 @@ function evCheck(e,now){ // '' or the server's reason code. now (ms) is optional
  if(t<Date.UTC(2020,0,1)||(typeof now==='number'&&t>now+864e5))return'occurred_at_out_of_range';
  return''}
 const evItemId=(activityId,partId)=>String(activityId).length+':'+activityId+'|'+String(partId).length+':'+partId; // the course has its own field
-function evLogNew(device){return evStr(device,100)?{v:EV.v,device,next:1,folded:{},rows:[],tail:[]}:null}
+function evLogNew(device){return evStr(device,100)?{v:EV.v,device,next:1,folded:{},rows:[],tail:[],send:{}}:null}
 const evMark=(log,d)=>evHas(log.folded,d)?log.folded[d]:-1;
 const evSame=(a,b)=>EV.keys.every(k=>a[k]===b[k]);
 function evPut(log,e){ // e has passed evCheck. -> {log, status: added|duplicate|conflict|folded}
@@ -1413,7 +1414,8 @@ function evPut(log,e){ // e has passed evCheck. -> {log, status: added|duplicate
  if(e.device_sequence<=evMark(log,e.device_id))return{log,status:'folded'}; // that number is already in the totals: cannot tell a repeat from a clash
  const next=e.device_id===log.device?Math.max(log.next,e.device_sequence+1):log.next;
  return{log:{...log,next,tail:[...log.tail,{...e}]},status:'added'}}
-function evAppend(log,input,id,now){ // a new event of this device. input: {type, course, item, outcome, mode, pack}; id: a fresh UUID; now: ms
+function evAppend(log,input,id,now){ // a new event of this device. input: {type, course, item, outcome, mode, pack, share}; id: a fresh UUID; now: ms.
+ // share must be exactly true, meaning the course was not private when this happened; it is never changed afterwards
  const i=input&&typeof input==='object'?input:{};
  const e={event_id:id,device_id:log.device,device_sequence:log.next,event_type:i.type,course_id:i.course,occurred_at:'',schema_version:EV.v};
  if(typeof now==='number'&&isFinite(now)&&Math.abs(now)<8.64e15)e.occurred_at=new Date(now).toISOString();
@@ -1421,12 +1423,14 @@ function evAppend(log,input,id,now){ // a new event of this device. input: {type
  const err=evCheck(e,now);
  if(err)return{log,ev:null,err};
  const r=evPut(log,e);
- return r.status==='added'?{log:r.log,ev:e,err:''}:{log,ev:null,err:r.status}}
-function evMerge(log,events,now){ // events from elsewhere (a backup). Nothing is dropped without being counted
+ if(r.status!=='added')return{log,ev:null,err:r.status};
+ return{log:i.share===true?{...r.log,send:{...r.log.send,[e.event_id]:1}}:r.log,ev:e,err:''}}
+function evMerge(log,events,now,send){ // events from elsewhere (a backup), with that log's send. Nothing is dropped without being counted
  const n={added:0,duplicate:0,conflict:0,folded:0,invalid:0};let out=log;
  for(const e of Array.isArray(events)?events:[]){
   if(evCheck(e,now)){n.invalid++;continue}
-  const r=evPut(out,e);out=r.log;n[r.status]++}
+  const r=evPut(out,e);out=r.log;n[r.status]++;
+  if(r.status==='added'&&send&&evHas(send,e.event_id))out={...out,send:{...out.send,[e.event_id]:1}}}
  return{log:out,...n}}
 function evRekey(log,device){ // after a restore: take a new device id so old sequence numbers are never used twice. null if the id is not new
  if(!evStr(device,100)||device===log.device||evHas(log.folded,device)||log.tail.some(e=>e.device_id===device))return null;
@@ -1457,10 +1461,12 @@ function evCompact(log,opts){ // fold old events into totals. keep: newest event
   const d=e.device_id,m=at.get(d);
   for(;over>0;over--){ // only an unbroken run from the mark, so "at or below the mark" always means "already counted"
    const next=(folded.get(d)||0)+1,x=m.get(next);
-   if(!x||!(o.noSync===true||done.has(x.event_id)))break;
+   if(!x||!(o.noSync===true||done.has(x.event_id)||!evHas(log.send,x.event_id)))break; // a local-only event waits for nothing
    gone.add(x);folded.set(d,next)}}
  if(!gone.size)return log;
- return{...log,folded:Object.fromEntries(folded),rows:evFold([...log.rows,...[...gone].map(evOne)]),tail:log.tail.filter(e=>!gone.has(e))}}
+ const tail=log.tail.filter(e=>!gone.has(e));
+ return{...log,folded:Object.fromEntries(folded),rows:evFold([...log.rows,...[...gone].map(evOne)]),tail,
+  send:Object.fromEntries(tail.filter(e=>evHas(log.send,e.event_id)).map(e=>[e.event_id,1]))}}
 /* ---- RT-04: outbox and sync state (pure data: no network, storage, clock or random; nothing calls it yet). docs/EVENT-LOG.md.
    box = {v:1, account, done:{event id: 'ok' | 'no:reason' | 'gone'}, fails, until}. An event with no entry is pending, so a
    reload or a lost answer only sends it again, and the server counts it once. ---- */
@@ -1469,10 +1475,10 @@ const obNew=account=>evStr(account,200)?{v:OB.v,account,done:{},fails:0,until:0}
 function obShareable(courses){ // ids that may leave the device: only courses positively known not to be private
  return(Array.isArray(courses)?courses:[]).filter(c=>c&&typeof c.id==='string'&&(c.vis===undefined||c.vis==='public')).map(c=>c.id)}
 function obBytes(s){let n=0;for(const ch of s){const c=ch.codePointAt(0);n+=c<128?1:c<2048?2:c<65536?3:4}return n}
-function obState(box,e,share){ // 'synced' | 'dismissed' | 'attention' | 'held' | 'pending'
+function obState(box,log,e,share){ // 'synced' | 'dismissed' | 'attention' | 'held' | 'pending'
  if(evHas(box.done,e.event_id)){const d=box.done[e.event_id];return d==='ok'?'synced':d==='gone'?'dismissed':'attention'}
  if(evCheck(e))return'attention';
- return share.has(e.course_id)?'pending':'held'}
+ return evHas(log.send,e.event_id)&&share.has(e.course_id)?'pending':'held'}
 function obBatch(box,log,opts){ // opts: {account, courses: ids allowed to leave, now}. -> {events, why}; why is '' or why nothing is sent
  const o=opts||{},none=why=>({events:[],why});
  if(o.account!==box.account)return none('other_account');
@@ -1481,7 +1487,7 @@ function obBatch(box,log,opts){ // opts: {account, courses: ids allowed to leave
  const share=new Set(Array.isArray(o.courses)?o.courses:[]),events=[];let size=20;
  for(const e of log.tail){
   if(events.length>=OB.events)break;
-  if(obState(box,e,share)!=='pending')continue;
+  if(obState(box,log,e,share)!=='pending')continue;
   const n=obBytes(JSON.stringify(e))+32; // the server measures jsonb text, which has a space after every ':' and ','
   if(size+n>OB.bytes)break;
   size+=n;events.push({...e})}
@@ -1513,7 +1519,7 @@ function obPrune(box,log){ // forget entries for events that are no longer in th
  return{...box,done:Object.fromEntries(Object.entries(box.done).filter(([id])=>keep.has(id)))}}
 function obStatus(box,log,courses){ // counts for the screen: held = saved on this device only
  const share=new Set(Array.isArray(courses)?courses:[]),n={pending:0,synced:0,dismissed:0,attention:0,held:0};
- for(const e of log.tail)n[obState(box,e,share)]++;
+ for(const e of log.tail)n[obState(box,log,e,share)]++;
  return n}
 /* PKG-03c: what the import screen says about a package. Pure. Every value comes from the package, so the screen must escape it. */
 function pkInfo(res){
@@ -1692,6 +1698,31 @@ function pkActivities(entries){ // the activity files of a stored package, in pa
   if(!e||typeof e.path!=='string'||e.path.indexOf('activities/')!==0||!/\.json$/.test(e.path))continue;
   try{const a=JSON.parse(new TextDecoder().decode(e.data));if(a&&typeof a==='object'&&!Array.isArray(a)){a.pkFile=qzFile(a,entries);R.push(a)}}catch(x){}}
  return R}
+/* ---- RT-10: which format versions this runtime knows, and a check that refuses what it cannot use (docs/CONTRACTS.md section 18).
+   Pure; nothing calls it yet. use: 'reads' = the app can use it; 'validates' = checks only; 'none' = known, not wired into the app. ---- */
+const RT_OTHER={
+ backup:{name:'Backup file',field:'schema',v:[String(BK.schema)],use:'reads'},
+ config:{name:'Tenant configuration',field:'schema',v:['olib-tenant-config/1'],use:'none'},
+ event:{name:'Learner event',field:'schema_version',v:['1'],use:'none'},
+ embed:{name:'Embed protocol',field:'v',v:['1'],use:'none'},
+};
+const rtAll=()=>({...SUPPORT,...RT_OTHER});
+function runtimeReport(){return Object.entries(rtAll()).map(([id,c])=>({id,name:c.name,field:c.field,versions:[...c.v],use:c.use}))}
+// needs: [{contract, version, optional}] -> {ok, refused, ignored}. A need is critical unless optional is exactly true.
+// Fails closed: anything that is not such a list is refused. Never throws.
+function runtimeCheck(needs){
+ const refused=[],ignored=[],all=rtAll();
+ if(!Array.isArray(needs)||needs.length>50)return{ok:false,refused:[{contract:'',why:'bad_input',msg:'The list of required formats cannot be read.'}],ignored};
+ for(const n of needs){
+  const o=n&&typeof n==='object'?n:{},id=typeof o.contract==='string'?o.contract:'';
+  const c=Object.prototype.hasOwnProperty.call(all,id)?all[id]:null;
+  const v=typeof o.version==='string'?o.version:Number.isInteger(o.version)?String(o.version):'';
+  const why=!id||!v?'bad_input':!c?'unknown_contract':c.v.indexOf(v)<0?'unsupported_version':c.use!=='reads'?'not_usable':'';
+  if(!why)continue;
+  const what=c?c.name:'a format this app does not know';
+  const msg=why==='bad_input'?'A required format is not described properly.':why==='not_usable'?'This version of the app cannot use '+what+' yet.':'This needs '+(c?'a different version of '+what:what)+'. Updating the app may help.';
+  (o.optional===true&&why!=='bad_input'?ignored:refused).push({contract:id.slice(0,40),why,msg})}
+ return{ok:!refused.length,refused,ignored}}
 /*ENDCORE*/
 /*STORE2*/
 /* T1.12b-2: storage v2 adapter and the copy migration from 'olib' (docs/STORAGE-V2.md sections 6, 8 and 14). Not wired: the app still uses db below.

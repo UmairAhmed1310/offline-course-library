@@ -73,7 +73,7 @@ test('outbox: a worst-case batch fits the server limits and its answer settles e
     + '\n;globalThis.X={evLogNew,evAppend,obNew,obBatch,obResult,obStatus}', ob);
   const O = ob.X, now = Date.now(), course = '\u0001'.repeat(100);
   let log = O.evLogNew('d'.repeat(100));
-  for (let i = 1; i <= 520; i++) log = O.evAppend(log, { type: 'activity_completed', course, item: '\u0001'.repeat(200) }, uuid(i), now).log;
+  for (let i = 1; i <= 520; i++) log = O.evAppend(log, { type: 'activity_completed', course, item: '\u0001'.repeat(200), share: true }, uuid(i), now).log;
   let box = O.obNew('acct-1'), total = 0;
   for (let round = 0; round < 3; round++) {
     const b = O.obBatch(box, log, { account: 'acct-1', courses: [course], now });

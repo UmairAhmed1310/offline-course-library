@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
 
 ### Added
+- Sync outbox: activity recorded while a course was private is never sent, even if the course is made public later (RT-04b). Not wired.
+- Runtime compatibility (RT-10): pure functions that report the format versions the app knows and refuse a required version it cannot use. Not wired.
 - backend: rate limits, job records and usage alerts in the database and server helpers (API-10, first part): migration 0008, `backend/limits/`, 26 tests. Not connected to any server; limit values are unmeasured starting points.
 - Label and spreadsheet-check practice (PKG-06d): a saved package's picture-labelling and spreadsheet activities can be answered on `#packages` and checked; a CSV template that could run a formula is not offered. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash. High tier: renders untrusted package content.
 - Worksheet and chart practice (PKG-06c): a saved package's worksheets and chart questions can be answered on `#packages` and checked; the chart is shown as a table. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash. High tier: renders untrusted package content.
