@@ -11,7 +11,7 @@ const EXPORTED = {
   tenant_retention: 'retention_setting', audit_log: 'audit_entry',
 };
 // Not tenant data: the migration record, and the platform's own limit and job tables (API-10).
-const NOT_EXPORTED = ['schema_migrations', 'rate_limits', 'rate_counters', 'job_runs'];
+const NOT_EXPORTED = ['schema_migrations', 'rate_limits', 'rate_counters', 'job_runs', 'embed_launches'];
 
 // 0008 is not part of freshDb, so the table check adds it here.
 const up8Sql = readFileSync(new URL('../db/migrations/0008_limits.up.sql', import.meta.url), 'utf8');

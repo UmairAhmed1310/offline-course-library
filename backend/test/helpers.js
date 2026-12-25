@@ -28,7 +28,10 @@ export const down12Sql = readFileSync(join(dir, '0012_tenant_export.down.sql'), 
 export const up2Sql = readFileSync(join(dir, '0002_tenant_authorisation.up.sql'), 'utf8');
 export const down2Sql = readFileSync(join(dir, '0002_tenant_authorisation.down.sql'), 'utf8');
 
-export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_members', 'events', 'audit_log', 'tenant_retention', 'assignments', 'release_outlines', 'kept_progress'];
+export const up13Sql = readFileSync(join(dir, '0013_embed_launch.up.sql'), 'utf8');
+export const down13Sql = readFileSync(join(dir, '0013_embed_launch.down.sql'), 'utf8');
+
+export const TABLES = ['tenants', 'users', 'memberships', 'groups', 'group_members', 'events', 'audit_log', 'tenant_retention', 'assignments', 'release_outlines', 'kept_progress', 'embed_launches'];
 
 // Fresh database with the migration applied and two synthetic tenants.
 // Synthetic data only: no real people, names or addresses.
@@ -45,6 +48,7 @@ export async function freshDb() {
   await db.exec(up10Sql);
   await db.exec(up11Sql);
   await db.exec(up12Sql);
+  await db.exec(up13Sql);
   const t = {};
   for (const slug of ['tenant-a', 'tenant-b']) {
     t[slug] = (await db.query(`insert into app.tenants (slug, name) values ($1, $2) returning id`, [slug, slug.toUpperCase()])).rows[0].id;
