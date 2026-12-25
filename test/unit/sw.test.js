@@ -77,7 +77,7 @@ describe('constants', () => {
     const { VERSION, CACHE, PREFIX, SHELL } = env.consts;
     assert.ok(Number.isInteger(VERSION) && VERSION >= 2);
     assert.equal(CACHE, PREFIX + 'v' + VERSION);
-    const files = { '/': 'index.html', '/index.html': 'index.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon.svg': 'icon.svg' };
+    const files = { '/': 'index.html', '/index.html': 'index.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon.svg': 'icon.svg', '/pk-worker.js': 'pk-worker.js' };
     for (const p of [...SHELL]) assert.ok(files[p] && existsSync(join(root, files[p])), 'shell file missing in repo: ' + p);
   });
   it('index.html still contains the marker the worker looks for (else the app page could never be saved)', () => {
