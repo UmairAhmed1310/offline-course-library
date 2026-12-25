@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql, down5Sql, down6Sql, down7Sql, down9Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, TABLES, upSql, up2Sql, down2Sql, down3Sql, down4Sql, down5Sql, down6Sql, down7Sql, down9Sql, down10Sql, down11Sql, down12Sql } from './helpers.js';
 
 const rows = async (tx, sql, args = []) => (await tx.query(sql, args)).rows;
 const ids = (r, k = 'id') => r.map((x) => x[k]).sort();
@@ -218,7 +218,10 @@ test('schema_audit_every_write_policy_requires_admin_and_tenant', async () => {
 
 test('rollback_0002_restores_the_0001_state_and_keeps_data', async () => {
   const { db, t } = await freshDb();
-  await db.exec(down9Sql); // newer migrations first
+  await db.exec(down12Sql); // newer migrations first
+  await db.exec(down11Sql);
+  await db.exec(down10Sql);
+  await db.exec(down9Sql);
   await db.exec(down7Sql);
   await db.exec(down6Sql);
   await db.exec(down5Sql);
