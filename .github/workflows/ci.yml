@@ -69,16 +69,30 @@ jobs:
   # Deploy preview on PR (Vercel handles this automatically via GitHub integration)
   # Production deploy on merge to main (handled by Vercel)
 
+  # Single authoritative status check: it cannot pass unless every required
+  # test/quality job has passed. Keep this list in sync with the jobs above.
   notify:
-    name: Notify
-    needs: [unit-tests, e2e-tests, lint]
+    name: Required CI Gate
+    needs: [unit-tests, e2e-tests, backend-tests, lint]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Check status
+      - name: Check all required jobs
+        env:
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+          E2E_RESULT: ${{ needs.e2e-tests.result }}
+          BACKEND_RESULT: ${{ needs.backend-tests.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
         run: |
-          if [[ "${{ needs.unit-tests.result }}" != "success" ]] || [[ "${{ needs.e2e-tests.result }}" != "success" ]]; then
-            echo "Some checks failed"
+          failed=0
+          for result in "$UNIT_RESULT" "$E2E_RESULT" "$BACKEND_RESULT" "$LINT_RESULT"; do
+            if [[ "$result" != "success" ]]; then
+              echo "A required CI job did not succeed (result: $result)"
+              failed=1
+            fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "Required CI gate failed"
             exit 1
           fi
-          echo "All checks passed"
+          echo "All required CI jobs passed"
