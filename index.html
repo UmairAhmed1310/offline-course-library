@@ -2199,7 +2199,7 @@ function bkHTML(){
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
-  storageHTML()+oldHTML()+
+  `<div id='bksto'>${storageHTML()}</div>`+oldHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
 function storageHTML(){
   const s=storageSummary(V.est,V.per),m=V.permsg;
@@ -2212,7 +2212,8 @@ function storageHTML(){
 async function refreshStorage(){
   const r=await readStorage(typeof navigator!=='undefined'?navigator.storage:undefined),changed=V.per!==r.persisted;
   V.per=r.persisted;V.est=r.est;V.pcan=r.canPersist;
-  if(V.n==='bk'||changed&&V.n!=='pkg')render()} // PKG-03c: that screen shows none of this, and a redraw would drop a file being picked
+  const box=V.n==='bk'&&!changed?$('#bksto'):null; // a full redraw of the backup screen would drop a file being picked
+  if(box)box.innerHTML=storageHTML();else if(V.n==='bk'||changed&&V.n!=='pkg')render()} // PKG-03c: that screen shows none of this
 async function bkPersist(){
   if(V.perbusy)return;V.perbusy=1;V.permsg=null;render();
   try{const state=await requestPersist(typeof navigator!=='undefined'?navigator.storage:undefined);await refreshStorage();V.permsg={state}}

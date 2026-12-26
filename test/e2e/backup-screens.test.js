@@ -93,6 +93,24 @@ test.describe('Backup and restore screens (T1.9b)', () => {
     await ctx.close();
   });
 
+  test('the storage figures arriving late do not replace the file picker', async ({ page }) => {
+    // the figures are read after the screen is drawn; hold them back until the test lets them go
+    await page.addInitScript(() => {
+      const real = navigator.storage && navigator.storage.estimate && navigator.storage.estimate.bind(navigator.storage);
+      if (!real) return;
+      navigator.storage.estimate = async () => { if (window.__hold) await window.__hold; return { usage: 1000, quota: 1e9 }; };
+    });
+    await boot(page);
+    await page.evaluate(() => { window.__hold = new Promise((r) => { window.__go = r; }); });
+    await page.click('[data-a="nav"][data-id="bk"]');
+    const picker = await page.$('#bkfile');
+    await page.evaluate(() => window.__go());
+    await expect(page.locator('#app')).toContainText('About 1000 B used');
+    expect(await picker.evaluate((e) => e.isConnected)).toBe(true);
+    await picker.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+    await expect(page.locator('#app')).toContainText('not an Offline Course Library backup');
+  });
+
   test('a file that is not a backup is refused and nothing changes', async ({ page }) => {
     await boot(page);
     await page.click('[data-a="nav"][data-id="bk"]');
