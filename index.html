@@ -227,10 +227,11 @@ function provClean(x){
 function provShort(p){const o=provClean(p);if(!o)return'Source not stated';
   return[o.ai_generated==='yes'?'AI-generated':'',o.review_status&&o.review_status!=='reviewed'?REVIEW[o.review_status]:''].filter(Boolean).join(', ')}
 // Course page, plain text (the caller escapes it).
-function provLong(p){const o=provClean(p);if(!o)return'Source not stated.';
+// F7: fromPkg marks a course added from a course package, where nothing shows who made the claim.
+function provLong(p,fromPkg){const o=provClean(p);if(!o)return'Source not stated.';
   const a=[];
   if(o.ai_generated)a.push(o.ai_generated==='yes'?'AI-generated':'not AI-generated');
-  if(o.review_status)a.push(o.review_status==='reviewed'?'reviewed by '+o.reviewed_by+' on '+o.reviewed_on:REVIEW[o.review_status].toLowerCase());
+  if(o.review_status)a.push(o.review_status==='reviewed'?(fromPkg?'the package says it was reviewed by '+o.reviewed_by+' on '+o.reviewed_on+' (not verified)':'reviewed by '+o.reviewed_by+' on '+o.reviewed_on):REVIEW[o.review_status].toLowerCase());
   if(o.course_version)a.push('course version '+o.course_version);
   if(o.generator)a.push('made with '+o.generator+(o.generated_on?' on '+o.generated_on:''));
   else if(o.generated_on)a.push('generated on '+o.generated_on);
@@ -349,7 +350,7 @@ function reparseCourse(c,parse){
  const n=r.course,mid=x=>JSON.stringify((Array.isArray(x.secs)?x.secs:[]).filter(s=>s&&s.kind==='module').map(s=>s.id)),qk=x=>JSON.stringify((Array.isArray(x.qs)?x.qs:[]).map(q=>q&&(q.uid||'n'+q.n)).sort());
  if(mid(n)!==mid(c)||qk(n)!==qk(c))return{ok:false,why:'ids'};
  const o={...n,id:c.id,src:c.src,pv:PV};
- for(const k of['owner','vis','salt','ph','imported','cat'])if(c[k]!==undefined)o[k]=c[k];
+ for(const k of['owner','vis','salt','ph','imported','cat','pkg'])if(c[k]!==undefined)o[k]=c[k];
  if(c.alias!==undefined)o.alias=c.alias;else delete o.alias;
  const f=x=>JSON.stringify([x.title,x.hours,x.secs,x.qs,x.diag,x.prov]);
  return{ok:true,course:o,changed:f(o)!==f(c)}}
@@ -397,6 +398,7 @@ function bkCourse(cx,c){if(!bkObj(c))return null;
   for(const k of['salt','ph'])if(typeof c[k]==='string')o[k]=c[k].slice(0,BK.name);
   if(typeof c.src==='string')o.src=c.src.slice(0,BK.text);
   if(Number.isInteger(c.pv)&&c.pv>=0&&c.pv<1e6)o.pv=c.pv;
+  if(c.pkg===true)o.pkg=true; // F7
   if(typeof c.alias==='string')o.alias=c.alias.slice(0,BK.id);
   const prov=provClean(c.prov);if(prov)o.prov=prov;
   const ss=Array.isArray(c.secs)?c.secs:[];bkCap(cx,ss.length,BK.secs,'sections in a course');
@@ -568,7 +570,7 @@ function pkLayout(p){ // '' when the path is a place the schema allows
  const e=pkExt(p);
  if(s[0]==='activities')return e==='json'?'':'LAYOUT_UNEXPECTED';
  if(s[0]==='sims')return e==='html'?'':'LAYOUT_UNEXPECTED';
- return PK.mime[e]&&e!=='html'?'':'LAYOUT_EXT'}
+ return Object.hasOwn(PK.mime,e)&&e!=='html'?'':'LAYOUT_EXT'}
 function pkText(u8){try{return new TextDecoder('utf-8',{fatal:true}).decode(u8)}catch(e){return null}}
 function pkMagic(e,u){ // does the start of the file look like its extension? (a check, not a guarantee)
  const a=(...b)=>b.every((v,i)=>u[i]===v),s=(o,t)=>t.split('').every((c,i)=>u[o+i]===c.charCodeAt(0));
@@ -636,6 +638,8 @@ function pkValidate(entries){
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
   for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
+  // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
+  if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
   ct.replace(/^\| (mod-[a-z0-9-]+) \| module \| Module (\d+) \|/gm,(_,id,n)=>{mods[id]=+n;return _});
   if(!Object.keys(mods).length)wr('INDEX_NO_MODULES','course.md','No module rows were found in the Library Data index; module links were not checked.');
  }
@@ -654,7 +658,7 @@ function pkValidate(entries){
  R.activities=Object.keys(aSeen);
  // pointer lines: every activity is listed once in course.md, every listed id exists
  if(ct!==null){const ptr={};ct.replace(/^\*Activities:\s*(.+?)\*\s*$/gm,(_,l)=>{l.split(',').map(s=>s.trim()).filter(Boolean).forEach(id=>{ptr[id]=(ptr[id]||0)+1});return _});
-  for(const id of Object.keys(ptr)){if(!aSeen[id])add('POINTER_UNKNOWN','course.md','The pointer line names an activity that is not in the package: '+id.slice(0,50)+'.');else if(ptr[id]>1)add('POINTER_REPEAT','course.md','The pointer lines name '+id+' more than once.')}
+  for(const id of Object.keys(ptr)){if(!Object.hasOwn(aSeen,id))add('POINTER_UNKNOWN','course.md','The pointer line names an activity that is not in the package: '+id.slice(0,50)+'.');else if(ptr[id]>1)add('POINTER_REPEAT','course.md','The pointer lines name '+id+' more than once.')}
   for(const id of R.activities)if(!ptr[id])add('POINTER_MISSING','course.md','Activity '+id+' is not listed in any "*Activities: ...*" line.')}
  // assets: manifest list <-> files under assets/ and sims/
  const sSeen={},sFiles=Object.keys(F).filter(f=>f.indexOf('assets/')===0||f.indexOf('sims/')===0);
@@ -687,8 +691,8 @@ function pkValidate(entries){
  const rj=pkJson(F['resources.json'].data);
  if(rj.err)add('RESOURCES_JSON','resources.json','resources.json is '+rj.err+'.');
  else if(!Array.isArray(rj.v))add('RESOURCES_SHAPE','resources.json','resources.json must be a list.');
- else{const ids={};rj.v.forEach(r=>{if(!r||typeof r!=='object'||!/^res-\d{3}$/.test(r.id)||ids[r.id])add('RESOURCES_ID','resources.json','A resource has a missing, wrong or repeated id.');else ids[r.id]=1;
-  if(r&&r.url&&!/^https:\/\//.test(r.url))add('RESOURCES_URL','resources.json','A resource url must start with https://.');
+ else{const ids={};rj.v.forEach(r=>{if(!r||typeof r!=='object'||typeof r.id!=='string'||!/^res-\d{3}$/.test(r.id)||ids[r.id])add('RESOURCES_ID','resources.json','A resource has a missing, wrong or repeated id.');else ids[r.id]=1;
+  if(r&&r.url&&(typeof r.url!=='string'||!/^https:\/\//.test(r.url)))add('RESOURCES_URL','resources.json','A resource url must start with https://.');
   if(r&&['verified','unverified','unreachable'].indexOf(r.status)<0)add('RESOURCES_STATUS','resources.json','A resource status is not verified, unverified or unreachable.')})}
  if(F['diagnostic.json']){const dj=pkJson(F['diagnostic.json'].data);
   if(dj.err)add('DIAG_JSON','diagnostic.json','diagnostic.json is '+dj.err+'.');
@@ -706,7 +710,7 @@ function pkAct(a,ent,mods,add){
  if(PK.types.indexOf(a.type)<0)bad('ACT_TYPE','Unknown activity type.');else if(a.type!==ent.type)bad('ACT_TYPE','type differs from the manifest entry.');
  if(typeof a.module!=='string'||!/^mod-[a-z0-9-]+$/.test(a.module))bad('ACT_MODULE','module must be a module id.');
  else{if(a.module!==ent.module)bad('ACT_MODULE','module differs from the manifest entry.');
-  if(Object.keys(mods).length){if(!(a.module in mods))bad('ACT_MODULE','module is not in the course index.');else{const b=/^M(\d+)-[A-Z]{2,4}$/.exec(a.bloom);if(b&&+b[1]!==mods[a.module])bad('ACT_BLOOM','The Bloom reference number does not match the module.')}}}
+  if(Object.keys(mods).length){if(!(a.module in mods))bad('ACT_MODULE','module is not in the course index.');else{const b=typeof a.bloom==='string'&&/^M(\d+)-[A-Z]{2,4}$/.exec(a.bloom);if(b&&+b[1]!==mods[a.module])bad('ACT_BLOOM','The Bloom reference number does not match the module.')}}}
  if(typeof a.bloom!=='string'||!/^M[1-9]\d*-[A-Z]{2,4}$/.test(a.bloom))bad('ACT_BLOOM','bloom must look like M3-CUC.');
  if(typeof a.title!=='string'||a.title.length<3||a.title.length>80)bad('ACT_TEXT','title must be 3 to 80 characters.');
  if(typeof a.instructions!=='string'||!a.instructions.trim()||a.instructions.length>400)bad('ACT_TEXT','instructions must be 1 to 400 characters.');
@@ -1525,7 +1529,7 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
    local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
    nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
    not then tried on the page. */
-const PKJ_V='4cec5e2b181f5fcd'; // set by tools/pk-worker.mjs
+const PKJ_V='b5091c68f79b5fa4'; // set by tools/pk-worker.mjs
 const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
 function pkJob(make,local,msg,transfer,opts){
   const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;
@@ -1555,6 +1559,11 @@ const PKW={TIMEOUT:'Checking took too long and was stopped. Nothing was saved.',
  NOT_FOUND:'That package is no longer saved on this device.',CORRUPT:'The data is damaged.',QUOTA:'There is not enough storage space in this browser.',NO_STORAGE:'This browser is not allowing storage, so packages cannot be saved.',
  NOT_A_COPY:'This is not a package copy made by this app.',NEWER:'This copy was made by a newer version of the app.',TOO_BIG:'This file is too large.',INVALID:'The package inside this copy did not pass the checks.',FAILED:'It did not work. Nothing was changed.'};
 const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.FAILED;
+/* PKG-03e: the course text of a verified or re-read package, decoded the same way as a picked .md file. Pure. null if there is none.
+   The text is untrusted, exactly like any imported .md file: it goes through parseCourse and the import preview. */
+function pkCourseText(entries){
+ const e=Array.isArray(entries)?entries.find(x=>x&&!x.dir&&x.path==='course.md'&&x.data):null;
+ return e?new TextDecoder().decode(e.data):null}
 /* ---- RT-07: is the published page running different app code from this one? False whenever it cannot tell. ---- */
 function appStale(mine,page){
  if(typeof mine!=='string'||mine.indexOf('/*CORE*/')<0||typeof page!=='string'||page.indexOf('id="app"')<0)return false; // not this app's page: a portal, an error
@@ -2130,7 +2139,9 @@ function impNew(){
       }
     }else{
       const r=p.r.rep;
-      h+=`<h3>Check result for ${esc(p.name)}</h3><ul>`;
+      h+=`<h3${p.pkg?' data-vh':''}>Check result for ${esc(p.name)}</h3>`;
+      if(p.pkg)h+=`<p class="mut">From a package saved on this device. The publisher signature is not checked. Only the lessons and questions are added; its activities stay on the Course packages screen.</p>`;
+      h+='<ul>';
       h+=r.errors.map(x=>`<li class='bd'>✖ Blocked: ${esc(x)}</li>`).join('');
       h+=r.warns.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('');
       const tg=k==='course'&&!r.errors.length&&p.r.course?importTarget(S.courses,p.r.course,S.active):null,old=tg?tg.existing:null;
@@ -2188,7 +2199,7 @@ function bkHTML(){
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
-  storageHTML()+oldHTML()+
+  `<div id='bksto'>${storageHTML()}</div>`+oldHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
 function storageHTML(){
   const s=storageSummary(V.est,V.per),m=V.permsg;
@@ -2201,7 +2212,8 @@ function storageHTML(){
 async function refreshStorage(){
   const r=await readStorage(typeof navigator!=='undefined'?navigator.storage:undefined),changed=V.per!==r.persisted;
   V.per=r.persisted;V.est=r.est;V.pcan=r.canPersist;
-  if(V.n==='bk'||changed&&V.n!=='pkg')render()} // PKG-03c: that screen shows none of this, and a redraw would drop a file being picked
+  const box=V.n==='bk'&&!changed?$('#bksto'):null; // a full redraw of the backup screen would drop a file being picked
+  if(box)box.innerHTML=storageHTML();else if(V.n==='bk'||changed&&V.n!=='pkg')render()} // PKG-03c: that screen shows none of this
 async function bkPersist(){
   if(V.perbusy)return;V.perbusy=1;V.permsg=null;render();
   try{const state=await requestPersist(typeof navigator!=='undefined'?navigator.storage:undefined);await refreshStorage();V.permsg={state}}
@@ -2258,7 +2270,7 @@ async function bkMake(){
   const name=bkFileName('backup',now);dlf(name,txt,'application/json');
   S.cfg.lastBackup=noteBackup(now,S.prog);await save();
   V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'};render()}
-// ---- PKG-03c: course packages screen. Reached only by its address (#packages): nothing in the app can show a saved package's lessons yet. ----
+// ---- PKG-03c: course packages screen. Reached only by its address (#packages). PKG-03e: a saved package's lessons can be added to the library. ----
 // State: V.pk (the checked file: {name,r} or {name,bad}), V.pkl (result of list()), V.pkmsg ({ok,t}), V.pkrm (index awaiting a yes), V.pkbusy.
 let pkDb,pkSeq=0;const pkS=()=>pkDb||(pkDb=pkStore(window.indexedDB));
 const pkSize=n=>n<1e6?Math.max(1,Math.round(n/1000))+' KB':(n/1e6).toFixed(1)+' MB';
@@ -2281,7 +2293,7 @@ const pkTop=()=>{const h=$('#app [data-vh]');if(h){h.tabIndex=-1;h.focus()}windo
 function pkHTML(){
   if(V.pkv)return pkViewHTML();
   const p=V.pk,l=V.pkl,off=V.pkbusy||!l?' disabled':''; // no picking until the list has been read: that redraw would drop the file
-  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label and spreadsheet</b> activities can be answered so far; the rest show a text version. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
+  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label and spreadsheet</b> activities can be answered so far; the rest show a text version. “Add course to library” puts a package’s lessons and questions in your library; the activities stay here. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
   if(V.pkmsg)h+=`<p class="${V.pkmsg.ok?'ok':'bd'}">${V.pkmsg.ok?'✔':'✖'} ${esc(V.pkmsg.t)}</p>`;
   if(V.pkbusy)h+=`<p class="mut">Working…</p>`;
   h+=`<div class="row"><label for="pkfile">Add a package (.olib.zip)</label><input type="file" id="pkfile" accept=".zip"${off}></div>`;
@@ -2298,7 +2310,7 @@ function pkHTML(){
   else{
     if(l.damaged)h+=`<p class="bd">✖ ${plr(l.damaged,'saved record is','saved records are')} damaged and not shown.</p>`;
     h+=l.packages.length?l.packages.map((r,n)=>{const who=esc(r.title)+', version '+esc(r.ver);
-      return`<div class="hero"><p><b>${esc(r.title)}</b><br><span class="mut">ID: ${esc(r.cid)} · version ${esc(r.ver)} · ${plr(r.files.length,'file','files')}, ${pkSize(r.files.reduce((a,f)=>a+f.bytes,0))}</span></p>`+(V.pkrm===n?`<p>Remove this package from this device, for every profile?</p><div class="row"><button class="pri" data-a="pkdel" data-id="${n}"${off}>Yes, remove it</button><button data-a="pkcancel"${off}>Keep it</button></div>`:`<div class="row"><button class="pri" data-a="pkview" data-id="${n}" aria-label="Open ${who}"${off}>Open</button><button data-a="pkcopy" data-id="${n}" aria-label="Save a copy of ${who}"${off}>Save a copy</button><button data-a="pkrm" data-id="${n}" aria-label="Remove ${who}"${off}>Remove</button></div>`)+`</div>`}).join(''):`<p class="mut">No packages saved yet.</p>`}
+      return`<div class="hero"><p><b>${esc(r.title)}</b><br><span class="mut">ID: ${esc(r.cid)} · version ${esc(r.ver)} · ${plr(r.files.length,'file','files')}, ${pkSize(r.files.reduce((a,f)=>a+f.bytes,0))}</span></p>`+(V.pkrm===n?`<p>Remove this package from this device, for every profile? A course you added to the library from it stays there.</p><div class="row"><button class="pri" data-a="pkdel" data-id="${n}"${off}>Yes, remove it</button><button data-a="pkcancel"${off}>Keep it</button></div>`:`<div class="row"><button class="pri" data-a="pkview" data-id="${n}" aria-label="Open ${who}"${off}>Open</button><button data-a="pklib" data-id="${n}" aria-label="Add the course from ${who} to the library"${off}>Add course to library</button><button data-a="pkcopy" data-id="${n}" aria-label="Save a copy of ${who}"${off}>Save a copy</button><button data-a="pkrm" data-id="${n}" aria-label="Remove ${who}"${off}>Remove</button></div>`)+`</div>`}).join(''):`<p class="mut">No packages saved yet.</p>`}
   return h+`<div class="row"><label for="pkrest">Restore a saved copy (.json)</label><input type="file" id="pkrest" accept=".json"${off}></div>`}
 const pkShow=()=>{if(V.n==='pkg')render()};
 const pkWorker=()=>typeof Worker==='undefined'?null:new Worker('pk-worker.js');
@@ -2340,6 +2352,12 @@ async function pkAct(a,id){
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       if(V.n!=='pkg')return; // the learner left while it was being read
       V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
+    else if(a==='pklib'&&r){const x=await pkS().get(r.cid,r.ver);
+      if(!x.ok){pkDone(false,pkWhy(x.code));return}
+      const text=pkCourseText(x.entries);if(text===null){pkDone(false,pkWhy('CORRUPT'));return}
+      if(V.n!=='pkg')return; // the learner left while it was being read
+      // The same preview and the same "Add to library" step as a picked .md file: nothing is added here.
+      V.imp={name:r.title+', version '+r.ver,kind:'course',r:parseCourse(text),pkg:true};V.ik='course';V.n='imp';V.pk=null;V.pkbusy=false;render();pkTop();return}
     else if(a==='pkcopy'&&r){const x=await pkS().exportCopy(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       dlf(x.name,x.text,'application/json');pkDone(true,'Copy '+x.name+' prepared. Check that it is in your Downloads folder: the app cannot see whether the save finished.');return}
@@ -2435,7 +2453,7 @@ function render0(){
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='pkg'){a.innerHTML=pkHTML();return}
   if(V.n==='course'&&C()){const c=C();
-    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
+    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov,c.pkg))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
   V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
@@ -2464,7 +2482,7 @@ document.addEventListener('click',async e=>{
   else if(a==='bkmake'){await bkMake()}
   else if(a==='rndis'){V.rnote=null;render()}
   else if(a==='bkper'){await bkPersist()}
-  else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
+  else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();if(V.imp.pkg)c.pkg=true; /* F7 */
     /* T1.6b: only the owner of a course can replace it; another profile importing the same ID gets its own course with a derived ID. */
     const tg=importTarget(S.courses,c,S.active);if(tg.mode==='blocked'){V.imp.cat=c.cat;render();return}
     c.id=tg.id;const i=tg.existing?S.courses.indexOf(tg.existing):-1,o=tg.existing;let note=null;

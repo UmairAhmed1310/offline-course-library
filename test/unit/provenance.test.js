@@ -65,6 +65,12 @@ describe('what is shown', () => {
     assert.match(s, /^According to the course file: AI-generated · reviewed by Subject Reviewer on 2026-11-20 · course version 1\.0/);
     assert.match(s, /The app cannot verify this\.$/);
   });
+  it('F7: for a course added from a package, "reviewed" is shown only as the package\'s unverified claim', () => {
+    const s = provLong(prov(reviewed()), true);
+    assert.match(s, /the package says it was reviewed by Subject Reviewer on 2026-11-20 \(not verified\)/);
+    assert.doesNotMatch(s, /· reviewed by/);
+    assert.equal(provLong(prov(golden), true), provLong(prov(golden)));
+  });
   it('cleans stored values again before showing them', () => {
     assert.equal(provShort({ review_status: '<img src=x>' }), 'Source not stated');
   });

@@ -34,7 +34,7 @@ function pkLayout(p){ // '' when the path is a place the schema allows
  const e=pkExt(p);
  if(s[0]==='activities')return e==='json'?'':'LAYOUT_UNEXPECTED';
  if(s[0]==='sims')return e==='html'?'':'LAYOUT_UNEXPECTED';
- return PK.mime[e]&&e!=='html'?'':'LAYOUT_EXT'}
+ return Object.hasOwn(PK.mime,e)&&e!=='html'?'':'LAYOUT_EXT'}
 function pkText(u8){try{return new TextDecoder('utf-8',{fatal:true}).decode(u8)}catch(e){return null}}
 function pkMagic(e,u){ // does the start of the file look like its extension? (a check, not a guarantee)
  const a=(...b)=>b.every((v,i)=>u[i]===v),s=(o,t)=>t.split('').every((c,i)=>u[o+i]===c.charCodeAt(0));
@@ -102,6 +102,8 @@ function pkValidate(entries){
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
   for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
+  // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
+  if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
   ct.replace(/^\| (mod-[a-z0-9-]+) \| module \| Module (\d+) \|/gm,(_,id,n)=>{mods[id]=+n;return _});
   if(!Object.keys(mods).length)wr('INDEX_NO_MODULES','course.md','No module rows were found in the Library Data index; module links were not checked.');
  }
@@ -120,7 +122,7 @@ function pkValidate(entries){
  R.activities=Object.keys(aSeen);
  // pointer lines: every activity is listed once in course.md, every listed id exists
  if(ct!==null){const ptr={};ct.replace(/^\*Activities:\s*(.+?)\*\s*$/gm,(_,l)=>{l.split(',').map(s=>s.trim()).filter(Boolean).forEach(id=>{ptr[id]=(ptr[id]||0)+1});return _});
-  for(const id of Object.keys(ptr)){if(!aSeen[id])add('POINTER_UNKNOWN','course.md','The pointer line names an activity that is not in the package: '+id.slice(0,50)+'.');else if(ptr[id]>1)add('POINTER_REPEAT','course.md','The pointer lines name '+id+' more than once.')}
+  for(const id of Object.keys(ptr)){if(!Object.hasOwn(aSeen,id))add('POINTER_UNKNOWN','course.md','The pointer line names an activity that is not in the package: '+id.slice(0,50)+'.');else if(ptr[id]>1)add('POINTER_REPEAT','course.md','The pointer lines name '+id+' more than once.')}
   for(const id of R.activities)if(!ptr[id])add('POINTER_MISSING','course.md','Activity '+id+' is not listed in any "*Activities: ...*" line.')}
  // assets: manifest list <-> files under assets/ and sims/
  const sSeen={},sFiles=Object.keys(F).filter(f=>f.indexOf('assets/')===0||f.indexOf('sims/')===0);
@@ -153,8 +155,8 @@ function pkValidate(entries){
  const rj=pkJson(F['resources.json'].data);
  if(rj.err)add('RESOURCES_JSON','resources.json','resources.json is '+rj.err+'.');
  else if(!Array.isArray(rj.v))add('RESOURCES_SHAPE','resources.json','resources.json must be a list.');
- else{const ids={};rj.v.forEach(r=>{if(!r||typeof r!=='object'||!/^res-\d{3}$/.test(r.id)||ids[r.id])add('RESOURCES_ID','resources.json','A resource has a missing, wrong or repeated id.');else ids[r.id]=1;
-  if(r&&r.url&&!/^https:\/\//.test(r.url))add('RESOURCES_URL','resources.json','A resource url must start with https://.');
+ else{const ids={};rj.v.forEach(r=>{if(!r||typeof r!=='object'||typeof r.id!=='string'||!/^res-\d{3}$/.test(r.id)||ids[r.id])add('RESOURCES_ID','resources.json','A resource has a missing, wrong or repeated id.');else ids[r.id]=1;
+  if(r&&r.url&&(typeof r.url!=='string'||!/^https:\/\//.test(r.url)))add('RESOURCES_URL','resources.json','A resource url must start with https://.');
   if(r&&['verified','unverified','unreachable'].indexOf(r.status)<0)add('RESOURCES_STATUS','resources.json','A resource status is not verified, unverified or unreachable.')})}
  if(F['diagnostic.json']){const dj=pkJson(F['diagnostic.json'].data);
   if(dj.err)add('DIAG_JSON','diagnostic.json','diagnostic.json is '+dj.err+'.');
@@ -172,7 +174,7 @@ function pkAct(a,ent,mods,add){
  if(PK.types.indexOf(a.type)<0)bad('ACT_TYPE','Unknown activity type.');else if(a.type!==ent.type)bad('ACT_TYPE','type differs from the manifest entry.');
  if(typeof a.module!=='string'||!/^mod-[a-z0-9-]+$/.test(a.module))bad('ACT_MODULE','module must be a module id.');
  else{if(a.module!==ent.module)bad('ACT_MODULE','module differs from the manifest entry.');
-  if(Object.keys(mods).length){if(!(a.module in mods))bad('ACT_MODULE','module is not in the course index.');else{const b=/^M(\d+)-[A-Z]{2,4}$/.exec(a.bloom);if(b&&+b[1]!==mods[a.module])bad('ACT_BLOOM','The Bloom reference number does not match the module.')}}}
+  if(Object.keys(mods).length){if(!(a.module in mods))bad('ACT_MODULE','module is not in the course index.');else{const b=typeof a.bloom==='string'&&/^M(\d+)-[A-Z]{2,4}$/.exec(a.bloom);if(b&&+b[1]!==mods[a.module])bad('ACT_BLOOM','The Bloom reference number does not match the module.')}}}
  if(typeof a.bloom!=='string'||!/^M[1-9]\d*-[A-Z]{2,4}$/.test(a.bloom))bad('ACT_BLOOM','bloom must look like M3-CUC.');
  if(typeof a.title!=='string'||a.title.length<3||a.title.length>80)bad('ACT_TEXT','title must be 3 to 80 characters.');
  if(typeof a.instructions!=='string'||!a.instructions.trim()||a.instructions.length>400)bad('ACT_TEXT','instructions must be 1 to 400 characters.');
@@ -351,4 +353,4 @@ self.onmessage=async e=>{const m=e.data;
   else throw new Error('BAD_OP');
   self.postMessage({done:r},[...new Set((r.entries||[]).map(x=>x.data&&x.data.buffer).filter(Boolean))])}
  catch(x){self.postMessage({fail:true})}};
-self.postMessage({ready:'4cec5e2b181f5fcd'});
+self.postMessage({ready:'b5091c68f79b5fa4'});

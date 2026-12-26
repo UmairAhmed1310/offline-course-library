@@ -40,9 +40,9 @@ Golden package round-trips byte for byte and survives a reload; conflict, shared
 First version, nothing to migrate. Rollback: revert the commits. Old code never opens `olib-pkg`; on a device where the `#packages` screen was opened the database stays, unused. Save copies of packages first. A later change of layout must raise the database version or the record `v`.
 
 ## The screen (PKG-03c)
-Address `#packages`; there is no menu link until a saved package can be studied. A picked file is checked with `pkOpen` and shown; only "Save to this device" stores it. Saved packages can be copied to a file, restored and removed (with a confirmation). Packages belong to the device, not to a profile.
+Address `#packages`; there is no menu link while the screen is early and before the PKG-11 review. A picked file is checked with `pkOpen` and shown; only "Save to this device" stores it. Saved packages can be copied to a file, restored and removed (with a confirmation). Packages belong to the device, not to a profile.
 
-Not done: studying a package, the signature check, folder import, and the security review that PKG-11 asks for before packages from third parties are used.
+Not done: studying a package's activities as part of its course, the signature check, folder import, and the security review that PKG-11 asks for before packages from third parties are used.
 
 ## Quiz practice (PKG-06a)
 "Open" reads the saved files (hashes checked again) and lists the activities. `quiz`, `match`, `sort`, `categorize`, `chart`, `worksheet`, `label` and `sheet-check` are rendered and marked in the page; every other type shows the PKG-05b text version. The answer key is inside the package, so marking is practice only and proves nothing. A wrong answer does not reveal the right one; a short answer is shown with its model answer for the learner to compare. Nothing is stored. `match`, `sort` and `categorize` (PKG-06b) are answered with one list per item, so no dragging is needed; steps and match choices are listed alphabetically so the file order does not give the answer away, and a key that does not fit the activity marks nothing. `chart` shows its data as a table (bars only when every value is zero or more) and asks its questions; `worksheet` marks number fields, choices and typed words against the key (PKG-06c). `label` shows the package picture (as a `data:` image, so a script inside an SVG cannot run) with numbered parts; `sheet-check` marks typed results and offers the CSV template only when no cell starts like a formula (PKG-06d). Not done: the other renderers, events (RT-03 is not connected), images in questions, the course text of the package.
@@ -59,3 +59,17 @@ Acceptance:
 - Works offline once the service worker (version 3) has saved the file.
 
 Limits: the two time limits are not measured on phones. There is no memory limit: a browser does not let a page set one. Saving, copying and reading back a stored package still run on the page. When the page falls back, it freezes during the check as before. Tested in Chromium only.
+
+## Adding the course to the library (PKG-03e)
+"Add course to library" on a saved package reads the stored files (hashes checked again), decodes `course.md` as a picked file would be, and opens the ordinary course import preview. Nothing is added until "Add to library". The result is an ordinary course: same ownership rule, same replace warnings and safety copy, kept in the normal backup with its source text.
+
+Limits:
+- The package's activities are not linked to the course. They stay on `#packages`, and doing them counts for nothing.
+- `course.md` ends each module with a line naming its activity ids. It shows in the reader as written.
+- Adding an older version over a newer one shows the content differences but does not say it is older.
+- Removing the package does not remove the course.
+- The signature is not checked, and the text is not reviewed by the app.
+- Tested in headless Chromium, desktop and phone size only. Not Firefox, Safari or a real phone.
+- PKG-11 should include this path.
+
+Rollback: revert with the `vercel.json` hash. Courses already added stay and keep working.
