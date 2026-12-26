@@ -77,7 +77,7 @@ describe('constants', () => {
     const { VERSION, CACHE, PREFIX, SHELL } = env.consts;
     assert.ok(Number.isInteger(VERSION) && VERSION >= 2);
     assert.equal(CACHE, PREFIX + 'v' + VERSION);
-    const files = { '/': 'index.html', '/index.html': 'index.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon.svg': 'icon.svg', '/pk-worker.js': 'pk-worker.js' };
+    const files = { '/': 'index.html', '/index.html': 'index.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon.svg': 'icon.svg', '/pk-worker.js': 'pk-worker.js', '/examples/sample-course.md': 'examples/sample-course.md' };
     for (const p of [...SHELL]) assert.ok(files[p] && existsSync(join(root, files[p])), 'shell file missing in repo: ' + p);
   });
   it('index.html still contains the marker the worker looks for (else the app page could never be saved)', () => {
@@ -230,6 +230,6 @@ describe('requests the worker must leave alone', () => {
     untouched(env.fetch('/', { mode: 'navigate', headers: { Authorization: 'Bearer x' } }));
   });
   it('files that are not in the shell list, and shell files with a query string', () => {
-    untouched(env.fetch('/anything.json')); untouched(env.fetch('/examples/sample-course.md')); untouched(env.fetch('/icon.svg?v=2')); untouched(env.fetch('/?update-check')); // RT-07
+    untouched(env.fetch('/anything.json')); untouched(env.fetch('/examples/sample-categories.md')); untouched(env.fetch('/icon.svg?v=2')); untouched(env.fetch('/?update-check')); // RT-07
   });
 });

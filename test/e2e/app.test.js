@@ -258,8 +258,10 @@ test.describe('Offline Course Library E2E', () => {
     await openSampleCourse(page, md);
     await page.click('nav .nav:has-text("Module 1")');
     await page.evaluate(() => window.scrollTo(0, 1500));
-    const before = await page.evaluate(() => window.scrollY);
-    expect(before).toBeGreaterThan(1000);
+    // Where the reader is: the scroll offset, and where the article sits on screen.
+    const where = () => page.evaluate(() => ({ y: window.scrollY, top: document.querySelector('#mdc').getBoundingClientRect().top }));
+    const before = await where();
+    expect(before.y).toBeGreaterThan(1000);
 
     // A search with no match anywhere must not move the page
     await page.evaluate(() => {
@@ -269,7 +271,10 @@ test.describe('Offline Course Library E2E', () => {
     });
     await page.waitForTimeout(400);
     await expect(page.locator('#fc')).toContainText('none on this page');
-    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    // On a narrow screen the match counter can add a line above the text. The browser may then raise scrollY by
+    // the same amount so the text stays put, so either the offset or the text's position must be unchanged.
+    const after = await where();
+    expect(Math.min(Math.abs(after.y - before.y), Math.abs(after.top - before.top))).toBeLessThan(2);
   });
 
   test('find in course updates the article, the nav counters and the match counter', async ({ page }) => {

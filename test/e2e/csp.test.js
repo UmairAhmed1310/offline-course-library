@@ -40,7 +40,7 @@ test.describe('Content-Security-Policy (T1.16)', () => {
   test('the page really gets the policy', async ({ page }) => {
     const res = await page.request.get('http://localhost:8080/');
     expect(res.headers()['content-security-policy']).toBeUndefined(); // the plain server sends none: the route adds it
-    const h = await page.evaluate(async () => (await fetch('/')).headers.get('content-security-policy'));
+    const h = await page.evaluate(async () => (await fetch('/?header-check')).headers.get('content-security-policy')); // a query string: the service worker leaves it alone
     expect(h).toContain("default-src 'none'");
   });
 

@@ -15,7 +15,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
 <style>
-:root{--bg:#f6f7f9;--fg:#1b2430;--mut:#5b6675;--card:#fff;--line:#d5dae1;--ac:#1f5fbf;--ok:#1d7a3e;--wn:#8a5a00;--bd:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#f6f7f9;--fg:#1b2430;--mut:#5b6675;--card:#fff;--line:#d5dae1;--ac:#1f5fbf;--ok:#1d7a3e;--ok-bg:#1e7a4a;--wn:#8a5a00;--bd:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161c;--fg:#e6eaf0;--mut:#9aa5b4;--card:#1a2029;--line:#2e3744;--ac:#2a5fb8;--ok:#4ade80;--ok-bg:#1e7a4a;--wn:#b8860b;--bd:#f0867d;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#12161c;--fg:#e6eaf0;--mut:#9aa5b4;--card:#1a2029;--line:#2e3744;--ac:#2a5fb8;--ok:#4ade80;--ok-bg:#1e7a4a;--wn:#b8860b;--bd:#f0867d;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -37,6 +37,7 @@ textarea{width:100%}
 #err{position:fixed;left:.5rem;right:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom,0px));z-index:20;max-width:44rem;margin:0 auto;background:var(--card);color:var(--fg);border:2px solid var(--bd);border-radius:10px;padding:.5rem .9rem;box-shadow:0 2px 10px rgba(0,0,0,.25)}#err p{margin:.25rem 0}
 .card{display:block;width:100%;text-align:left;margin:.5rem 0;padding:.8rem 1rem}
 .card b{display:block;font-size:1.05rem}
+.card span{display:block}.card .go{display:inline-block;margin-top:.4rem;font-weight:700;text-decoration:underline}.cardw{margin:.5rem 0}.cardw .card{margin:0}.cardw details{padding:0 1rem}.cardw summary{min-height:2.75rem;line-height:2.75rem;cursor:pointer}
 .bar{display:block;height:8px;background:var(--line);border-radius:4px;margin:.5rem 0 .3rem;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok)}
 .split{display:grid;grid-template-columns:15rem 1fr;gap:1.2rem;margin-top:.6rem}
@@ -47,7 +48,7 @@ table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;marg
 th,td{border:1px solid var(--line);padding:.35rem .55rem;text-align:left;vertical-align:top}
 pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);padding:.7rem;border-radius:6px}
 code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
-fieldset{border:1px solid var(--line);border-radius:8px;margin:.8rem 0;padding:.6rem .9rem;background:var(--card)}
+fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;margin:.8rem 0;padding:.6rem .9rem;background:var(--card)}
 legend{font-weight:600;padding:0 .3rem;max-width:100%}
 label{display:block;padding:.3rem 0}
 .ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}
@@ -183,8 +184,10 @@ function parseCourse(t){
   if(lib.alias&&slug(lib.alias)===lib.alias&&lib.alias!==course.id)course.alias=lib.alias;
   return{rep,course};
 }
+/* T1.8b: the whole answer must be a number, optionally followed by the key's unit. "32abc" or "1 000" is unreadable (null), not 32 or 1. */
+function readNum(r,unit){const m=String(r||'').replace(/,/g,'').trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(.*)$/i);if(!m)return null;return m[2]&&m[2].toLowerCase()!==String(unit||'').toLowerCase()?null:+m[1]}
 function grade(q,r){
-  if(q.type==='numeric'){const v=parseFloat(String(r||'').replace(/,/g,''));return isNaN(v)?null:Math.abs(v-q.val)<=q.tol+1e-9}
+  if(q.type==='numeric'){const v=readNum(r,q.unit);return v===null?null:Math.abs(v-q.val)<=q.tol+1e-9}
   const a=[].concat(r||[]);if(!a.length)return null;
   return a.slice().sort().join()===q.key.slice().sort().join();
 }
@@ -2007,14 +2010,41 @@ function bar(){
   <button data-a="nav" data-id="lib" class="${V.n==='lib'||V.n==='course'?'on':''}">Library</button><button data-a="nav" data-id="imp" class="${V.n==='imp'?'on':''}">Import</button><button data-a='nav' data-id='help' class='${V.n==='help'?'on':''}'>Help</button><button data-a='nav' data-id='exp' class='${V.n==='exp'?'on':''}'>Export</button><button data-a='nav' data-id='bk' class='${V.n==='bk'?'on':''}'>Backup</button><button data-a='nav' data-id='hist' data-help='history' class='${V.n==='hist'?'on':''}'>History</button><button data-a='nav' data-id='ach' data-help='achievements' class='${V.n==='ach'?'on':''}'>Achievements</button>`;
 }
 function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;return m.length?Math.round(100*m.filter(s=>d[s.id]).length/m.length):0}
+// T2.4: where a card stands. sid = where "Continue" opens; null keeps the usual start.
+function cardInfo(c){
+  const cp=CP(c.id),m=mods(c),lp=cp.lastPos,nd=m.filter(s=>cp.done[s.id]).length,nx=m.find(s=>!cp.done[s.id]&&unl(c,s));
+  const st=m.length&&nd===m.length?'done':lp||nd?'going':'new',at=st==='going'?(lp&&c.secs.find(s=>s.id===lp.sid&&unl(c,s)))||nx:null;
+  return{st,sid:at?at.id:null,next:st==='done'?null:at||nx||null,t:lp&&lp.t||0}}
+function cardHTML(c){
+  const i=cardInfo(c),p=pct(c),n=mods(c).length;
+  return`<div class="cardw"><button class="card" data-a="open" data-id="${esc(c.id)}"${i.sid?` data-sid="${esc(i.sid)}"`:''}><b>${esc(c.title)}</b><span class="mut">${esc(dl(c).split(' (')[0])} · About ${c.hours||'?'} hours</span><span class="bar"><i style="width:${p}%"></i></span><span class="mut">${p}% of modules done</span>${i.next?`<span class="nx">Next: ${esc(i.next.title)}</span>`:''}<span class="go">${{new:'Start',going:'Continue',done:'Review'}[i.st]}</span></button><details><summary>Details<span class="sr"> for ${esc(c.title)}</span></summary><p class="mut">${esc(dl(c))} · ${plr(n,'module','modules')} · ${plr(c.qs.length,'question','questions')} · ⭐ ${starsOf(c)}/${n*3}${c.vis==='private'?' · 🔒 Hidden on this device':''}${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</p><p class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></p></details></div>`}
+// Filter and sort appear from two courses up; with fewer they are ignored, so nothing can stay hidden.
+function libToolsHTML(){
+  const cs=S.courses.filter(vis);if(cs.length<2)return'';
+  const sel=(id,label,cur,list)=>`<label class="mut">${label} <select id="${id}">${list.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const cats=[...new Set(cs.map(c=>catPath(c.cat)))].sort();if(!cats.includes(V.fcat))V.fcat='';
+  return`<div class="row">${sel('fst','Show',V.fst||'',[['','All'],['new','Not started'],['going','In progress'],['done','Completed']])}${sel('fcat','Category',V.fcat,[['','All categories'],...cats.map(k=>[k,k])])}${sel('fso','Sort',V.fso||'',[['','By category'],['recent','Recently studied'],['title','Title']])}</div>`}
 function listHTML(){
-  const q=V.q.toLowerCase();
-  const cs=S.courses.filter(vis).filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q));
-  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search.':'The library is empty. Open Import and choose a course .md file.')+'</p>';
+  const q=V.q.toLowerCase(),all=S.courses.filter(vis),on=all.length>1;
+  const cs=all.filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q))
+    .filter(c=>!on||((!V.fst||cardInfo(c).st===V.fst)&&(!V.fcat||catPath(c.cat)===V.fcat)));
+  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search or filters.':'The library is empty. Open Import and choose a course .md file.')+'</p>'+(S.courses.length?'':sampleHTML());
+  if(on&&V.fso)return cs.slice().sort(V.fso==='title'?(x,y)=>x.title.localeCompare(y.title):(x,y)=>cardInfo(y).t-cardInfo(x).t).map(cardHTML).join('');
   const by={};cs.forEach(c=>(by[catPath(c.cat)]??=[]).push(c));
-  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(c=>`<button class="card" data-a="open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="mut">About ${c.hours||'?'} hours · ${c.secs.filter(s=>s.kind==='module').length} modules · ${c.qs.length} questions</span><span class="bar"><i style="width:${pct(c)}%"></i></span><span class="mut">${pct(c)}% of modules done · ⭐ ${starsOf(c)}/${mods(c).length*3} · ${dl(c)} ${c.vis==='private'?' · 🔒 Hidden on this device':''} ${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</span><span class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></span></button>`).join('')).join('');
+  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(cardHTML).join('')).join('');
 }
 function readHTML(c){return readNew(c)}
+// T2.8: one tap adds the sample course to an empty library. It never replaces a course: it adds only while there is none.
+const SAMPLE='/examples/sample-course.md';
+function sampleHTML(){return`<p><button class='pri' data-a='sample'>Try the sample course</button></p>`+(V.smsg?`<p class='bd'>${esc(V.smsg)}</p>`:'')}
+async function addSample(){
+  if(V.sbusy||S.courses.length)return;V.sbusy=true;V.smsg='';
+  try{
+    const res=await fetch(SAMPLE);if(!res.ok)throw 0;
+    const r=parseCourse(await res.text()),c=r.course;if(!c||r.rep.errors.length)throw 0;
+    if(!S.courses.length){c.cat=(c.cat||'Uncategorized').slice(0,60);c.imported=Date.now();c.owner=S.active;c.vis='public';delete S.gone[c.id];S.courses.push(c);V.rsaved=await save()}
+  }catch(err){V.smsg='The sample course could not be loaded. Connect to the internet and try again.';say(V.smsg)}
+  V.sbusy=false;render()}
 const TN=new Map();
 const tnodes=s=>{if(!TN.has(s)){const d=document.createElement('div');d.innerHTML='<h2>'+esc(s.title)+'</h2>'+md(s.md);const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode())o.push(w.currentNode.data.toLowerCase());TN.set(s,o)}return TN.get(s)};
 const cnt=(s,f)=>f?tnodes(s).reduce((a,t)=>a+t.split(f.toLowerCase()).length-1,0):0;
@@ -2087,15 +2117,20 @@ function formHTML(c){
   const sf=c.self||[];
   if(!c.qs.length&&!sf.length)return'<p class="mut">This course has no practice questions.</p>';
   /* T1.3b: scored questions first, then the self-check ones in their own section; same fieldset for both. */
+  /* T2.7: optional one-question view. Every field stays in the form, so drafts and scoring are unchanged. */
+  const all=c.qs.concat(sf),one=V.one&&all.length>1,cur=all[Math.max(0,Math.min(all.length-1,(V.run&&V.run.qi)||0))],at=all.indexOf(cur);
   const fs=qs=>qs.map(q=>{
     const own=Object.keys(q.opts).length>=4&&(q.type==='mcq'||q.type==='select-two'),d=c.d||{};
-    return`<fieldset><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('');
-  return`<p class="mut">${c.qs.length} ${c.qs.length===1?'question is':'questions are'} scored by rules.${sf.length?' '+sf.length+' self-check '+(sf.length===1?'question follows':'questions follow')+' (not scored).':''} Select-two questions need both answers.</p>`+fs(c.qs)+(sf.length?`<h3 id="selfh">Self-check (not scored)</h3><p class="mut">Answer in your own words. After you submit you can compare your answer with the model answer. These questions never change your score and can be left empty.</p>`+fs(sf):'')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
+    return`<fieldset${one?(q===cur?` tabindex='-1' data-cur`:' hidden'):''}><legend>Q${q.n}. ${inl(q.stem)}</legend>`+(q.type==='numeric'?`<input name="q${q.n}" inputmode="decimal" aria-label="Answer" value="${esc(d[q.n]||'')}" placeholder="Number${q.unit?' ('+esc(q.unit)+')':''}">`:own?Object.entries(q.opts).map(([l,t])=>`<label><input type="${q.type==='select-two'?'checkbox':'radio'}" name="q${q.n}" value="${l}"${(d[q.n]||[]).includes(l)?' checked':''}> <b>${l}.</b> ${inl(t)}</label>`).join(''):`<textarea name="q${q.n}" rows="3" aria-label="Your answer" placeholder="Write your answer (self-check, not scored)">${esc(d[q.n]||'')}</textarea>`)+'</fieldset>'}).join('');
+  return`<p class="mut">${c.qs.length} ${c.qs.length===1?'question is':'questions are'} scored by rules.${sf.length?' '+sf.length+' self-check '+(sf.length===1?'question follows':'questions follow')+' (not scored).':''} Select-two questions need both answers.</p>`+(all.length>1?`<p><button data-a='one' class='${one?'pri':''}' aria-pressed='${!!one}'>One question at a time</button></p>`:'')+fs(c.qs)+(sf.length?`<h3 id="selfh"${one&&at<c.qs.length?' hidden':''}>Self-check (not scored)</h3><p class="mut"${one&&at<c.qs.length?' hidden':''}>Answer in your own words. After you submit you can compare your answer with the model answer. These questions never change your score and can be left empty.</p>`+fs(sf):'')+(one?`<div class="row"><button data-a='qstep' data-id='-1'${at?'':' disabled'}>Previous</button><span>Question ${at+1} of ${all.length}</span><button data-a='qstep' data-id='1'${at<all.length-1?'':' disabled'}>Next</button></div>`:'')+(c.conf&&c.conf.length?`<div class="hero" id="conf" role="alert" tabindex="-1"><p>${c.conf.length} unanswered. Submit anyway or go back?</p><p class="mut">Not answered yet: ${c.conf.map(n=>'Q'+n).join(', ')}.</p><div class="row"><button class="pri" data-a="submit" data-id="force">Submit anyway</button><button data-a="sback">Go back</button></div></div>`:'<button class="pri" data-a="submit">Submit answers</button>');
 }
+/* T2.6: the lesson a question belongs to (same matching as pool()), as a button. None when the course has no such module or it is still locked. */
+function lessonBtn(c,q){const m=mods(c).find(m=>pool(c,m).some(x=>x.n===q.n));return m&&unl(c,m)?`<br><button data-a='sec' data-id='${esc(m.id)}'>Review: ${esc(m.title)}</button>`:''}
 function resHTML(c,r){
   const dm=Object.entries(r.dom).map(([d,[g,m]])=>`<tr><td>${esc(d)}</td><td>${g} / ${m}</td></tr>`).join('');
   return`${banner(r)}<h2>Score: ${r.got} / ${r.max}</h2><p class="mut">Judge: rules. Self-check items are not included.${r.miss.some(q=>q.na)?' '+r.miss.filter(q=>q.na).length+' not answered (scored as incorrect).':''}</p><table><tr><th>Domain</th><th>Correct</th></tr>${dm}</table>`+
-  (r.miss.length?'<h3>To review</h3>'+r.miss.map(q=>`<p><b>Q${q.n}</b> — ${q.na?(q.given?'Not answered (“'+esc(q.given)+'” is not a number)':'Not answered'):'your answer: '+esc(q.given||'none')}. Correct: ${esc(q.ans)}.<br>${inl(q.why)}</p>`).join(''):'<p class="ok">Every scored answer was correct.</p>')+
+  (r.miss.length?'<h3>To review</h3>'+r.miss.map(q=>`<p><b>Q${q.n}.</b> ${inl(q.stem)}<br>${q.na?(q.given?'Not answered (“'+esc(q.given)+'” is not a number)':'Not answered'):'your answer: '+esc(q.given||'none')}. Correct: ${esc(q.ans)}.<br>${inl(q.why)}${lessonBtn(c,q)}</p>`).join(''):'<p class="ok">Every scored answer was correct.</p>')+
+  (r.hit.length?`<details class='hits'><summary>Why your correct answers are right (${r.hit.length})</summary>${r.hit.map(q=>`<p><b>Q${q.n}.</b> ${inl(q.stem)}<br>Your answer: ${esc(q.given)}.<br>${q.why?inl(q.why):'<i>No explanation in this course.</i>'}</p>`).join('')}</details>`:'')+
   (r.self.length?'<h3>Self-check items (not scored)</h3><p class="mut">Compare your own answer with the model answer. These items do not change your score.</p>'+r.self.map(q=>{const m=selfModel(q);return`<details><summary>Q${q.n}: ${inl(q.stem)}</summary><p><b>Your answer:</b> ${q.given?esc(q.given):'<i>none written</i>'}</p><p><b>Model answer or criteria:</b> ${m.lead||m.why?(m.lead?inl(m.lead)+(m.why?'. ':''):'')+(m.why?inl(m.why):''):'<i>none given in the course</i>'}</p></details>`}).join(''):'')+
   '<p><button data-a="again">Try again</button></p>';
 }
@@ -2454,7 +2489,7 @@ function render0(){
   if(V.n==='pkg'){a.innerHTML=pkHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov,c.pkg))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}">${libToolsHTML()}<div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
@@ -2467,7 +2502,7 @@ document.addEventListener('click',async e=>{
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
-  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,true))save();render()}
+  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
   else if(a==='resume'){const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(r){V.n='course';V.cid=r.c.id;V.tab='read';V.sid=r.s.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;render()}}
@@ -2480,6 +2515,7 @@ document.addEventListener('click',async e=>{
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
   else if(a==='bkmake'){await bkMake()}
+  else if(a==='sample'){await addSample()}
   else if(a==='rndis'){V.rnote=null;render()}
   else if(a==='bkper'){await bkPersist()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();if(V.imp.pkg)c.pkg=true; /* F7 */
@@ -2495,12 +2531,14 @@ document.addEventListener('click',async e=>{
         note={safety:bkFileName('safety',Date.now())};dlf(note.safety,JSON.stringify(sb.backup),'application/json')}
       const out={},n=d.needsChoice?applyReimport(S.prog,o.id,d,ch,o.owner,wide,out):0;note=note||{};note.title=c.title;note.n=n;note.ch=ch;note.reset=out.reset||0;note.kept=out.kept||0;note.rel=d.needsChoice&&n>0;
       c.owner=o.owner;c.vis=o.vis;c.salt=o.salt;c.ph=o.ph}else{c.owner=S.active;c.vis='public'}delete S.gone[c.id];i>=0?S.courses[i]=c:S.courses.push(c);V.rnote=note&&note.rel?note:null;V.rsaved=await save();V.imp=null;V.n='lib';render()}
-  else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
-  else if(a==='submit'){const c=C(),r={got:0,max:0,dom:{},miss:[],self:[]};
+  else if(a==='one'){V.one=!V.one;render();const b=$('[data-a="one"]');if(b)b.focus()}
+  else if(a==='qstep'){const n=document.querySelectorAll('#app fieldset').length;V.run.qi=Math.max(0,Math.min(n-1,(V.run.qi||0)+ +id));render();const f=$('#app fieldset[data-cur]');if(f)f.focus()}
+  else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;if(n)V.run.qi=V.run.qs.findIndex(q=>q.n===n);render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
+  else if(a==='submit'){const c=C(),r={got:0,max:0,dom:{},miss:[],hit:[],self:[]};
     if(id!=='force'){const un=V.run.qs.filter(q=>{const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];return grade(q,q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value))===null}).map(q=>q.n);if(un.length){V.run.conf=un;render();const e=$('#conf');if(e){e.scrollIntoView({block:'center'});e.focus()}return}}
     V.run.qs.forEach(q=>{
       const els=[...document.querySelectorAll(`[name="q${q.n}"]`)],val=q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value);
-      const ok=grade(q,val),d=(r.dom[q.dom||'General']??=[0,0]);r.max++;d[1]++;if(ok){r.got++;d[0]++}else r.miss.push({...q,given:Array.isArray(val)?val.join(', '):val,na:ok===null})});
+      const ok=grade(q,val),d=(r.dom[q.dom||'General']??=[0,0]);r.max++;d[1]++;const given=Array.isArray(val)?val.join(', '):val;if(ok){r.got++;d[0]++;r.hit.push({...q,given})}else r.miss.push({...q,given,na:ok===null})});
     const cp=CP(c.id),p=r.max?Math.round(100*r.got/r.max):0;r.pct=p;r.scope=V.run.scope;
     /* T1.3b: self-check items are shown back after the scored result and never counted: r.max, r.got, r.dom, r.miss, cp.rec and cp.att stay scored-only. Their ids join the existing cp.seen so the next run offers other ones first. */
     r.self=(V.run.self||[]).map(q=>({...q,given:selfGiven(q)}));
@@ -2549,6 +2587,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
   saveDraft(e.target);
   if(e.target.id==='pkfile'||e.target.id==='pkrest'){const f=e.target.files[0];if(f)await(e.target.id==='pkfile'?pkPick(f):pkRestore(f));return}
+  if(['fst','fcat','fso'].includes(e.target.id)){V[e.target.id]=e.target.value;$('#list').innerHTML=listHTML();return}
   if(e.target.id==='ik'){V.ik=e.target.value;V.imp=null;render()}
   else if(e.target.id==='lk'){S.cfg.lock=e.target.checked;await save();render()}
   else if(e.target.id==='pf'){S.active=e.target.value;await save();render()}

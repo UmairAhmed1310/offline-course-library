@@ -65,7 +65,7 @@ test.describe('Self-check items (T1.3b)', () => {
     await page.click('[data-a="submit"]');
     await expect(page.locator('#app')).toContainText('Score: 1 / 1');
     await expect(page.locator('#app')).toContainText('Self-check items (not scored)');
-    const d = page.locator('#app details');
+    const d = page.locator('#app details:not(.hits)'); // T2.6 adds a second fold-out for correct answers
     await expect(d).toHaveCount(1);
     await d.locator('summary').click();
     await expect(d).toContainText('Your answer: Because <b>ink</b> subtracts light');   // escaped, shown as text
