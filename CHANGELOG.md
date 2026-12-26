@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
 
 ### Added
+- PKG-11: security review of adding a package's course (PKG-03e), recorded in `docs/THREAT-MODEL-packages.md` with two low findings (F6, F7). No app code changed.
 - PKG-11 (first pass): adversarial tests of the package checks and `docs/THREAT-MODEL-packages.md`, with five open findings (F1 to F5). No app code changed; the security review is not signed off.
 - Add a saved package's course to the library (PKG-03e): on `#packages`, “Add course to library” opens the package's `course.md` in the normal import preview; nothing is added until you confirm, and ownership, replace warnings and backup work as for a `.md` file. Activities are not linked to the course; the signature is not checked. No new stored field or migration. Rollback: revert with the `vercel.json` hash (courses already added stay, as ordinary courses). High tier: importer of untrusted content.
 - CI: a `Backend Tests (Node)` job runs `npm ci && npm test` in `backend/` on pull requests and pushes to main (read-only token, actions pinned to commit ids, 15 minute limit). It is not part of `Notify` and not a required check.

@@ -166,6 +166,11 @@ describe('open findings', () => {
       assert.ok(codes(pkValidate(await withAsset('sims/evil.html', enc(text)))).includes('SIM_UNSAFE'));
     });
   }
+  it('F6: a course heading that differs from the manifest title is refused', { todo: 'PKG-11 F6' }, () => {
+    const es = golden();
+    const text = dec(es.find((e) => e.path === 'course.md').data).replace(/^# .*$/m, '# Another Course');
+    assert.equal(pkValidate(put(es, 'course.md', enc(text))).ok, false);
+  });
   it('F5: a pointer line naming "constructor" is refused', () => {
     const es = golden();
     const text = dec(es.find((e) => e.path === 'course.md').data) + '\n*Activities: constructor*\n';

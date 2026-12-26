@@ -1,7 +1,7 @@
 # Threat model: course packages (PKG-11, first pass)
 
 Status: **prepared for review, not signed off.** The owner and the security reviewer decide. Until then, do not use packages from third parties.
-Checked against `main` 8dcc243 plus the F1, F2 and F5 fixes, including the PKG-06a to 06d practice renderers. PKG-03e (claimed: add a package's course to the library) is **not covered**.
+Checked against `main` a12a6b7 plus the PKG-03e delivery and the F1, F2 and F5 fixes. PKG-03e (add a saved package's course to the library) is covered below.
 
 ## What is protected
 Learner progress and courses on the device; the app page itself; the device's storage space.
@@ -30,8 +30,13 @@ Someone who gives a learner a package file or a saved copy, or edits one on the 
 |---|---|---|---|
 | F3 | Low today | The SVG scan is a list of patterns and can be passed: handler after `/`, namespaced script, encoded `javascript:`, outside style or image links. | The merged renderer shows pictures only through `<img>`, where scripts and outside links do not run. Keep that rule: never inline or as its own page. |
 | F4 | High before simulations run, none today | The simulation scan can be passed. No screen runs simulations. | PKG-07 must rely on a sandboxed frame without same-origin access plus a strict content policy, not on the scan. A frame can still navigate itself: test that. |
+| F6 | Low | The `# heading` of `course.md` need not match the manifest title, and the heading decides the library ID. A package listed under one name can therefore update a different course of the same learner. The preview warns and names that course before anything changes. | In `pkValidate`, require the heading to equal the manifest title. |
+| F7 | Low | A package can state that its course was reviewed, with any reviewer name, exactly as an imported `.md` file can. Nothing is signed. | Show such a claim from a package as unverified, until signatures are checked. |
 
 The scans are a warning layer. They must not be described as making a package safe.
+
+## Adding a package's course (PKG-03e)
+The course text takes the same path as a picked `.md` file: parser, preview, confirmation. Nothing is added before the learner confirms, and another profile's course is not changed. Hostile markup inserted at every line of the golden `course.md` (2691 variants) never made the parser throw, and no script, image or event handler reached the rendered sections. That was a pattern check in Node, not a proof. Findings: F6, F7.
 
 ## Known gaps, already recorded elsewhere
 Signature not checked; packages are not in the Backup screen; the hash check does not detect someone editing the local database.
@@ -41,6 +46,6 @@ Any browser but the test runtime (Node), memory or time limits on a phone, image
 
 ## Before third-party packages
 1. Review the F1, F2 and F5 fixes.
-2. Extend this review to PKG-03e when it is delivered.
+2. Fix or accept F6 and F7.
 3. Signature check wired.
 4. Sign-off by the owner and the security reviewer.
