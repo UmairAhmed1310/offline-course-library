@@ -126,3 +126,19 @@ Acceptance:
 - History of another account is not merged.
 
 Limits: state is saved first and history second, so a failure between them leaves history behind (the screen names the profiles). Profiles are matched by id, as progress is. A backup file is capped at 50 million characters and large histories count towards it. The course re-import safety copy and the recovery screen have no browser test for history.
+
+## Recording from the study screens (RT-03b)
+
+This replaces the earlier "nothing calls it yet" for the store.
+
+| Action | Event | Outcome, mode |
+| --- | --- | --- |
+| Recap test submitted | `assessment_completed`, module id | `correct` at 80% or more, else `incorrect`; `assessment` |
+| Module passed for the first time | `lesson_completed`, module id | `completed` |
+| Practice test submitted | `assessment_completed` | `completed`; `practice` |
+| Diagnostic submitted | `assessment_completed`, `diagnostic` | `completed`; `assessment` |
+| Flashcard review finished | `activity_completed`, module id | `completed`; `review` |
+
+No answers or scores are stored in events. Package practice is not recorded (its screen says nothing is saved). No event is marked to be sent, so turning sync on later never uploads this history. A failure to record never stops studying, and that event is lost.
+
+Limits: no screen shows or deletes history; a course reset or removal keeps it; only clearing the site data removes it. Events are written after progress, so closing the page in between loses them.
