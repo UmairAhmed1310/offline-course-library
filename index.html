@@ -1555,6 +1555,11 @@ const PKW={TIMEOUT:'Checking took too long and was stopped. Nothing was saved.',
  NOT_FOUND:'That package is no longer saved on this device.',CORRUPT:'The data is damaged.',QUOTA:'There is not enough storage space in this browser.',NO_STORAGE:'This browser is not allowing storage, so packages cannot be saved.',
  NOT_A_COPY:'This is not a package copy made by this app.',NEWER:'This copy was made by a newer version of the app.',TOO_BIG:'This file is too large.',INVALID:'The package inside this copy did not pass the checks.',FAILED:'It did not work. Nothing was changed.'};
 const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.FAILED;
+/* PKG-03e: the course text of a verified or re-read package, decoded the same way as a picked .md file. Pure. null if there is none.
+   The text is untrusted, exactly like any imported .md file: it goes through parseCourse and the import preview. */
+function pkCourseText(entries){
+ const e=Array.isArray(entries)?entries.find(x=>x&&!x.dir&&x.path==='course.md'&&x.data):null;
+ return e?new TextDecoder().decode(e.data):null}
 /* ---- RT-07: is the published page running different app code from this one? False whenever it cannot tell. ---- */
 function appStale(mine,page){
  if(typeof mine!=='string'||mine.indexOf('/*CORE*/')<0||typeof page!=='string'||page.indexOf('id="app"')<0)return false; // not this app's page: a portal, an error
@@ -2130,7 +2135,9 @@ function impNew(){
       }
     }else{
       const r=p.r.rep;
-      h+=`<h3>Check result for ${esc(p.name)}</h3><ul>`;
+      h+=`<h3${p.pkg?' data-vh':''}>Check result for ${esc(p.name)}</h3>`;
+      if(p.pkg)h+=`<p class="mut">From a package saved on this device. The publisher signature is not checked. Only the lessons and questions are added; its activities stay on the Course packages screen.</p>`;
+      h+='<ul>';
       h+=r.errors.map(x=>`<li class='bd'>✖ Blocked: ${esc(x)}</li>`).join('');
       h+=r.warns.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('');
       const tg=k==='course'&&!r.errors.length&&p.r.course?importTarget(S.courses,p.r.course,S.active):null,old=tg?tg.existing:null;
@@ -2258,7 +2265,7 @@ async function bkMake(){
   const name=bkFileName('backup',now);dlf(name,txt,'application/json');
   S.cfg.lastBackup=noteBackup(now,S.prog);await save();
   V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'};render()}
-// ---- PKG-03c: course packages screen. Reached only by its address (#packages): nothing in the app can show a saved package's lessons yet. ----
+// ---- PKG-03c: course packages screen. Reached only by its address (#packages). PKG-03e: a saved package's lessons can be added to the library. ----
 // State: V.pk (the checked file: {name,r} or {name,bad}), V.pkl (result of list()), V.pkmsg ({ok,t}), V.pkrm (index awaiting a yes), V.pkbusy.
 let pkDb,pkSeq=0;const pkS=()=>pkDb||(pkDb=pkStore(window.indexedDB));
 const pkSize=n=>n<1e6?Math.max(1,Math.round(n/1000))+' KB':(n/1e6).toFixed(1)+' MB';
@@ -2281,7 +2288,7 @@ const pkTop=()=>{const h=$('#app [data-vh]');if(h){h.tabIndex=-1;h.focus()}windo
 function pkHTML(){
   if(V.pkv)return pkViewHTML();
   const p=V.pk,l=V.pkl,off=V.pkbusy||!l?' disabled':''; // no picking until the list has been read: that redraw would drop the file
-  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label and spreadsheet</b> activities can be answered so far; the rest show a text version. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
+  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label and spreadsheet</b> activities can be answered so far; the rest show a text version. “Add course to library” puts a package’s lessons and questions in your library; the activities stay here. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
   if(V.pkmsg)h+=`<p class="${V.pkmsg.ok?'ok':'bd'}">${V.pkmsg.ok?'✔':'✖'} ${esc(V.pkmsg.t)}</p>`;
   if(V.pkbusy)h+=`<p class="mut">Working…</p>`;
   h+=`<div class="row"><label for="pkfile">Add a package (.olib.zip)</label><input type="file" id="pkfile" accept=".zip"${off}></div>`;
@@ -2298,7 +2305,7 @@ function pkHTML(){
   else{
     if(l.damaged)h+=`<p class="bd">✖ ${plr(l.damaged,'saved record is','saved records are')} damaged and not shown.</p>`;
     h+=l.packages.length?l.packages.map((r,n)=>{const who=esc(r.title)+', version '+esc(r.ver);
-      return`<div class="hero"><p><b>${esc(r.title)}</b><br><span class="mut">ID: ${esc(r.cid)} · version ${esc(r.ver)} · ${plr(r.files.length,'file','files')}, ${pkSize(r.files.reduce((a,f)=>a+f.bytes,0))}</span></p>`+(V.pkrm===n?`<p>Remove this package from this device, for every profile?</p><div class="row"><button class="pri" data-a="pkdel" data-id="${n}"${off}>Yes, remove it</button><button data-a="pkcancel"${off}>Keep it</button></div>`:`<div class="row"><button class="pri" data-a="pkview" data-id="${n}" aria-label="Open ${who}"${off}>Open</button><button data-a="pkcopy" data-id="${n}" aria-label="Save a copy of ${who}"${off}>Save a copy</button><button data-a="pkrm" data-id="${n}" aria-label="Remove ${who}"${off}>Remove</button></div>`)+`</div>`}).join(''):`<p class="mut">No packages saved yet.</p>`}
+      return`<div class="hero"><p><b>${esc(r.title)}</b><br><span class="mut">ID: ${esc(r.cid)} · version ${esc(r.ver)} · ${plr(r.files.length,'file','files')}, ${pkSize(r.files.reduce((a,f)=>a+f.bytes,0))}</span></p>`+(V.pkrm===n?`<p>Remove this package from this device, for every profile? A course you added to the library from it stays there.</p><div class="row"><button class="pri" data-a="pkdel" data-id="${n}"${off}>Yes, remove it</button><button data-a="pkcancel"${off}>Keep it</button></div>`:`<div class="row"><button class="pri" data-a="pkview" data-id="${n}" aria-label="Open ${who}"${off}>Open</button><button data-a="pklib" data-id="${n}" aria-label="Add the course from ${who} to the library"${off}>Add course to library</button><button data-a="pkcopy" data-id="${n}" aria-label="Save a copy of ${who}"${off}>Save a copy</button><button data-a="pkrm" data-id="${n}" aria-label="Remove ${who}"${off}>Remove</button></div>`)+`</div>`}).join(''):`<p class="mut">No packages saved yet.</p>`}
   return h+`<div class="row"><label for="pkrest">Restore a saved copy (.json)</label><input type="file" id="pkrest" accept=".json"${off}></div>`}
 const pkShow=()=>{if(V.n==='pkg')render()};
 const pkWorker=()=>typeof Worker==='undefined'?null:new Worker('pk-worker.js');
@@ -2340,6 +2347,12 @@ async function pkAct(a,id){
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       if(V.n!=='pkg')return; // the learner left while it was being read
       V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
+    else if(a==='pklib'&&r){const x=await pkS().get(r.cid,r.ver);
+      if(!x.ok){pkDone(false,pkWhy(x.code));return}
+      const text=pkCourseText(x.entries);if(text===null){pkDone(false,pkWhy('CORRUPT'));return}
+      if(V.n!=='pkg')return; // the learner left while it was being read
+      // The same preview and the same "Add to library" step as a picked .md file: nothing is added here.
+      V.imp={name:r.title+', version '+r.ver,kind:'course',r:parseCourse(text),pkg:true};V.ik='course';V.n='imp';V.pk=null;V.pkbusy=false;render();pkTop();return}
     else if(a==='pkcopy'&&r){const x=await pkS().exportCopy(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       dlf(x.name,x.text,'application/json');pkDone(true,'Copy '+x.name+' prepared. Check that it is in your Downloads folder: the app cannot see whether the save finished.');return}
