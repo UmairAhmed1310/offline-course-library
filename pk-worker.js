@@ -102,6 +102,8 @@ function pkValidate(entries){
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
   for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
+  // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
+  if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
   ct.replace(/^\| (mod-[a-z0-9-]+) \| module \| Module (\d+) \|/gm,(_,id,n)=>{mods[id]=+n;return _});
   if(!Object.keys(mods).length)wr('INDEX_NO_MODULES','course.md','No module rows were found in the Library Data index; module links were not checked.');
  }
@@ -351,4 +353,4 @@ self.onmessage=async e=>{const m=e.data;
   else throw new Error('BAD_OP');
   self.postMessage({done:r},[...new Set((r.entries||[]).map(x=>x.data&&x.data.buffer).filter(Boolean))])}
  catch(x){self.postMessage({fail:true})}};
-self.postMessage({ready:'c32a67fe48eb4d6a'});
+self.postMessage({ready:'b5091c68f79b5fa4'});

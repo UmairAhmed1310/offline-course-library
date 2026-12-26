@@ -166,10 +166,18 @@ describe('open findings', () => {
       assert.ok(codes(pkValidate(await withAsset('sims/evil.html', enc(text)))).includes('SIM_UNSAFE'));
     });
   }
-  it('F6: a course heading that differs from the manifest title is refused', { todo: 'PKG-11 F6' }, () => {
+  it('F6: a course heading that differs from the manifest title is refused', () => {
     const es = golden();
     const text = dec(es.find((e) => e.path === 'course.md').data).replace(/^# .*$/m, '# Another Course');
-    assert.equal(pkValidate(put(es, 'course.md', enc(text))).ok, false);
+    assert.ok(codes(pkValidate(put(es, 'course.md', enc(text)))).includes('TITLE_MISMATCH'));
+  });
+  it('F6: an earlier heading or a missing one is refused; Windows line endings are accepted', () => {
+    const es = golden();
+    const md = dec(es.find((e) => e.path === 'course.md').data);
+    const check = (text) => codes(pkValidate(put(golden(), 'course.md', enc(text))));
+    assert.ok(check('# Another Course\n' + md).includes('TITLE_MISMATCH'));
+    assert.ok(check(md.replace(/^# .*$/m, '')).includes('TITLE_MISMATCH'));
+    assert.deepEqual(check(md.replace(/\n/g, '\r\n')).filter((c) => c === 'TITLE_MISMATCH'), []);
   });
   it('F5: a pointer line naming "constructor" is refused', () => {
     const es = golden();
