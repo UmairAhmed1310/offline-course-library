@@ -2012,11 +2012,22 @@ function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;retu
 function listHTML(){
   const q=V.q.toLowerCase();
   const cs=S.courses.filter(vis).filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q));
-  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search.':'The library is empty. Open Import and choose a course .md file.')+'</p>';
+  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search.':'The library is empty. Open Import and choose a course .md file.')+'</p>'+(S.courses.length?'':sampleHTML());
   const by={};cs.forEach(c=>(by[catPath(c.cat)]??=[]).push(c));
   return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(c=>`<button class="card" data-a="open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="mut">About ${c.hours||'?'} hours · ${c.secs.filter(s=>s.kind==='module').length} modules · ${c.qs.length} questions</span><span class="bar"><i style="width:${pct(c)}%"></i></span><span class="mut">${pct(c)}% of modules done · ⭐ ${starsOf(c)}/${mods(c).length*3} · ${dl(c)} ${c.vis==='private'?' · 🔒 Hidden on this device':''} ${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</span><span class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></span></button>`).join('')).join('');
 }
 function readHTML(c){return readNew(c)}
+// T2.8: one tap adds the sample course to an empty library. It never replaces a course: it adds only while there is none.
+const SAMPLE='/examples/sample-course.md';
+function sampleHTML(){return`<p><button class='pri' data-a='sample'>Try the sample course</button></p>`+(V.smsg?`<p class='bd'>${esc(V.smsg)}</p>`:'')}
+async function addSample(){
+  if(V.sbusy||S.courses.length)return;V.sbusy=true;V.smsg='';
+  try{
+    const res=await fetch(SAMPLE);if(!res.ok)throw 0;
+    const r=parseCourse(await res.text()),c=r.course;if(!c||r.rep.errors.length)throw 0;
+    if(!S.courses.length){c.cat=(c.cat||'Uncategorized').slice(0,60);c.imported=Date.now();c.owner=S.active;c.vis='public';delete S.gone[c.id];S.courses.push(c);V.rsaved=await save()}
+  }catch(err){V.smsg='The sample course could not be loaded. Connect to the internet and try again.';say(V.smsg)}
+  V.sbusy=false;render()}
 const TN=new Map();
 const tnodes=s=>{if(!TN.has(s)){const d=document.createElement('div');d.innerHTML='<h2>'+esc(s.title)+'</h2>'+md(s.md);const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode())o.push(w.currentNode.data.toLowerCase());TN.set(s,o)}return TN.get(s)};
 const cnt=(s,f)=>f?tnodes(s).reduce((a,t)=>a+t.split(f.toLowerCase()).length-1,0):0;
@@ -2487,6 +2498,7 @@ document.addEventListener('click',async e=>{
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
   else if(a==='bkmake'){await bkMake()}
+  else if(a==='sample'){await addSample()}
   else if(a==='rndis'){V.rnote=null;render()}
   else if(a==='bkper'){await bkPersist()}
   else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();if(V.imp.pkg)c.pkg=true; /* F7 */
