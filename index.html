@@ -37,6 +37,7 @@ textarea{width:100%}
 #err{position:fixed;left:.5rem;right:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom,0px));z-index:20;max-width:44rem;margin:0 auto;background:var(--card);color:var(--fg);border:2px solid var(--bd);border-radius:10px;padding:.5rem .9rem;box-shadow:0 2px 10px rgba(0,0,0,.25)}#err p{margin:.25rem 0}
 .card{display:block;width:100%;text-align:left;margin:.5rem 0;padding:.8rem 1rem}
 .card b{display:block;font-size:1.05rem}
+.card span{display:block}.card .go{display:inline-block;margin-top:.4rem;font-weight:700;text-decoration:underline}.cardw{margin:.5rem 0}.cardw .card{margin:0}.cardw details{padding:0 1rem}.cardw summary{min-height:2.75rem;line-height:2.75rem;cursor:pointer}
 .bar{display:block;height:8px;background:var(--line);border-radius:4px;margin:.5rem 0 .3rem;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok)}
 .split{display:grid;grid-template-columns:15rem 1fr;gap:1.2rem;margin-top:.6rem}
@@ -2009,12 +2010,28 @@ function bar(){
   <button data-a="nav" data-id="lib" class="${V.n==='lib'||V.n==='course'?'on':''}">Library</button><button data-a="nav" data-id="imp" class="${V.n==='imp'?'on':''}">Import</button><button data-a='nav' data-id='help' class='${V.n==='help'?'on':''}'>Help</button><button data-a='nav' data-id='exp' class='${V.n==='exp'?'on':''}'>Export</button><button data-a='nav' data-id='bk' class='${V.n==='bk'?'on':''}'>Backup</button><button data-a='nav' data-id='hist' data-help='history' class='${V.n==='hist'?'on':''}'>History</button><button data-a='nav' data-id='ach' data-help='achievements' class='${V.n==='ach'?'on':''}'>Achievements</button>`;
 }
 function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;return m.length?Math.round(100*m.filter(s=>d[s.id]).length/m.length):0}
+// T2.4: where a card stands. sid = where "Continue" opens; null keeps the usual start.
+function cardInfo(c){
+  const cp=CP(c.id),m=mods(c),lp=cp.lastPos,nd=m.filter(s=>cp.done[s.id]).length,nx=m.find(s=>!cp.done[s.id]&&unl(c,s));
+  const st=m.length&&nd===m.length?'done':lp||nd?'going':'new',at=st==='going'?(lp&&c.secs.find(s=>s.id===lp.sid&&unl(c,s)))||nx:null;
+  return{st,sid:at?at.id:null,next:st==='done'?null:at||nx||null,t:lp&&lp.t||0}}
+function cardHTML(c){
+  const i=cardInfo(c),p=pct(c),n=mods(c).length;
+  return`<div class="cardw"><button class="card" data-a="open" data-id="${esc(c.id)}"${i.sid?` data-sid="${esc(i.sid)}"`:''}><b>${esc(c.title)}</b><span class="mut">${esc(dl(c).split(' (')[0])} · About ${c.hours||'?'} hours</span><span class="bar"><i style="width:${p}%"></i></span><span class="mut">${p}% of modules done</span>${i.next?`<span class="nx">Next: ${esc(i.next.title)}</span>`:''}<span class="go">${{new:'Start',going:'Continue',done:'Review'}[i.st]}</span></button><details><summary>Details<span class="sr"> for ${esc(c.title)}</span></summary><p class="mut">${esc(dl(c))} · ${plr(n,'module','modules')} · ${plr(c.qs.length,'question','questions')} · ⭐ ${starsOf(c)}/${n*3}${c.vis==='private'?' · 🔒 Hidden on this device':''}${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</p><p class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></p></details></div>`}
+// Filter and sort appear from two courses up; with fewer they are ignored, so nothing can stay hidden.
+function libToolsHTML(){
+  const cs=S.courses.filter(vis);if(cs.length<2)return'';
+  const sel=(id,label,cur,list)=>`<label class="mut">${label} <select id="${id}">${list.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const cats=[...new Set(cs.map(c=>catPath(c.cat)))].sort();if(!cats.includes(V.fcat))V.fcat='';
+  return`<div class="row">${sel('fst','Show',V.fst||'',[['','All'],['new','Not started'],['going','In progress'],['done','Completed']])}${sel('fcat','Category',V.fcat,[['','All categories'],...cats.map(k=>[k,k])])}${sel('fso','Sort',V.fso||'',[['','By category'],['recent','Recently studied'],['title','Title']])}</div>`}
 function listHTML(){
-  const q=V.q.toLowerCase();
-  const cs=S.courses.filter(vis).filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q));
-  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search.':'The library is empty. Open Import and choose a course .md file.')+'</p>'+(S.courses.length?'':sampleHTML());
+  const q=V.q.toLowerCase(),all=S.courses.filter(vis),on=all.length>1;
+  const cs=all.filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q))
+    .filter(c=>!on||((!V.fst||cardInfo(c).st===V.fst)&&(!V.fcat||catPath(c.cat)===V.fcat)));
+  if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search or filters.':'The library is empty. Open Import and choose a course .md file.')+'</p>'+(S.courses.length?'':sampleHTML());
+  if(on&&V.fso)return cs.slice().sort(V.fso==='title'?(x,y)=>x.title.localeCompare(y.title):(x,y)=>cardInfo(y).t-cardInfo(x).t).map(cardHTML).join('');
   const by={};cs.forEach(c=>(by[catPath(c.cat)]??=[]).push(c));
-  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(c=>`<button class="card" data-a="open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="mut">About ${c.hours||'?'} hours · ${c.secs.filter(s=>s.kind==='module').length} modules · ${c.qs.length} questions</span><span class="bar"><i style="width:${pct(c)}%"></i></span><span class="mut">${pct(c)}% of modules done · ⭐ ${starsOf(c)}/${mods(c).length*3} · ${dl(c)} ${c.vis==='private'?' · 🔒 Hidden on this device':''} ${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</span><span class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></span></button>`).join('')).join('');
+  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(cardHTML).join('')).join('');
 }
 function readHTML(c){return readNew(c)}
 // T2.8: one tap adds the sample course to an empty library. It never replaces a course: it adds only while there is none.
@@ -2472,7 +2489,7 @@ function render0(){
   if(V.n==='pkg'){a.innerHTML=pkHTML();return}
   if(V.n==='course'&&C()){const c=C();
     a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov,c.pkg))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
-  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
+  V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}">${libToolsHTML()}<div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
 const isQ=e=>/^q\d+$/.test(e.name||'');
@@ -2485,7 +2502,7 @@ document.addEventListener('click',async e=>{
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
-  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,true))save();render()}
+  else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
   else if(a==='resume'){const r=resumePick(S.courses.filter(vis),S.prog[S.active],unl);if(r){V.n='course';V.cid=r.c.id;V.tab='read';V.sid=r.s.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;render()}}
@@ -2570,6 +2587,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
   saveDraft(e.target);
   if(e.target.id==='pkfile'||e.target.id==='pkrest'){const f=e.target.files[0];if(f)await(e.target.id==='pkfile'?pkPick(f):pkRestore(f));return}
+  if(['fst','fcat','fso'].includes(e.target.id)){V[e.target.id]=e.target.value;$('#list').innerHTML=listHTML();return}
   if(e.target.id==='ik'){V.ik=e.target.value;V.imp=null;render()}
   else if(e.target.id==='lk'){S.cfg.lock=e.target.checked;await save();render()}
   else if(e.target.id==='pf'){S.active=e.target.value;await save();render()}

@@ -33,8 +33,8 @@ async function twoProfiles(page) {
 test.describe('Course ownership on import (T1.6b)', () => {
   test('the library card shows the course ID and the owner', async ({ page }) => {
     const id = await twoProfiles(page);
-    await expect(page.locator('[data-a="open"]')).toContainText('ID: ' + id);
-    await expect(page.locator('[data-a="open"]')).toContainText('Owner: Me');
+    await expect(page.locator('.cardw')).toContainText('ID: ' + id);
+    await expect(page.locator('.cardw')).toContainText('Owner: Me');
   });
 
   test('another profile importing the same course gets its own course; the owner\'s course is untouched', async ({ page }) => {
