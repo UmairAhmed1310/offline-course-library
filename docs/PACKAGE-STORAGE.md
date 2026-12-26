@@ -64,8 +64,7 @@ Limits: the two time limits are not measured on phones. There is no memory limit
 "Add course to library" on a saved package reads the stored files (hashes checked again), decodes `course.md` as a picked file would be, and opens the ordinary course import preview. Nothing is added until "Add to library". The result is an ordinary course: same ownership rule, same replace warnings and safety copy, kept in the normal backup with its source text.
 
 Limits:
-- The package's activities are not linked to the course. They stay on `#packages`, and doing them counts for nothing.
-- `course.md` ends each module with a line naming its activity ids. It shows in the reader as written.
+- Doing a package's activities counts for nothing.
 - Adding an older version over a newer one shows the content differences but does not say it is older.
 - Removing the package does not remove the course.
 - The signature is not checked, and the text is not reviewed by the app.
@@ -73,3 +72,25 @@ Limits:
 - PKG-11 should include this path.
 
 Rollback: revert with the `vercel.json` hash. Courses already added stay and keep working.
+
+## Activities from the lesson (PKG-05c)
+The reader replaces a module's `*Activities: …*` line with a button. It opens the named activities from the saved package with the same course ID (the version whose `course.md` equals the course's source, otherwise the newest, with a notice). Without a saved package it says so. Nothing is stored; no module gate changes.
+
+Limits:
+- Any package with the same course ID is accepted; the signature is not checked.
+- A hand-imported `.md` file with the same line shows the button too.
+- Exported PDF and Word documents and the `.md` file keep the line.
+- The button is the one way from a lesson to the Course packages screen, and only appears for courses carrying the line.
+- Tested in headless Chromium only.
+
+## What to work on (PKG-09)
+After the diagnostic of a course added from a package, a button lists the missed questions from the package's `diagnostic.json`, grouped by module (mapped through the course's module index), foundation items first. It is read on request from the saved package, found as for lesson activities. Nothing new is stored.
+
+Limits:
+- The list is only as good as the package's notes. The app does not review them, and the signature is not checked.
+- Questions are matched by ID (`P1`, `P2`). A package whose lesson text differs may number them differently; the screen says that it differs.
+- Entries for unknown modules are left out.
+- Needs the package on this device; it is not part of the normal backup.
+- The audience profile and spaced review do not use it.
+- Tested in headless Chromium only.
+
