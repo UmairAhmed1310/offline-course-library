@@ -142,3 +142,9 @@ This replaces the earlier "nothing calls it yet" for the store.
 No answers or scores are stored in events. Package practice is not recorded (its screen says nothing is saved). No event is marked to be sent, so turning sync on later never uploads this history. A failure to record never stops studying, and that event is lost.
 
 Limits: no screen shows or deletes history; a course reset or removal keeps it; only clearing the site data removes it. Events are written after progress, so closing the page in between loses them.
+
+## Deleting study history (RT-03c)
+
+This replaces "no screen shows or deletes history" above. The Backup screen lists profiles with history and deletes one profile's at a time, after a confirmation. The record and any kept copies of it are removed. Release RT-03b only together with this.
+
+Limits: backup files and safety copies made earlier still hold the history, and restoring one brings it back. The entries themselves cannot be viewed, only counted. Anyone using this device can delete any profile's history (profiles are not password protected). Another open tab can add new history afterwards.

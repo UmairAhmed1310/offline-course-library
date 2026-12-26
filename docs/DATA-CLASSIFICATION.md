@@ -237,3 +237,5 @@ or "not affected". A suggested later task (not part of STR-05): a unit test that
 ## Addendum (RT-03b): study history on the device
 
 The app now stores learner events (class C2) in the database `olib-events`, per profile, and in backup files. They stay on the device. There is no in-app deletion path for them yet (C2 asks for one); clearing the site data removes them.
+
+RT-03c adds the in-app deletion path for this history (Backup screen, per profile). It does not reach backup files already saved.

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Delete study history (RT-03c): the Backup screen lists each profile’s study history and deletes it after a confirmation, including history that cannot be read or belongs to a removed profile. Progress and scores are not changed; earlier backup files still hold it. Rollback: revert together with RT-03b.
 - Study history (RT-03b): recap tests, practice tests, diagnostics, flashcard reviews and first-time module completions are now recorded on the device, per profile, and included in backups. Nothing is sent. Backups made after studying use format 2. Rollback: revert this change only and keep RT-05b, so format 2 backups can still be restored.
 - History in backups (RT-05b): a full backup and the safety copies include each profile’s learning history, and a restore puts it back. Backup format 2 is written only when there is history, which nothing records yet; older versions refuse such a file instead of losing the history. Rollback: revert; format 2 files then cannot be restored.
 - Event log storage (RT-02a): each profile’s learner event log and outbox can be kept in a separate database, `olib-events`. Nothing records events yet, so no one’s data changes. Damaged or newer records are never written over. Rollback: revert; an older app ignores the database.

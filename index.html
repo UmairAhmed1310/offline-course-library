@@ -2385,8 +2385,32 @@ function bkHTML(){
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
   `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress and study history (what you completed and when), categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
-  `<div id='bksto'>${storageHTML()}</div>`+oldHTML()+
+  `<div id='bksto'>${storageHTML()}</div>`+`<div id='studyhist'>${studyHistHTML()}</div>`+oldHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
+// RT-03c: see and delete the study history (RT-03b). V.hist = rows {id,name,n (null = cannot be read)}; V.hcf = index awaiting a yes.
+async function refreshStudyHist(){
+  const d=await evS().dump(),name=id=>(S.profiles.find(p=>p.id===id)||{}).name||'A profile no longer on this device';
+  const rows=Object.entries(d.history).map(([id,h])=>({id,name:name(id),n:evProject(h.log).reduce((a,r)=>a+r.n,0)}))
+    .concat(d.bad.filter(id=>id!=='*').map(id=>({id,name:name(id),n:null})));
+  V.hist={rows,unlisted:d.bad.includes('*')};V.hcf=null;studyHistPaint()}
+// only this section is redrawn: redrawing the screen would drop a file being picked for restore
+function studyHistPaint(){const e=$('#studyhist');if(e)e.innerHTML=studyHistHTML()}
+function studyHistHTML(){
+  const h=V.hist,m=V.hmsg;if(!h)return'';
+  let out=`<h3>Study history</h3><p class='mut'>A list of what was completed and when, kept for each profile on this device. It is not sent anywhere. Deleting it does not change progress or scores. Backup files and safety copies made earlier still hold it, and restoring one brings it back.</p>`;
+  if(m)out+=`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`;
+  if(h.unlisted)return out+`<p class='wn'>⚠ The study history on this device could not be read. It may have been saved by a newer version of the app.</p>`;
+  if(!h.rows.length)return out+`<p>No study history is stored.</p>`;
+  return out+`<ul>${h.rows.map((r,i)=>`<li>${esc(r.name)}: ${r.n===null?'history that cannot be read':plr(r.n,'entry','entries')} `+(V.hcf===i?
+    `<span class='wn'>Delete it for good?</span> <button data-a='hyes' data-id='${i}'>Yes, delete</button> <button data-a='hno'>Keep it</button>`:
+    `<button data-a='hdel' data-id='${i}' aria-label='Delete study history of ${esc(r.name)}'>Delete study history</button>`)+`</li>`).join('')}</ul>`}
+async function studyHistAct(a,id){
+  const r=V.hist&&V.hist.rows[+(a==='hno'?V.hcf:id)];
+  if(a!=='hyes'){V.hcf=a==='hdel'?+id:null;V.hmsg=null;studyHistPaint();const e=$(a==='hdel'?"[data-a='hno']":`[data-a='hdel']`);if(e)e.focus();return}
+  if(!r||V.hcf!==+id)return;
+  const x=await evS().remove(r.id);
+  V.hmsg={ok:x.ok,t:x.ok?'Study history of '+r.name+' deleted.':'The study history could not be deleted.'};
+  await refreshStudyHist();say(V.hmsg.t)}
 function storageHTML(){
   const s=storageSummary(V.est,V.per),m=V.permsg;
   let h=`<h3>Storage on this device</h3><p>Kept by the browser: <b>${s.persist===true?'yes':s.persist===false?'no':'not known'}</b>. ${s.persist===true?'The browser has agreed not to clear this app\u2019s data when space is low.':s.persist===false?'The browser may clear this app\u2019s data when space is low, so the backup reminder comes after 7 days instead of 14.':'This browser does not say.'}</p>`;
@@ -2458,7 +2482,7 @@ async function bkRestore(){
     if(p.older&&V.bkdone.saved&&await store.ackOld(p.older))OLD=null;
     V.imp=null;V.bkc=false;V.bkmode='merge'}
   catch(err){V.bkdone={ok:false,err:errText(err)}}
-  finally{V.bkbusy=0;render()}}
+  finally{V.bkbusy=0;render();refreshStudyHist()}}
 async function bkMake(){
   V.bkdone=null;const h=await evS().dump(),now=Date.now(),b=buildBackup(S,{now,history:h.history});let err=b.ok?'':b.err,txt='';
   if(b.ok){txt=JSON.stringify(b.backup);const chk=validateBackup(txt);if(!chk.ok)err='The file could not be checked after it was built: '+chk.err}
@@ -2714,9 +2738,10 @@ function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySele
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a.indexOf('pk')===0){await pkClick(a,id);return}
+  if(a==='hdel'||a==='hno'||a==='hyes'){await studyHistAct(a,id);return}
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
-  else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
+  else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
@@ -2864,7 +2889,7 @@ imports:['Import: what each choice expects','Course: a .md course file from the 
 categories:['Categories file format',`Columns: ID (a short unique code), Name (shown in the library), Parent (the ID of a parent category, or empty for a top-level one) and Description. A course joins a category when you type its name or ID at import. Template:<pre>${esc(TPL.cats)}</pre><button data-a='tpl' data-id='cats'>Download this template</button>`],
 roadmaps:['Roadmap file format',`A roadmap starts with a line like # Roadmap: Title, then a Field and Value table (id, version, region and so on), then one ## Level heading per level, each with a table. Columns: Step (1, 2, 3), Course ID (the ID shown on the course card), Required (yes or no), Covers (all, or modules such as Module 3 or m5, or exam domains such as D3) and Note. Only required steps count toward the percentage, which is the share of covered modules you have completed. A required course that is not in the library shows as Missing and counts as one module not yet done, so the percentage stays below 100% and the roadmap is marked Incomplete until you import it. Optional courses are not part of the percentage. Each roadmap also shows how many of its courses are in your library, for example 2 of 5. A ## Sources section is ignored. Template:<pre>${esc(TPL.road)}</pre><button data-a='tpl' data-id='road'>Download this template</button>`],
 exports:['Export','Categories and roadmaps are saved in the same format you import, so they can be edited and imported again. The progress report lists, for the current profile, the modules done, stars and practice tests per course. The library index lists every course with its ID, hours, modules, questions and difficulty. The progress backup holds the progress of every profile on this device, without the courses; for a complete backup use the Backup screen.'],
-backup:['Backup and restore','Back up everything saves one JSON file with all profiles, courses (with their text and answers), progress, study history, categories, roadmaps and settings. Hidden courses are included with their password hashes, and the file is plain text, so keep it somewhere safe. The app records the date when it prepares the file; it cannot see whether the browser finished saving it, so check your Downloads folder. To restore, choose the file on the Backup screen: it is checked first, and you pick Merge (adds what is missing, keeps what is here) or Replace everything (needs a full backup; a safety copy of the current data is prepared first). Older progress-only files can be merged, not used to replace everything. The reminder on the Library screen appears when you have no backup yet, the last one is 14 days old, or you have made 10 or more new progress items since.'],
+backup:['Backup and restore','Back up everything saves one JSON file with all profiles, courses (with their text and answers), progress, study history, categories, roadmaps and settings. Hidden courses are included with their password hashes, and the file is plain text, so keep it somewhere safe. The app records the date when it prepares the file; it cannot see whether the browser finished saving it, so check your Downloads folder. To restore, choose the file on the Backup screen: it is checked first, and you pick Merge (adds what is missing, keeps what is here) or Replace everything (needs a full backup; a safety copy of the current data is prepared first). Older progress-only files can be merged, not used to replace everything. Study history (what you completed and when) is listed per profile on this screen and can be deleted there; copies in older backup files stay. The reminder on the Library screen appears when you have no backup yet, the last one is 14 days old, or you have made 10 or more new progress items since.'],
 diagnostic:['Diagnostic','If a course has a diagnostic (usually before Module 1), answer its short questions without looking anything up. It is a starting point, not a grade. Domains with two or more misses are flagged with the modules that need extra time, and the app shows the course’s own advice. The answer key and any domain labels are read from the course file.'],
 flashcards:['Recall flashcards','Each module’s Recall check is split into cards. Say the answer from memory, show the module notes to check, then rate yourself: Got it, Partly or Again. Finished modules return after 1, 3 and 7 days (the course plan), then 14 and 30 days. Again sends a module back to day 1.'],
 reset:['Reset and remove a course','Reset starts the course again for the current profile: modules lock again and stars, recap results and the review schedule are cleared. Your history and achievements stay. Remove (owner profile only) deletes the course content from the device for everyone; each profile keeps its history and achievements, marked as removed, and importing the course again reconnects them.'],
