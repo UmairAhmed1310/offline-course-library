@@ -91,8 +91,20 @@ describe('hostile JSON values', () => {
   it('wrong types and extreme values never make the validator throw', () => {
     assert.deepEqual(replaceEach([null, true, -1, 1e308, '', 'constructor', '__proto__', 'x'.repeat(5000), [], {}, [[[]]]]), []);
   });
-  it('F2: an object with its own toString does not make the validator throw', { todo: 'PKG-11 F2' }, () => {
+  it('F2: an object with its own toString does not make the validator throw', () => {
     assert.deepEqual(replaceEach([{ toString: 1, valueOf: 1 }]), []);
+  });
+  it('F2: a value that is not text is refused where text is required, even if it would print as valid', () => {
+    const changed = (path, edit) => {
+      const es = golden();
+      const v = JSON.parse(dec(es.find((e) => e.path === path).data));
+      edit(v);
+      return codes(pkValidate(put(es, path, enc(JSON.stringify(v)))));
+    };
+    const activity = golden().find((e) => e.path.startsWith('activities/')).path;
+    assert.ok(changed(activity, (a) => { a.bloom = [a.bloom]; }).includes('ACT_BLOOM'));
+    assert.ok(changed('resources.json', (r) => { r[0].id = [r[0].id]; }).includes('RESOURCES_ID'));
+    assert.ok(changed('resources.json', (r) => { r[0].url = ['https://example.test/a']; }).includes('RESOURCES_URL'));
   });
 });
 
@@ -127,7 +139,7 @@ describe('controls for the findings below', () => {
 });
 
 describe('open findings', () => {
-  it('F1: a file type outside the allow-list is refused', { todo: 'PKG-11 F1' }, async () => {
+  it('F1: a file type outside the allow-list is refused', async () => {
     const r = pkValidate(await withAsset('assets/a.constructor', new Uint8Array(30e6)));
     assert.equal(r.ok, false, 'accepted: ' + codes(r).join());
   });
@@ -154,7 +166,7 @@ describe('open findings', () => {
       assert.ok(codes(pkValidate(await withAsset('sims/evil.html', enc(text)))).includes('SIM_UNSAFE'));
     });
   }
-  it('F5: a pointer line naming "constructor" is refused', { todo: 'PKG-11 F5' }, () => {
+  it('F5: a pointer line naming "constructor" is refused', () => {
     const es = golden();
     const text = dec(es.find((e) => e.path === 'course.md').data) + '\n*Activities: constructor*\n';
     assert.ok(codes(pkValidate(put(es, 'course.md', enc(text)))).includes('POINTER_UNKNOWN'));

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Package checks (PKG-11 fixes F1, F2, F5): a file type outside the allow-list such as `.constructor` is refused; values that are not text in `bloom` or a resource `id` or `url` are reported instead of stopping the check; a pointer line naming `constructor` is reported. A package stored earlier that holds such a file type no longer opens. No migration or data change. Rollback: revert together with `pk-worker.js` and the `vercel.json` hash. High tier: review before merge.
 - backend: closed further ways an erasure could be left incomplete (API-11, migration 0011). Admins can no longer delete a membership; they set it to `removed`. Not deployed anywhere.
 - Code blocks and wide tables that scroll sideways can now be reached and scrolled with the keyboard, and the library screen no longer scrolls sideways on a 320 px screen (RT-09). Startup, download-size and memory budgets are tested; see `docs/BUDGETS.md`.
 - Warning boxes are readable in light mode: the text was dark on dark amber (3.1:1, now 5.5:1). Buttons inside these boxes keep the normal text colour (they were unreadable in dark mode). The contrast check now reads the real style rule. Rollback: revert.
