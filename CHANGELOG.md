@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Event log restore rules (RT-05a): pure functions that check a saved learner event log and restore it (replace or merge) without reusing sequence numbers, counting an event twice or mixing accounts. Not connected to any screen or storage; no stored data changes. Rollback: revert.
+
 ### Fixed
 - fix: in the light theme the success popup (for example "Passed with 100%") had no background, so its white text could not be read, and finished-module pills were the same. Style only. Rollback: revert (BASE-09).
 - fix: a number answer with other text after it ("32abc", "1 000") is no longer marked as its leading digits; it is reported as not a number. The unit from the answer key may still be typed. Grading change only, saved results are not recalculated. Rollback: revert (T1.8b).

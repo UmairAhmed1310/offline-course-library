@@ -1552,6 +1552,59 @@ function pkJob(make,local,msg,transfer,opts){
         try{w.postMessage(msg,transfer||[])}catch(x){here();return}
         sent=true;t=st(()=>bad('TIMEOUT'),o.runMs||PKJ.runMs);return}
       if(d&&d.done){if(stop())res(d.done)}else bad('FAILED')}})}
+/* ---- RT-05a: check a log read from a file or from storage, and put a log back (pure; nothing calls it yet). docs/EVENT-LOG.md.
+   The outbox is never restored: events are only sent again and the server counts each once. ---- */
+const evObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const evCount=n=>Number.isInteger(n)&&n>0&&n<=EV.seqMax;
+function evStampOk(s){return Array.isArray(s)&&s.length===4&&typeof s[0]==='string'&&isFinite(Date.parse(s[0]))&&evStr(s[1],100)&&evSeq(s[2])&&(s[3]===''||EV.outcomes.indexOf(s[3])>-1)}
+function evRowOk(r){
+ if(!evObj(r)||!evStr(r.course,100)||EV.types.indexOf(r.type)<0||!(r.item===''||evStr(r.item,200))||!(r.pack===''||(typeof r.pack==='string'&&/^sha256:[0-9a-f]{64}$/.test(r.pack)))||!(r.mode===''||EV.modes.indexOf(r.mode)>-1)||!evCount(r.n)||!evObj(r.outcomes)||!evStampOk(r.first)||!evStampOk(r.last))return false;
+ let sum=0;for(const k of Object.keys(r.outcomes)){if(EV.outcomes.indexOf(k)<0||!evCount(r.outcomes[k]))return false;sum+=r.outcomes[k]}
+ return sum<=r.n}
+function evLogRead(raw){ // -> {log, dropped, err}. Damaged totals refuse the whole log; a damaged single event is dropped and counted
+ const no=err=>({log:null,dropped:0,err});
+ if(!evObj(raw))return no('not_a_log');
+ if(raw.v!==EV.v)return no(raw.v>EV.v?'newer':'not_a_log');
+ if(!evStr(raw.device,100)||!evObj(raw.folded)||!Array.isArray(raw.rows)||!Array.isArray(raw.tail))return no('not_a_log');
+ const marks=Object.entries(raw.folded);
+ if(!marks.every(([d,n])=>evStr(d,100)&&evSeq(n))||!raw.rows.every(evRowOk)||new Set(raw.rows.map(evKey)).size!==raw.rows.length
+    ||raw.rows.reduce((a,r)=>a+r.n,0)!==marks.reduce((a,m)=>a+m[1],0))return no('damaged_totals'); // compaction folds 1..mark, one row count each
+ let log={v:EV.v,device:raw.device,next:evCount(raw.next)?raw.next:1,folded:Object.fromEntries(marks),rows:evFold(raw.rows),tail:[]},dropped=0;
+ log.next=Math.max(log.next,evMark(log,log.device)+1);
+ const ids=new Set(),nums=new Set(),tail=[];
+ for(const e of raw.tail){ // same rules as evPut, with sets: a long log must not take quadratic time
+  if(evCheck(e)){dropped++;continue}
+  const k=JSON.stringify([e.device_id,e.device_sequence]);
+  if(ids.has(e.event_id)||nums.has(k)||e.device_sequence<=evMark(log,e.device_id)){dropped++;continue}
+  ids.add(e.event_id);nums.add(k);tail.push({...e});
+  if(e.device_id===log.device)log.next=Math.max(log.next,e.device_sequence+1)}
+ log.tail=tail;
+ const send=evObj(raw.send)?raw.send:{}; // no mark means the event stays on this device (RT-04b)
+ log.send=Object.fromEntries(tail.filter(e=>evHas(send,e.event_id)&&send[e.event_id]===1).map(e=>[e.event_id,1]));
+ return{log,dropped,err:''}}
+const evCovers=(a,b)=>Object.keys(b.folded).every(d=>evMark(a,d)>=b.folded[d]); // a's totals already hold all of b's
+function evRestore(current,file,opts){ // current: log on this device, or null. file: {log, account} as saved.
+ // opts: {mode:'merge'|'replace', device: fresh id, account: signed in or '', currentAccount: owner of the current log or ''}
+ const o=opts||{},f=evObj(file)?file:{},no=err=>({log:null,account:'',dropped:0,added:0,conflict:0,err});
+ if(o.mode!=='merge'&&o.mode!=='replace')return no('bad_mode');
+ const from=f.account===undefined?'':f.account,to=o.account||'',mine=o.mode==='merge'&&current&&o.currentAccount||'';
+ if(from!==''&&!evStr(from,200))return no('not_a_log');
+ if(new Set([from,to,mine].filter(Boolean)).size>1)return no('other_account'); // never put one learner's history under another's account
+ const r=evLogRead(f.log);if(r.err)return no(r.err);
+ const done=(log,dropped,added,conflict)=>({log,account:from||mine||to,dropped,added,conflict,err:''});
+ if(o.mode==='replace'||!current){
+  const log=evRekey(r.log,o.device);
+  return log?done(log,r.dropped,log.tail.length,0):no('device_not_new')}
+ const c=evLogRead(current);if(c.err)return no('current_'+c.err);
+ const fileIsBase=!evCovers(c.log,r.log);
+ if(fileIsBase&&!evCovers(r.log,c.log))return no('totals_overlap'); // each has folded events the other lacks: adding them could count twice
+ const base=fileIsBase?r.log:c.log,other=fileIsBase?c.log:r.log,had=new Set(c.log.tail.map(e=>e.event_id));
+ const m=evMerge({...base,device:c.log.device,next:Math.max(c.log.next,evMark(base,c.log.device)+1,...base.tail.filter(e=>e.device_id===c.log.device).map(e=>e.device_sequence+1))},other.tail,undefined,other.send);
+ // for an event already on this device, this device's mark decides: a file must not make hidden history sendable
+ const mine2=new Map(c.log.tail.map(e=>[e.event_id,e])),send={...m.log.send};
+ for(const e of m.log.tail){const x=mine2.get(e.event_id);if(!x)continue;
+  if(evHas(c.log.send,e.event_id)&&evSame(x,e))send[e.event_id]=1;else delete send[e.event_id]}
+ return done({...m.log,send},r.dropped+c.dropped,fileIsBase?r.log.tail.filter(e=>!had.has(e.event_id)).length:m.added,m.conflict)}
 /* PKG-03c: what the import screen says about a package. Pure. Every value comes from the package, so the screen must escape it. */
 function pkInfo(res){
  if(!res||res.ok!==true||!res.manifest)return null;

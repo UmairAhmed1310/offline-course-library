@@ -76,3 +76,24 @@ There is no field for answer text, question text, names or tenant. Absent option
 
 ## Backup and rollback
 Nothing is stored, so there is no migration. Rollback: revert the commits.
+
+## Reading and restoring a saved log (RT-05a)
+
+`evLogRead` checks a log from storage or a file. `evRestore` puts one back. Both are pure and nothing calls them yet.
+
+Acceptance:
+- A newer version, or totals that do not add up, refuse the whole log. A damaged, repeated or already-counted single event is dropped and counted.
+- Replace, or restore onto nothing, takes a new device id. Merge keeps this device's id and never reuses a sequence number.
+- Merge refuses (`totals_overlap`) when each side has folded events the other lacks, because adding the totals could count twice. Replace is then the only choice.
+- History of one account is never added to, or filed under, another.
+- Send marks (`log.send`, RT-04b) travel with the restored events. For an event already on the device, the device's own mark decides, so an edited file cannot make hidden history sendable. A log without marks sends nothing.
+- The outbox is not restored: events are sent again and the server counts each id once. A dismissed rejection can show again.
+
+Limits: an edited file can mark events that are not on this device as sendable (only courses that are shareable now are ever sent). Totals carry no checksum, so an edited file whose numbers still add up is accepted. A clash keeps one copy (the side with more folded history, else this device's) and counts it. History never tied to an account can be restored under any account.
+
+### What backups should hold (proposed, not built)
+
+- The app has several profiles and an event has no profile field, so there must be one log and one outbox **per profile**. RT-02 has to store them that way.
+- Full backup: app state, each profile's log with its account id, and the saved packages as their own copy files (a backup file is capped at 50 million characters).
+- Lite backup: app state and logs, with the names of the packages left out.
+- Adding logs needs `olib-backup` schema 2, so that an older app refuses the file instead of silently losing the history.
