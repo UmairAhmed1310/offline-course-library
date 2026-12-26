@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 // PKG-03e: the course text of a package, and that the existing course parser accepts it. The button is tested in test/e2e/package-course.test.js.
 const html = readFileSync('index.html', 'utf8');
 const ctx = createContext({ TextDecoder, DecompressionStream });
-runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={pkCourseText,pkOpen,pkSplit,pkJoin,parseCourse,recallCards};', ctx);
-const { pkCourseText, pkOpen, pkSplit, pkJoin, parseCourse, recallCards } = ctx.__P__;
+runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={pkCourseText,pkOpen,pkSplit,pkJoin,parseCourse,recallCards,reparseCourse,buildBackup,validateBackup,stSplit,stJoin};', ctx);
+const { pkCourseText, pkOpen, pkSplit, pkJoin, parseCourse, recallCards, reparseCourse, buildBackup, validateBackup, stSplit, stJoin } = ctx.__P__;
 
 const sha = async (u) => createHash('sha256').update(u).digest('hex');
 const zipBytes = new Uint8Array(readFileSync('test/fixtures/package/golden.olib.zip'));
@@ -50,5 +50,25 @@ describe('PKG-03e course text of a package', () => {
 
   it('decodes like a picked file: a byte order mark is dropped, line endings are kept', () => {
     assert.equal(pkCourseText([{ path: 'course.md', data: bytes('﻿# T\r\n') }]), '# T\r\n');
+  });
+});
+
+describe('PKG-11 F7: the from-a-package mark is not lost', () => {
+  const course = () => ({ ...parseCourse(md).course, pkg: true, cat: 'x', imported: 1, owner: 'p1', vis: 'public' });
+  const state = () => ({ profiles: [{ id: 'p1', name: 'Learner A' }], active: 'p1', courses: [course()], prog: {}, cats: [], roads: [], gone: {}, unl: {}, cfg: {} });
+
+  it('survives re-reading the source', () => {
+    const r = reparseCourse(course(), parseCourse);
+    assert.equal(r.ok, true);
+    assert.equal(r.course.pkg, true);
+  });
+
+  it('survives storage and a backup file, and only the value true is taken from a file', () => {
+    assert.equal(stJoin([...stSplit(state()).values()]).courses[0].pkg, true);
+    const file = buildBackup(state(), { now: 1 });
+    assert.equal(file.ok, true);
+    const text = JSON.stringify(file.backup);
+    assert.equal(validateBackup(text).clean.state.courses[0].pkg, true);
+    assert.equal(validateBackup(text.replace('"pkg":true', '"pkg":"yes"')).clean.state.courses[0].pkg, undefined);
   });
 });

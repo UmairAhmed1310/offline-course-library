@@ -34,6 +34,14 @@ test.describe('add a saved package to the library (PKG-03e)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a review claim from a package is shown as not verified, also after a reload', async ({ page }) => {
+    await save(page); await add(page); await commit(page);
+    await page.evaluate(async () => { S.courses[0].prov = { review_status: 'reviewed', reviewed_by: 'Subject Reviewer', reviewed_on: '2026-11-20' }; await save(); });
+    await page.reload();
+    await page.getByRole('button', { name: title }).first().click();
+    await expect(page.locator('[data-prov]')).toContainText('(not verified)');
+  });
+
   test('leaving the preview adds nothing', async ({ page }) => {
     await save(page);
     await add(page);

@@ -227,10 +227,11 @@ function provClean(x){
 function provShort(p){const o=provClean(p);if(!o)return'Source not stated';
   return[o.ai_generated==='yes'?'AI-generated':'',o.review_status&&o.review_status!=='reviewed'?REVIEW[o.review_status]:''].filter(Boolean).join(', ')}
 // Course page, plain text (the caller escapes it).
-function provLong(p){const o=provClean(p);if(!o)return'Source not stated.';
+// F7: fromPkg marks a course added from a course package, where nothing shows who made the claim.
+function provLong(p,fromPkg){const o=provClean(p);if(!o)return'Source not stated.';
   const a=[];
   if(o.ai_generated)a.push(o.ai_generated==='yes'?'AI-generated':'not AI-generated');
-  if(o.review_status)a.push(o.review_status==='reviewed'?'reviewed by '+o.reviewed_by+' on '+o.reviewed_on:REVIEW[o.review_status].toLowerCase());
+  if(o.review_status)a.push(o.review_status==='reviewed'?(fromPkg?'the package says it was reviewed by '+o.reviewed_by+' on '+o.reviewed_on+' (not verified)':'reviewed by '+o.reviewed_by+' on '+o.reviewed_on):REVIEW[o.review_status].toLowerCase());
   if(o.course_version)a.push('course version '+o.course_version);
   if(o.generator)a.push('made with '+o.generator+(o.generated_on?' on '+o.generated_on:''));
   else if(o.generated_on)a.push('generated on '+o.generated_on);
@@ -349,7 +350,7 @@ function reparseCourse(c,parse){
  const n=r.course,mid=x=>JSON.stringify((Array.isArray(x.secs)?x.secs:[]).filter(s=>s&&s.kind==='module').map(s=>s.id)),qk=x=>JSON.stringify((Array.isArray(x.qs)?x.qs:[]).map(q=>q&&(q.uid||'n'+q.n)).sort());
  if(mid(n)!==mid(c)||qk(n)!==qk(c))return{ok:false,why:'ids'};
  const o={...n,id:c.id,src:c.src,pv:PV};
- for(const k of['owner','vis','salt','ph','imported','cat'])if(c[k]!==undefined)o[k]=c[k];
+ for(const k of['owner','vis','salt','ph','imported','cat','pkg'])if(c[k]!==undefined)o[k]=c[k];
  if(c.alias!==undefined)o.alias=c.alias;else delete o.alias;
  const f=x=>JSON.stringify([x.title,x.hours,x.secs,x.qs,x.diag,x.prov]);
  return{ok:true,course:o,changed:f(o)!==f(c)}}
@@ -397,6 +398,7 @@ function bkCourse(cx,c){if(!bkObj(c))return null;
   for(const k of['salt','ph'])if(typeof c[k]==='string')o[k]=c[k].slice(0,BK.name);
   if(typeof c.src==='string')o.src=c.src.slice(0,BK.text);
   if(Number.isInteger(c.pv)&&c.pv>=0&&c.pv<1e6)o.pv=c.pv;
+  if(c.pkg===true)o.pkg=true; // F7
   if(typeof c.alias==='string')o.alias=c.alias.slice(0,BK.id);
   const prov=provClean(c.prov);if(prov)o.prov=prov;
   const ss=Array.isArray(c.secs)?c.secs:[];bkCap(cx,ss.length,BK.secs,'sections in a course');
@@ -2450,7 +2452,7 @@ function render0(){
   if(V.n==='imp'){a.innerHTML=impHTML();return}
   if(V.n==='pkg'){a.innerHTML=pkHTML();return}
   if(V.n==='course'&&C()){const c=C();
-    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
+    a.innerHTML=`<div class="row"><button data-a="nav" data-id="lib">Back to library</button><b data-vh role="heading" aria-level="2">${esc(c.title)}</b><span class="mut">ID: ${esc(c.id)} · Owner: ${esc(ownerLabel(S.profiles,c))}</span><span class="mut" data-prov>${esc(provLong(c.prov,c.pkg))}</span><button data-a='pdf' data-help='export'>Save as PDF</button><button data-a='doc' data-help='export'>Word (.doc)</button>${typeof c.src==='string'&&c.src?`<button data-a='mdx' data-help='export'>Course file (.md)</button>`:''}<button data-a='vis' data-help='visibility'>${c.vis==='private'?'🔒 Hidden':'🌐 Visible to all'}</button><button data-a='cf' data-id='reset' data-help='reset'>Reset course</button>${c.owner===S.active?`<button data-a='cf' data-id='rmv' data-help='reset'>Remove course</button>`:''}</div>${V.vp?visHTML(c):''}${V.cf?cfHTML(c):''}${heroHTML(c)}<div class="row"><button data-a="tab" data-id="read" class="${V.tab==='read'?'on':''}">Read</button><button data-a="tab" data-id="test" class="${V.tab==='test'?'on':''}">Practice test</button><button data-a="tab" data-id="hist" class="${V.tab==='hist'?'on':''}">History</button><button data-a='tab' data-id='diag' data-help='diagnostic' class='${V.tab==='diag'?'on':''}'>Diagnostic</button><button data-a='tab' data-id='rev' data-help='flashcards' class='${V.tab==='rev'?'on':''}'>Flashcards</button></div>`+(V.tab==='read'?readHTML(c):V.tab==='test'?testHTML(c):V.tab==='diag'?diagHTML(c):V.tab==='rev'?revHTML(c):histHTML(c));return}
   V.n='lib';a.innerHTML=`<h2 class="sr" data-vh>Library</h2>`+continueHTML()+homeHTML()+reimportNoteHTML()+bkNoticeHTML()+`<input id="sq" placeholder="Search the library by title, category or module" aria-label="Search the library" value="${esc(V.q)}"><div id="list">${listHTML()}</div>${roadHTML()}${unlockHTML()}`;
 }
 function refocus(id){render();const e=$(id);if(e){e.focus();const n=e.value.length;e.setSelectionRange(n,n)}}
@@ -2479,7 +2481,7 @@ document.addEventListener('click',async e=>{
   else if(a==='bkmake'){await bkMake()}
   else if(a==='rndis'){V.rnote=null;render()}
   else if(a==='bkper'){await bkPersist()}
-  else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();
+  else if(a==='commit'){const c=V.imp.r.course;c.cat=($('#cat').value.trim()||'Uncategorized').slice(0,60);c.imported=Date.now();if(V.imp.pkg)c.pkg=true; /* F7 */
     /* T1.6b: only the owner of a course can replace it; another profile importing the same ID gets its own course with a derived ID. */
     const tg=importTarget(S.courses,c,S.active);if(tg.mode==='blocked'){V.imp.cat=c.cat;render();return}
     c.id=tg.id;const i=tg.existing?S.courses.indexOf(tg.existing):-1,o=tg.existing;let note=null;

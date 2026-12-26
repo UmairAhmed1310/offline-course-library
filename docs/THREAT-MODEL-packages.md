@@ -24,19 +24,19 @@ Someone who gives a learner a package file or a saved copy, or edits one on the 
 - F1 (was Medium): a file named `*.constructor` under `assets/` passed the type list. The list now uses own names only. A package stored earlier with such a file no longer passes the stored-record check.
 - F2 (was Low): an object with its own `toString` could make the validator throw. Text is now required in `bloom`, a resource `id` and `url`, so a list holding one valid string is refused too.
 - F5 (was Low): a pointer line naming `constructor` was not reported.
+- F6 (was Low): the `# heading` of `course.md` decides the library ID and did not have to match the manifest title, so a package could update a differently named course. The two must now be equal. A package saved earlier is not checked again when opened.
+- F7 (was Low): a package could state that its course was reviewed. A course added from a package now carries `pkg: true`, and its page says "the package says it was reviewed … (not verified)". The mark is kept in backups. It is lost if the course is exported as a `.md` file and imported again, or if an older version of the app restores the backup. A course added before this change has no mark.
 
 ## Open findings
 | ID | Severity (my estimate) | Finding | Suggested fix |
 |---|---|---|---|
 | F3 | Low today | The SVG scan is a list of patterns and can be passed: handler after `/`, namespaced script, encoded `javascript:`, outside style or image links. | The merged renderer shows pictures only through `<img>`, where scripts and outside links do not run. Keep that rule: never inline or as its own page. |
 | F4 | High before simulations run, none today | The simulation scan can be passed. No screen runs simulations. | PKG-07 must rely on a sandboxed frame without same-origin access plus a strict content policy, not on the scan. A frame can still navigate itself: test that. |
-| F6 | Low | The `# heading` of `course.md` need not match the manifest title, and the heading decides the library ID. A package listed under one name can therefore update a different course of the same learner. The preview warns and names that course before anything changes. | In `pkValidate`, require the heading to equal the manifest title. |
-| F7 | Low | A package can state that its course was reviewed, with any reviewer name, exactly as an imported `.md` file can. Nothing is signed. | Show such a claim from a package as unverified, until signatures are checked. |
 
 The scans are a warning layer. They must not be described as making a package safe.
 
 ## Adding a package's course (PKG-03e)
-The course text takes the same path as a picked `.md` file: parser, preview, confirmation. Nothing is added before the learner confirms, and another profile's course is not changed. Hostile markup inserted at every line of the golden `course.md` (2691 variants) never made the parser throw, and no script, image or event handler reached the rendered sections. That was a pattern check in Node, not a proof. Findings: F6, F7.
+The course text takes the same path as a picked `.md` file: parser, preview, confirmation. Nothing is added before the learner confirms, and another profile's course is not changed. Hostile markup inserted at every line of the golden `course.md` (2691 variants) never made the parser throw, and no script, image or event handler reached the rendered sections. That was a pattern check in Node, not a proof. Findings: F6 and F7 (both fixed).
 
 ## Known gaps, already recorded elsewhere
 Signature not checked; packages are not in the Backup screen; the hash check does not detect someone editing the local database.
@@ -46,6 +46,6 @@ Any browser but the test runtime (Node), memory or time limits on a phone, image
 
 ## Before third-party packages
 1. Review the F1, F2 and F5 fixes.
-2. Fix or accept F6 and F7.
+2. Review the F6 and F7 fixes.
 3. Signature check wired.
 4. Sign-off by the owner and the security reviewer.
