@@ -97,3 +97,20 @@ Limits: an edited file can mark events that are not on this device as sendable (
 - Full backup: app state, each profile's log with its account id, and the saved packages as their own copy files (a backup file is capped at 50 million characters).
 - Lite backup: app state and logs, with the names of the packages left out.
 - Adding logs needs `olib-backup` schema 2, so that an older app refuses the file instead of silently losing the history.
+
+## Storing the log on the device (RT-02a)
+
+`evStore(indexedDB)` keeps one record per profile, `{v:1, account, log, box}`, in the database `olib-events`. **Nothing calls it yet.**
+
+A separate database, not a new version of `olib-v2` (which STORAGE-V2.md section 4 reserved): upgrading `olib-v2` would stop a rolled-back app from opening the learner's data. The price: saving progress and adding its event are two transactions, so one can succeed without the other.
+
+Acceptance:
+- Every change reads and writes in one transaction, so two tabs lose nothing and reuse no sequence number.
+- A damaged or newer record is reported and never written over.
+- Before writing past a single unreadable event, the old record is copied to the `kept` store.
+- A log tied to one account takes no events while another is signed in. An outbox of another account is dropped.
+- `remove(profile)` and `removeAll()` delete logs and kept copies.
+
+For whoever wires it in: use a profile id that is never reused; call `remove` when a profile is deleted and both after a "Replace everything" restore; record events only after backups can include them.
+
+Limits: the whole record is rewritten for each event (not measured on phones). Old events are folded above 2,000 only if they are local-only or settled by sync, so a learner who never syncs shareable history grows without bound. Not encrypted.

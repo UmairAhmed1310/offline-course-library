@@ -1998,6 +1998,53 @@ const db={d:undefined,m:null,ro:false,
   async set(s){if(this.ro)return false;this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
   /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
   flush(){const d=this.d;if(!d||this.ro)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
+/* RT-02a: the event log and outbox of each profile, on this device (database olib-events; docs/EVENT-LOG.md). Nothing calls it yet.
+   One record per profile, so a log and its outbox are always written together. A record that cannot be read is never written over. */
+function evStore(idb,name){
+ const KEEP=2000,fail=code=>({ok:false,code});
+ const open=()=>new Promise(r=>{try{const q=idb.open(name||'olib-events',1);
+   q.onupgradeneeded=()=>{q.result.createObjectStore('logs');q.result.createObjectStore('kept',{autoIncrement:true})};
+   q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>d.close();r(d)};
+   q.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();r(q.error&&q.error.name==='VersionError'?'NEWER':null)}}catch(e){r(null)}});
+ // one transaction per call, so a change is all or nothing and two tabs take turns. work() must only chain IndexedDB requests
+ const run=async(mode,work)=>{const d=await open();if(d==='NEWER')return fail('NEWER');if(!d)return fail('NO_STORAGE');
+  return new Promise(r=>{let out=fail('FAILED'),t;
+   const bad=()=>r(fail(t.error&&t.error.name==='QuotaExceededError'?'QUOTA':'FAILED'));
+   try{t=d.transaction(['logs','kept'],mode);t.oncomplete=()=>r(out);t.onabort=bad;
+    work(t.objectStore('logs'),t.objectStore('kept'),v=>{out=v})}catch(e){try{t.abort()}catch(x){}r(fail('FAILED'))}}).finally(()=>d.close())};
+ const boxRead=(b,account)=>evObj(b)&&b.v===OB.v&&evStr(b.account,200)&&b.account===account&&evObj(b.done)&&Number.isInteger(b.fails)&&b.fails>=0&&Number.isFinite(b.until)?b:null; // a bad outbox is dropped: events are only sent again
+ const parse=rec=>{ // stored record -> {ok, log, box, account, dropped}
+  if(rec===undefined)return{ok:true,log:null,box:null,account:'',dropped:0};
+  if(!evObj(rec)||rec.v!==1)return fail(evObj(rec)&&rec.v>1?'NEWER':'DAMAGED');
+  const l=evLogRead(rec.log);if(l.err)return fail(l.err==='newer'?'NEWER':'DAMAGED');
+  const account=evStr(rec.account,200)?rec.account:'';
+  return{ok:true,log:l.log,box:boxRead(rec.box,account),account,dropped:l.dropped}};
+ // change(current) -> {log, box, account}, or {code} to refuse. Runs inside the transaction, so it must not wait for anything.
+ const update=(profile,change)=>evStr(profile,200)?run('readwrite',(L,K,done)=>{const q=L.get(profile);q.onsuccess=()=>{
+   const cur=parse(q.result);if(!cur.ok){done(cur);return}
+   const next=change(cur);if(!next||next.code){done(fail(next?next.code:'FAILED'));return}
+   if(cur.dropped)K.add({profile,record:q.result}); // some events could not be read: keep the record as it was before writing
+   L.put({v:1,account:next.account,log:next.log,box:next.box},profile);
+   done({ok:true,dropped:cur.dropped,...(next.out||{})})}}):Promise.resolve(fail('BAD_PROFILE'));
+ const api={
+  read:profile=>evStr(profile,200)?run('readonly',(L,K,done)=>{const q=L.get(profile);q.onsuccess=()=>done(parse(q.result))}):Promise.resolve(fail('BAD_PROFILE')),
+  update,
+  // env: {id: fresh UUID, now: ms, device: fresh id (used for a new log), account: signed in, or ''}
+  append:(profile,input,env)=>update(profile,cur=>{
+    const e=env||{},account=e.account||'';
+    if(account&&cur.account&&account!==cur.account)return{code:'OTHER_ACCOUNT'};
+    if(account&&!evStr(account,200))return{code:'BAD_EVENT'};
+    const start=cur.log||evLogNew(e.device);if(!start)return{code:'BAD_EVENT'};
+    const a=evAppend(start,input,e.id,e.now);if(a.err)return{code:'BAD_EVENT'};
+    let log=evCompact(a.log,{keep:KEEP,settled:cur.box?obSettled(cur.box):[]}),box=cur.box;
+    if(box&&log!==a.log)box=obPrune(box,log);
+    return{log,box,account:cur.account||account,out:{ev:a.ev}}}),
+  profiles:()=>run('readonly',(L,K,done)=>{const q=L.getAllKeys();q.onsuccess=()=>done({ok:true,profiles:q.result})}),
+  // for deleting a profile, or everything. Kept copies of damaged records go too
+  remove:profile=>evStr(profile,200)?run('readwrite',(L,K,done)=>{L.delete(profile);const c=K.openCursor();c.onsuccess=()=>{const x=c.result;if(!x){done({ok:true});return}if(x.value.profile===profile)x.delete();x.continue()}}):Promise.resolve(fail('BAD_PROFILE')),
+  removeAll:()=>run('readwrite',(L,K,done)=>{L.clear();K.clear();done({ok:true})})};
+ return api}
+/* end evStore */
 /* PKG-04a: package storage, in its OWN database so the learner data in 'olib' is never touched. Used by the course packages screen (PKG-03c).
    They are backed up one file per version (exportCopy, restoreCopy), not by the Backup screen yet; an import screen must offer both. Nothing here throws; failures are {ok:false,code}. */
 const pkSha=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',u)),b=>b.toString(16).padStart(2,'0')).join('');

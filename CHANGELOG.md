@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Event log storage (RT-02a): each profile’s learner event log and outbox can be kept in a separate database, `olib-events`. Nothing records events yet, so no one’s data changes. Damaged or newer records are never written over. Rollback: revert; an older app ignores the database.
 - Event log restore rules (RT-05a): pure functions that check a saved learner event log and restore it (replace or merge) without reusing sequence numbers, counting an event twice or mixing accounts. Not connected to any screen or storage; no stored data changes. Rollback: revert.
 
 ### Fixed
