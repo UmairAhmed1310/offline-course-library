@@ -1567,6 +1567,26 @@ const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.F
 function pkCourseText(entries){
  const e=Array.isArray(entries)?entries.find(x=>x&&!x.dir&&x.path==='course.md'&&x.data):null;
  return e?new TextDecoder().decode(e.data):null}
+/* PKG-05c: the "*Activities: act-a, act-b*" line a package's course.md carries under a module. Pure. md comes back without it. */
+function lessonActs(text){
+ const t=String(text),m=t.match(/^\*Activities: (act-[a-z0-9-]+(?:, *act-[a-z0-9-]+)*)\*[ \t]*\r?$/m);
+ return m?{md:t.slice(0,m.index)+t.slice(m.index+m[0].length),ids:m[1].split(/, */)}:{md:t,ids:[]}}
+/* PKG-09: what a package's diagnostic.json says about the missed questions, grouped by module. Pure. The file is untrusted
+   (pkValidate only checks that items is a list): every field is checked here and the screen escapes it. secs: [{id,title}]. */
+function studyMap(diagText,miss,courseSrc,secs){
+ let d;try{d=JSON.parse(diagText)}catch(e){return[]}
+ const items=d&&Array.isArray(d.items)?d.items:[],num=new Map(),want=new Set(miss),rank={foundation:0,core:1,stretch:2},G=new Map(),str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+ String(courseSrc).replace(/^\| (mod-[a-z0-9-]+) \| module \| Module (\d+) \|/gm,(_,id,n)=>{num.set(id,+n);return _});
+ for(const it of items.slice(0,500)){
+  if(!it||typeof it!=='object'||!want.has(it.p))continue;
+  want.delete(it.p); // the first entry for a question wins
+  const n=num.get(it.module);if(n===undefined)continue;
+  const sec=secs.find(x=>{const m=/^Module (\d+)\b/.exec(x.title);return m&&+m[1]===n});if(!sec)continue;
+  if(!G.has(n))G.set(n,{sec:sec.id,title:sec.title,items:[]});
+  const tier=Object.prototype.hasOwnProperty.call(rank,it.tier)?it.tier:'';
+  G.get(n).items.push({p:it.p,skill:str(it.skill,60).replace(/-/g,' '),misconception:str(it.misconception,200),tier})}
+ const at=x=>x.tier?rank[x.tier]:3;
+ return[...G.keys()].sort((a,b)=>a-b).map(n=>{const g=G.get(n);g.items.sort((a,b)=>at(a)-at(b));return g})}
 /* ---- RT-07: is the published page running different app code from this one? False whenever it cannot tell. ---- */
 function appStale(mine,page){
  if(typeof mine!=='string'||mine.indexOf('/*CORE*/')<0||typeof page!=='string'||page.indexOf('id="app"')<0)return false; // not this app's page: a portal, an error
@@ -2046,7 +2066,11 @@ async function addSample(){
   }catch(err){V.smsg='The sample course could not be loaded. Connect to the internet and try again.';say(V.smsg)}
   V.sbusy=false;render()}
 const TN=new Map();
-const tnodes=s=>{if(!TN.has(s)){const d=document.createElement('div');d.innerHTML='<h2>'+esc(s.title)+'</h2>'+md(s.md);const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode())o.push(w.currentNode.data.toLowerCase());TN.set(s,o)}return TN.get(s)};
+const lessonOf=s=>s.kind==='module'?lessonActs(s.md):{md:s.md,ids:[]};
+function lessonFoot(c,s){
+  const n=lessonOf(s).ids.length,m=V.les;if(!n)return'';
+  return`<p><button data-a='pklesson' data-id='${esc(s.id)}'>Practice activities (${n})</button></p>`+(m&&m.cid===c.id&&m.sid===s.id?`<p class='toast w'>${esc(m.t)}</p>`:'')}
+const tnodes=s=>{if(!TN.has(s)){const d=document.createElement('div');d.innerHTML='<h2>'+esc(s.title)+'</h2>'+md(lessonOf(s).md);const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode())o.push(w.currentNode.data.toLowerCase());TN.set(s,o)}return TN.get(s)};
 const cnt=(s,f)=>f?tnodes(s).reduce((a,t)=>a+t.split(f.toLowerCase()).length-1,0):0;
 const cur=c=>c.secs.find(x=>x.id===V.sid)||c.secs.find(x=>unl(c,x))||c.secs[0];
 // T2.1: remember the last section the learner chose. seedOnly = only when the course has no position yet.
@@ -2071,7 +2095,7 @@ function modFoot(c,s,cp){
   return'<hr>'+(p.length?`<p>${r?`Best recap score: <b>${r.best}%</b> ${'★'.repeat(stars(r.best))} · `:''}<button class='pri' data-a='recap' data-id='${esc(s.id)}' data-help='recap'>Take the recap test (${Math.min(p.length,10)} questions)</button></p>`:`<p><button data-a='done' data-id='${esc(s.id)}'>${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`)+(ok&&nx?`<p><button class='pri' data-a='sec' data-id='${esc(nx.id)}'>Next module →</button></p>`:p.length?`<p class='mut'>The next module opens when you score 80% or more on this recap test.</p>`:`<p class='mut'>Mark this module as done to unlock the next one.</p>`)}
 function readNew(c){
   const f=V.f,cp=CP(c.id),ss=c.secs,s=cur(c);V.tot=ss.filter(x=>unl(c,x)).reduce((a,x)=>a+cnt(x,f),0);
-  const body=unl(c,s)?`<div id='mdc'><h2>${esc(s.title)}</h2>${md(s.md)}</div>`+(s.kind==='module'?modFoot(c,s,cp):''):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
+  const body=unl(c,s)?`<div id='mdc'><h2>${esc(s.title)}</h2>${md(lessonOf(s).md)}</div>`+lessonFoot(c,s)+(s.kind==='module'?modFoot(c,s,cp):''):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
   return`<div class='row'><input id='f' placeholder='Find in this course' aria-label='Find in this course' value='${esc(f)}'><button data-a='fp' aria-label='Previous match'>▲</button><button data-a='fn' aria-label='Next match'>▼</button><span class='mut' id='fc'></span></div><div class='split'><nav>${ss.map(x=>`<button class='nav${x===s?' on':''}${unl(c,x)?'':' lk'}' data-a='sec' data-id='${esc(x.id)}'>${unl(c,x)?(cp.done[x.id]?'✔ ':''):'🔒 '}${esc(x.title)}${f&&unl(c,x)&&cnt(x,f)?`<span class='cnt'>${cnt(x,f)}</span>`:''}</button>`).join('')}</nav><article>${body}</article></div>`}
 // T1.5: typing in "Find in this course" updates only the nav, the article and the counter, after a short pause.
 // The find row, the input element, the caret and the page scroll are left alone.
@@ -2313,7 +2337,7 @@ const pkProblems=a=>`<ul>${a.slice(0,20).map(e=>`<li>${esc(e.msg)}${e.path?' <sp
 // PKG-06a: a saved package opened for practice. V.pkv = {title,ver,acts,i (index or null),resp,res}. Answers live only here: nothing is stored.
 function pkViewHTML(){
   const w=V.pkv,a=w.i===null?null:w.acts[w.i];
-  if(!a)return`<div class="row"><button data-a="pkback">Back to packages</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
+  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
   const quiz=qzPlay(a);
   return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2>`+actFrame(a,{level:3,body:quiz?qzBody(a,w.resp,w.res):''})+(quiz?(w.res?`<p class="hero" id="qzsum" tabindex="-1">${esc(qzSummary(a,w.res))}</p><div class="row"><button data-a="pkretry">Try again</button></div>`:`<div class="row"><button class="pri" data-a="pkcheck">Check answers</button></div>`):'')}
 function qzRead(){ // what is on the screen now
@@ -2368,11 +2392,13 @@ async function pkPick(f){ // check only: nothing is stored until "Save to this d
     catch(e){p={name:f.name,bad:e&&e.message==='TIMEOUT'?pkWhy('TIMEOUT'):'This file could not be read.'}}
     if(seq!==pkSeq)return;
     V.pk=p;say(p.r&&p.r.ok?'Package checked. Not saved yet.':'Package rejected. Nothing was saved.')})}
-async function pkAct(a,id){
+async function pkClick(a,id){ // not "pkAct": the validator in CORE has that name (PKG-03f)
   if(V.pkbusy)return;
   if(a==='pkcancel'){V.pk=null;V.pkrm=null;V.pkmsg=null;render();return}
   if(a==='pkrm'){V.pkrm=+id;V.pkmsg=null;render();return}
-  if(a==='pkback'){if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else V.pkv=null;render();pkTop();return}
+  if(a==='pkback'){if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else if(V.pkv&&V.pkv.from){pkToLesson(V.pkv.from);return}else V.pkv=null;render();pkTop();return}
+  if(a==='pklesson'){await pkLesson(id);return}
+  if(a==='pkstudy'){await pkStudy();const h=$('#study');if(h)h.focus();return}
   if(a==='pkact'){if(!V.pkv)return;V.pkv.i=+id;V.pkv.resp={};V.pkv.res=null;render();pkTop();return}
   if(a==='pkretry'){if(!V.pkv)return;V.pkv.resp={};V.pkv.res=null;render();pkTop();return}
   if(a==='pkcheck'){const w=V.pkv,x=w&&w.acts[w.i];if(!x)return;w.resp=qzRead();w.res=qzGrade(x,w.resp);render();const e=$('#qzsum');if(e)e.focus();say(qzSummary(x,w.res));return}
@@ -2398,6 +2424,57 @@ async function pkAct(a,id){
       dlf(x.name,x.text,'application/json');pkDone(true,'Copy '+x.name+' prepared. Check that it is in your Downloads folder: the app cannot see whether the save finished.');return}
     else return;
     await pkRefresh()})}
+// PKG-05c: from a lesson to its activities. The saved package is found by course ID; the version whose course.md is this
+// course's own source wins, otherwise the newest one, and the screen says that it differs. Nothing is stored.
+async function pkLesson(sid){
+  const c=C(),sec=c&&c.secs.find(x=>x.id===sid);if(!sec||!unl(c,sec)||V.pkbusy)return;
+  const ids=lessonOf(sec).ids,cid=pkCid(c);
+  const fail=t=>{V.les={cid:c.id,sid,t};render();say(t)},here=()=>V.n==='course'&&V.cid===c.id&&V.sid===sid&&V.tab==='read';
+  V.les=null;V.sid=sid;V.pkbusy=true;
+  try{
+    const f=await pkFind(c,cid);if(f.listErr){if(here())fail(f.listErr);return}
+    const{hit,bad}=f;
+    if(!here())return; // the learner moved on while it was being read
+    if(!hit){fail(bad||'The activities come with this course’s package, which is not saved on this device.');return}
+    const by=new Map(pkActivities(hit.entries).map(a=>[a.id,a])),acts=ids.map(i=>by.get(i)).filter(Boolean);
+    if(!acts.length){fail('The saved package has none of the activities this lesson names.');return}
+    V.n='pkg';V.pk=null;V.pkmsg=null;V.pkrm=null;V.pkv={title:hit.r.title,ver:hit.r.ver,acts,i:null,resp:{},res:null,from:{cid:c.id,sid},differs:!hit.same};render();pkTop();
+  }catch(e){if(here())fail(pkWhy('FAILED'))}
+  finally{V.pkbusy=false}}
+async function pkStudy(){
+  const c=C(),d=c&&CP(c.id).diag;if(!d||!d.miss.length||V.pkbusy)return;
+  const here=()=>V.n==='course'&&V.cid===c.id&&V.tab==='diag';
+  const done=o=>{V.dmap={cid:c.id,t:d.t,...o};render();say(o.msg||'Study list shown.')};
+  V.dmap=null;V.pkbusy=true;
+  try{
+    const f=await pkFind(c,pkCid(c));if(!here())return;
+    if(f.listErr){done({msg:f.listErr});return}
+    if(!f.hit){done({msg:f.bad||'The study list comes with this course’s package, which is not saved on this device.'});return}
+    const e=f.hit.entries.find(x=>x.path==='diagnostic.json'&&x.data),groups=e?studyMap(new TextDecoder().decode(e.data),d.miss,c.src,c.secs.filter(x=>x.kind==='module')):[];
+    if(!groups.length){done({msg:'The saved package has nothing on the questions you missed.'});return}
+    done({groups,ver:f.hit.r.ver,differs:!f.hit.same});
+  }catch(e){if(here())done({msg:pkWhy('FAILED')})}
+  finally{V.pkbusy=false}}
+function studyHTML(c){
+  const d=CP(c.id).diag,m=V.dmap;if(!d||!d.miss.length||!c.secs.some(x=>lessonOf(x).ids.length))return'';
+  if(!m||m.cid!==c.id||m.t!==d.t)return`<p><button data-a='pkstudy'>What to work on</button></p>`;
+  if(m.msg)return`<p><button data-a='pkstudy'>What to work on</button></p><p class='toast w'>${esc(m.msg)}</p>`;
+  return`<h3 id='study' tabindex='-1'>What to work on</h3><p class='mut'>From your last diagnostic and the course package’s own notes. A starting point, not a grade.</p>`+(m.differs?`<p class='wn'>These notes come from version ${esc(m.ver)} of the package, whose lesson text differs from yours.</p>`:'')+m.groups.map(g=>`<div class='hero'><b>${esc(g.title)}</b><ul>${g.items.map(i=>`<li>${esc(i.p)}${i.skill?', '+esc(i.skill):''}${i.misconception?'. Common mistake: '+esc(i.misconception):''}</li>`).join('')}</ul>${unl(c,c.secs.find(x=>x.id===g.sec))?`<button data-a='sec' data-id='${esc(g.sec)}' aria-label='Open ${esc(g.title)}'>Open module</button>`:`<p class='mut'>🔒 Opens after you pass the recap test of the module before it.</p>`}</div>`).join('')}
+const pkCid=c=>c.alias||String(c.id).split('--')[0];
+// The saved package of a course: the version whose course.md is the course's own source, otherwise the newest.
+async function pkFind(c,cid){
+  const l=await pkS().list();if(!l.ok)return{listErr:pkWhy(l.code)};
+  let hit=null,bad='';
+  for(const r of l.packages.filter(r=>r.cid===cid).sort((a,b)=>String(b.ver).localeCompare(String(a.ver),undefined,{numeric:true}))){
+    const x=await pkS().get(r.cid,r.ver);if(!x.ok){bad=pkWhy(x.code);continue}
+    const same=pkCourseText(x.entries)===c.src;
+    if(!hit||same)hit={r,entries:x.entries,same};
+    if(same)break}
+  return{hit,bad}}
+function pkToLesson(from){
+  V.pkv=null;const c=S.courses.find(x=>x.id===from.cid&&vis(x));
+  if(!c){pkOpenScreen();return}
+  V.n='course';V.cid=c.id;V.sid=from.sid;V.tab='read';render();window.scrollTo(0,0)}
 async function pkRestore(f){
   await pkRun(async()=>{
     if(f.size>PKC.chars){pkDone(false,pkWhy('TOO_BIG'));return}
@@ -2422,10 +2499,10 @@ function diagHTML(c){
   if(V.dres)return dres(c,V.dres);
   if(V.dq)return`<h2>Diagnostic</h2><p class='mut'>Answer without looking anything up. It is a starting point, not a grade.</p>`+g.items.map(d=>`<fieldset><legend>${esc(d.id)}. ${inl(d.stem)}</legend>${Object.entries(d.opts).map(([l,t])=>`<label><input type='radio' name='dg${esc(d.id)}' value='${l}'> <b>${l}.</b> ${inl(t)}</label>`).join('')}</fieldset>`).join('')+`<button class='pri' data-a='dsub'>Submit</button>`;
   const l=cp.diag;
-  return`<h2>Diagnostic</h2><p>${g.items.length} short questions to take before Module 1. Misses show which modules need more time.</p>${l?`<p class='mut'>Last result: ${l.got} / ${l.max} on ${esc(new Date(l.t).toLocaleDateString())}.</p>`:''}<button class='pri' data-a='dstart'>${l?'Take it again':'Start the diagnostic'}</button>`}
+  return`<h2>Diagnostic</h2><p>${g.items.length} short questions to take before Module 1. Misses show which modules need more time.</p>${l?`<p class='mut'>Last result: ${l.got} / ${l.max} on ${esc(new Date(l.t).toLocaleDateString())}.</p>`:''}<button class='pri' data-a='dstart'>${l?'Take it again':'Start the diagnostic'}</button>`+studyHTML(c)}
 function dres(c,r){
   const g=c.diag,ms=mods(c);
-  return`<h2>Diagnostic: ${r.got} / ${r.max}</h2><p class='mut'>A starting point, not a grade. Judge: rules.</p>`+(r.miss.length?'<h3>Missed</h3>'+r.miss.map(d=>`<p><b>${esc(d.id)}</b> — your answer: ${esc(d.given||'none')}. Correct: ${esc(d.key[0])}. ${inl(d.opts[d.key[0]]||'')}</p>`).join(''):`<p class='ok'>Every answer was correct.</p>`)+(r.flag.length?`<h3>Give these modules extra time</h3><p>${ms.filter(m=>r.flag.includes(m.dom)).map(m=>`<button data-a='sec' data-id='${esc(m.id)}'>${esc(m.title)}</button>`).join(' ')}</p><p class='mut'>Domains with two or more misses: ${esc(r.flag.join(', '))}.</p>`:'')+(g.advice?`<h3>What the course says</h3><p>${inl(g.advice)}</p>`:'')+`<p><button data-a='tab' data-id='read'>Start reading</button> <button data-a='dstart'>Try again</button></p>`}
+  return`<h2>Diagnostic: ${r.got} / ${r.max}</h2><p class='mut'>A starting point, not a grade. Judge: rules.</p>`+(r.miss.length?'<h3>Missed</h3>'+r.miss.map(d=>`<p><b>${esc(d.id)}</b> — your answer: ${esc(d.given||'none')}. Correct: ${esc(d.key[0])}. ${inl(d.opts[d.key[0]]||'')}</p>`).join(''):`<p class='ok'>Every answer was correct.</p>`)+(r.flag.length?`<h3>Give these modules extra time</h3><p>${ms.filter(m=>r.flag.includes(m.dom)).map(m=>`<button data-a='sec' data-id='${esc(m.id)}'>${esc(m.title)}</button>`).join(' ')}</p><p class='mut'>Domains with two or more misses: ${esc(r.flag.join(', '))}.</p>`:'')+(g.advice?`<h3>What the course says</h3><p>${inl(g.advice)}</p>`:'')+`<p><button data-a='tab' data-id='read'>Start reading</button> <button data-a='dstart'>Try again</button></p>`+studyHTML(c)}
 function revHTML(c){
   const cp=CP(c.id),all=mods(c),ms=all.filter(m=>unl(c,m)),f=V.fc;
   if(f&&f.end)return`<h2>Review finished</h2><p>${esc(f.msg)}</p><p><button class='pri' data-a='fcx'>Back to the deck list</button></p>`;
@@ -2498,7 +2575,7 @@ function selfGiven(q){const els=[...document.querySelectorAll(`[name="q${q.n}"]`
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a.indexOf('pk')===0){await pkAct(a,id);return}
+  if(a.indexOf('pk')===0){await pkClick(a,id);return}
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
