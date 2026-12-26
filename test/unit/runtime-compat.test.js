@@ -21,12 +21,12 @@ describe('RT-10 report', () => {
 
   it('versions match their sources and the table in CONTRACTS section 18', () => {
     const v = id => J(X.runtimeReport().find(r => r.id === id).versions);
-    assert.deepEqual(v('backup'), [String(X.BK.schema)]);
+    assert.deepEqual(v('backup'), ['1', String(X.BK.schema)]);
     assert.deepEqual(v('config'), [CURRENT]);
     assert.match(read('backend/db/migrations/0003_events.up.sql'), new RegExp(`check \\(schema_version = ${v('event')[0]}\\)`));
     assert.match(read('docs/EMBED-PROTOCOL.md'), new RegExp(`olib-embed/${v('embed')[0]}\``));
     const sec = read('docs/CONTRACTS.md').split('## 18.')[1];
-    for (const r of X.runtimeReport().slice(-4)) assert.ok(sec.includes(`| ${r.id} | \`${r.versions[0]}\` | ${r.use} |`), r.id);
+    for (const r of X.runtimeReport().slice(-4)) assert.ok(sec.includes(`| ${r.id} | ${r.versions.map(x => '`' + x + '`').join(', ')} | ${r.use} |`), r.id);
   });
 
   it('a caller cannot change what is supported through the report', () => {

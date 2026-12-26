@@ -374,7 +374,7 @@ function refreshCourses(courses,parse){
 //   progress per profile and course keeps the WHOLE record that has more completed modules (tie: more recap tries, then more attempts, then the local one); categories and roadmaps by id (local wins);
 //   unlock lists and removed-course notes are unions; settings and the active profile stay local. "replace" takes everything from a full backup.
 // After a restore, migrateEmptyPoolDone runs on the restored progress (a backup made before T1.2b has unmarked modules without questions).
-const BK={fmt:'olib-backup',schema:1,chars:5e7,profiles:100,courses:2000,secs:5000,qs:50000,rows:20000,text:5e6,long:2e5,line:2000,id:100,name:40};
+const BK={fmt:'olib-backup',schema:2,chars:5e7,profiles:100,courses:2000,secs:5000,qs:50000,rows:20000,text:5e6,long:2e5,line:2000,id:100,name:40};
 const bkObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const bkKeys=o=>bkObj(o)?Object.keys(o).filter(k=>k!=='__proto__'&&k!=='constructor'&&k!=='prototype'):[];
 const bkStr=(x,n)=>typeof x==='string'?x.slice(0,n):'';
@@ -446,10 +446,22 @@ function bkState(cx,s){
   const m=s.migEmptyPool2;
   if(bkObj(m)&&Array.isArray(m.marked)){bkCap(cx,m.marked.length,BK.rows,'migration marks');out.migEmptyPool2={t:bkNum(m.t),marked:m.marked.slice(0,BK.rows).filter(x=>Array.isArray(x)&&x.length===3&&x.every(y=>typeof y==='string')).map(x=>x.map(y=>y.slice(0,BK.id)))}}
   return cx.err?null:out}
+// RT-05b: learner history per profile, {id:{account,log}}. Schema 2 is written only when there is some, so other backups
+// stay readable by older versions. A history that cannot be read is left out with a note: it never blocks the rest.
+function bkHist(cx,raw,profiles){
+  const out=[];
+  for(const p of profiles){
+    if(!bkObj(raw)||!Object.prototype.hasOwnProperty.call(raw,p.id))continue;
+    const h=raw[p.id],account=bkObj(h)&&h.account!==undefined?h.account:'',r=evLogRead(bkObj(h)?h.log:null);
+    if(r.err||!(account===''||evStr(account,200))){cx.notes.push('The learning history of '+p.name+' in this file could not be read and was left out.');continue}
+    if(r.dropped)cx.notes.push(r.dropped+' damaged entries in the learning history of '+p.name+' were left out.');
+    if(r.log.tail.length||r.log.rows.length)out.push([p.id,{account,log:r.log}])}
+  return Object.fromEntries(out)}
 // Build a backup object from the live state. Returns {ok:true,backup} (the caller does JSON.stringify and the download) or {ok:false,err}.
 function buildBackup(st,opts){const cx={err:null,notes:[]},o=opts||{},s=bkState(cx,st);
   if(!s)return{ok:false,err:cx.err||'Nothing to back up.'};
-  return{ok:true,backup:{format:BK.fmt,schema:BK.schema,appVersion:bkStr(o.appVersion,40),exportedAt:bkNum(o.now),state:s}}}
+  const history=bkHist(cx,o.history,s.profiles),has=Object.keys(history).length>0;
+  return{ok:true,backup:{format:BK.fmt,schema:has?2:1,appVersion:bkStr(o.appVersion,40),exportedAt:bkNum(o.now),state:s,...(has?{history}:{})}}}
 // Is this an old per-course record? (a progress record has an object "done")
 const bkIsRec=v=>bkObj(v)&&bkObj(v.done)&&(v.att===undefined||Array.isArray(v.att));
 function bkProgShape(p){const vs=bkKeys(p).map(k=>p[k]);if(!vs.length)return'profiles';
@@ -463,12 +475,13 @@ function validateBackup(input){const cx={err:null,notes:[]};let d=input;
     if(input.length>BK.chars)return{ok:false,err:'This file is too large to be a backup (over 50 million characters).'};
     try{d=JSON.parse(input)}catch{return{ok:false,err:'This file is not valid JSON, so it cannot be a backup.'}}}
   if(!bkObj(d))return{ok:false,err:'This is not a backup file.'};
-  let kind,state,date=null;
+  let kind,state,date=null,history={};
   if(d.format===BK.fmt){
     if(!bkFin(d.schema)||d.schema<1)return{ok:false,err:'The backup has no valid format version.'};
     if(d.schema>BK.schema)return{ok:false,err:'This backup was made by a newer version of the app (format '+d.schema+'). Update the app, then try again.'};
     kind='olib-backup';date=bkFin(d.exportedAt)?d.exportedAt:null;state=bkState(cx,d.state);
-    if(state&&!state.profiles.length)return{ok:false,err:'The backup has no profiles.'}}
+    if(state&&!state.profiles.length)return{ok:false,err:'The backup has no profiles.'}
+    if(state&&d.schema>=2)history=bkHist(cx,d.history,state.profiles)}
   else if(d.v===1&&bkObj(d.prog)){
     kind='progress-v1';date=bkFin(d.t)?d.t:null;
     const id=bkObj(d.profile)?bkStr(d.profile.id,BK.id):'',hint=id?{id,name:bkStr(d.profile.name,BK.name)||id}:null,shape=bkProgShape(d.prog);
@@ -483,8 +496,8 @@ function validateBackup(input){const cx={err:null,notes:[]};let d=input;
   else return{ok:false,err:'This file is not an Offline Course Library backup.'};
   if(!state)return{ok:false,err:cx.err||'The backup could not be read.'};
   let attempts=0;Object.values(state.prog).forEach(P=>Object.values(P).forEach(r=>{attempts+=r.att.length}));
-  return{ok:true,clean:{kind,exportedAt:date,appVersion:bkStr(d.appVersion,40),state},
-    preview:{kind,date,profiles:state.profiles.map(p=>p.name),courses:state.courses.length,attempts,hasSource:state.courses.some(c=>typeof c.src==='string')},notes:cx.notes}}
+  return{ok:true,clean:{kind,exportedAt:date,appVersion:bkStr(d.appVersion,40),state,history},
+    preview:{kind,date,profiles:state.profiles.map(p=>p.name),courses:state.courses.length,attempts,hasSource:state.courses.some(c=>typeof c.src==='string'),...(Object.keys(history).length?{history:Object.keys(history).length}:{})},notes:cx.notes}}
 // Which record is better? true only when a has strictly more completed modules than b (tie: more recap tries, then more attempts).
 const bkW=r=>[Object.keys(r.done||{}).length,Object.values(r.rec||{}).reduce((a,x)=>a+bkNum(x&&x.tries),0),(r.att||[]).length];
 // T2.1: of two lastPos values keep the newer; a merge keeps the newer position whichever progress record wins.
@@ -1810,7 +1823,7 @@ function pkActivities(entries){ // the activity files of a stored package, in pa
 /* ---- RT-10: which format versions this runtime knows, and a check that refuses what it cannot use (docs/CONTRACTS.md section 18).
    Pure; nothing calls it yet. use: 'reads' = the app can use it; 'validates' = checks only; 'none' = known, not wired into the app. ---- */
 const RT_OTHER={
- backup:{name:'Backup file',field:'schema',v:[String(BK.schema)],use:'reads'},
+ backup:{name:'Backup file',field:'schema',v:['1',String(BK.schema)],use:'reads'},
  config:{name:'Tenant configuration',field:'schema',v:['olib-tenant-config/1'],use:'none'},
  event:{name:'Learner event',field:'schema_version',v:['1'],use:'none'},
  embed:{name:'Embed protocol',field:'v',v:['1'],use:'none'},
@@ -2039,6 +2052,20 @@ function evStore(idb,name){
     let log=evCompact(a.log,{keep:KEEP,settled:cur.box?obSettled(cur.box):[]}),box=cur.box;
     if(box&&log!==a.log)box=obPrune(box,log);
     return{log,box,account:cur.account||account,out:{ev:a.ev}}}),
+  // RT-05b: everything readable, for a backup. bad: profile ids whose record could not be read ('*' = none could be listed)
+  dump:async()=>{const p=await api.profiles();if(!p.ok)return{history:{},bad:p.code==='NO_STORAGE'?[]:['*']};
+    const got=[],bad=[];for(const id of p.profiles){const r=await api.read(id);if(!r.ok)bad.push(id);else if(r.log&&(r.log.tail.length||r.log.rows.length))got.push([id,{account:r.account,log:r.log}])}
+    return{history:Object.fromEntries(got),bad}},
+  // put histories from a backup back. 'replace' first removes every record that can be read (the safety copy holds those);
+  // one that cannot be read is never removed or written over. newId() gives a fresh id. Returns the ids that failed.
+  load:async(history,mode,newId)=>{const bad=[];
+    if(mode==='replace'){const p=await api.profiles();if(!p.ok)return{bad:p.code==='NO_STORAGE'&&!Object.keys(history).length?[]:['*']};
+      for(const id of p.profiles)if((await api.read(id)).ok&&!(await api.remove(id)).ok)bad.push(id)}
+    for(const [id,file] of Object.entries(history)){
+      const r=await update(id,cur=>{const x=evRestore(cur.log,file,{mode:'merge',device:newId(),currentAccount:cur.account});
+        return x.err?{code:x.err.toUpperCase()}:{log:x.log,box:cur.box&&cur.box.account===x.account?cur.box:null,account:x.account}});
+      if(!r.ok)bad.push(id)}
+    return{bad}},
   profiles:()=>run('readonly',(L,K,done)=>{const q=L.getAllKeys();q.onsuccess=()=>done({ok:true,profiles:q.result})}),
   // for deleting a profile, or everything. Kept copies of damaged records go too
   remove:profile=>evStr(profile,200)?run('readwrite',(L,K,done)=>{L.delete(profile);const c=K.openCursor();c.onsuccess=()=>{const x=c.result;if(!x){done({ok:true});return}if(x.value.profile===profile)x.delete();x.continue()}}):Promise.resolve(fail('BAD_PROFILE')),
@@ -2345,7 +2372,7 @@ function restoreHTML(){
   const r=p.r;
   if(!r.ok)return h+`<p class='bd'>✖ ${esc(r.err)}</p><p class='bd'>Nothing was changed on this device.</p>`;
   const v=r.preview,full=v.kind==='olib-backup',mode=full&&V.bkmode==='replace'?'replace':'merge';
-  h+=`<ul><li>✔ ${full?'A full backup':'An older progress-only file'}${v.date?', made '+esc(new Date(v.date).toLocaleString()):''}${r.clean.appVersion?' by app version '+esc(r.clean.appVersion):''}.</li><li>Profiles in the file: ${v.profiles.map(esc).join(', ')}.</li><li>${plr(v.courses,'course','courses')} and ${plr(v.attempts,'practice attempt','practice attempts')}.</li>${r.notes.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('')}</ul>`;
+  h+=`<ul><li>✔ ${full?'A full backup':'An older progress-only file'}${v.date?', made '+esc(new Date(v.date).toLocaleString()):''}${r.clean.appVersion?' by app version '+esc(r.clean.appVersion):''}.</li><li>Profiles in the file: ${v.profiles.map(esc).join(', ')}.</li>${v.history?`<li>Learning history for ${plr(v.history,'profile','profiles')}.</li>`:''}<li>${plr(v.courses,'course','courses')} and ${plr(v.attempts,'practice attempt','practice attempts')}.</li>${r.notes.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('')}</ul>`;
   h+=`<fieldset><legend>How should it be restored?</legend><label><input type='radio' name='bkm' value='merge' ${mode==='merge'?'checked':''}> <b>Merge</b> (recommended). Adds the profiles, courses, categories and roadmaps that are missing here and keeps everything that is already on this device. If both have progress for the same profile and course, the record with more completed modules is kept. Settings and the active profile stay as they are.</label><label><input type='radio' name='bkm' value='replace' ${mode==='replace'?'checked':''} ${full?'':'disabled'}> <b>Replace everything</b>. Deletes everything on this device and uses only the backup.${full?'':' Not available: this file only holds progress.'}</label></fieldset>`;
   if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
   return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
@@ -2399,6 +2426,8 @@ function reimportNoteHTML(){
   if(n.safety)t+=`A safety copy of the earlier data was prepared as <b>${esc(n.safety)}</b>; check that it is in your Downloads folder. `;
   const bad=V.rsaved===false?`<br><span class='bd'>⚠ The change could not be saved in this browser (storage is blocked or full), so it lasts only until you close this page. Make a backup now.</span>`:'';
   return`<div class='hero' role='status'>${t}${bad} <button data-a='rndis'>Dismiss</button></div>`}
+let evDb;const evS=()=>evDb||(evDb=evStore(window.indexedDB));
+const histNames=ids=>ids.includes('*')?'on this device':'of '+ids.map(id=>((S.profiles.find(p=>p.id===id)||{}).name)||id).join(', ');
 async function bkRestore(){
   const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
   const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
@@ -2407,7 +2436,7 @@ async function bkRestore(){
   try{
     const now=Date.now();let safety=null;
     if(mode==='replace'||p.older){
-      const sb=buildBackup(S,{now});
+      const sb=buildBackup(S,{now,history:(await evS().dump()).history});
       if(!sb.ok){V.bkdone={ok:false,err:'The safety copy of your current data could not be made. '+sb.err};return}
       safety=bkFileName('safety',now);dlf(safety,JSON.stringify(sb.backup),'application/json')}
     const r=restoreBackup(S,p.r.clean,{mode,poolOf:pool,now});
@@ -2417,18 +2446,22 @@ async function bkRestore(){
     next.courses.forEach(c=>{c.owner??=next.profiles[0].id;c.vis??='public'});
     if(mode==='replace')next.cfg.lastBackup=noteBackup(p.r.clean.exportedAt||now,next.prog);
     S=next;V.cid=null;V.res=null;V.run=null;V.bkmsg=null;
-    V.bkdone={ok:true,lines:restoreSummary(r.report),safety,saved:await save()};
+    const lines=restoreSummary(r.report),saved=await save();
+    if(saved){const h=await evS().load(p.r.clean.history||{},mode,()=>crypto.randomUUID());
+      if(h.bad.length)lines.push('The learning history '+histNames(h.bad)+' could not be restored. What this device already had and could not be read was left as it was.')}
+    V.bkdone={ok:true,lines,safety,saved};
     if(p.older&&V.bkdone.saved&&await store.ackOld(p.older))OLD=null;
     V.imp=null;V.bkc=false;V.bkmode='merge'}
   catch(err){V.bkdone={ok:false,err:errText(err)}}
   finally{V.bkbusy=0;render()}}
 async function bkMake(){
-  V.bkdone=null;const now=Date.now(),b=buildBackup(S,{now});let err=b.ok?'':b.err,txt='';
+  V.bkdone=null;const h=await evS().dump(),now=Date.now(),b=buildBackup(S,{now,history:h.history});let err=b.ok?'':b.err,txt='';
   if(b.ok){txt=JSON.stringify(b.backup);const chk=validateBackup(txt);if(!chk.ok)err='The file could not be checked after it was built: '+chk.err}
   if(err){V.bkmsg={ok:false,t:'No backup file was made. '+err};render();return}
   const name=bkFileName('backup',now);dlf(name,txt,'application/json');
   S.cfg.lastBackup=noteBackup(now,S.prog);await save();
-  V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'};render()}
+  V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'+(h.bad.length?' The learning history '+histNames(h.bad)+' could not be read and is NOT in this file.':'')};
+  if(h.bad.length)V.bkmsg.ok=false;render()}
 // ---- PKG-03c: course packages screen. Reached only by its address (#packages). PKG-03e: a saved package's lessons can be added to the library. ----
 // State: V.pk (the checked file: {name,r} or {name,bad}), V.pkl (result of list()), V.pkmsg ({ok,t}), V.pkrm (index awaiting a yes), V.pkbusy.
 let pkDb,pkSeq=0;const pkS=()=>pkDb||(pkDb=pkStore(window.indexedDB));
@@ -2703,7 +2736,7 @@ document.addEventListener('click',async e=>{
         ch=d.needsChoice&&ask?(V.imp.rc||defaultChoice(d)):'keep',eff=d.needsChoice?reimportEffect(S.prog,o.id,d,ch,o.owner,wide):0;
       if(eff&&V.imp.rs!==false){
         /* T1.6: the same safety copy as before "Replace everything" (T1.9b); nothing is changed if it cannot be made. */
-        const sb=buildBackup(S,{now:Date.now()});
+        const sb=buildBackup(S,{now:Date.now(),history:(await evS().dump()).history});
         if(!sb.ok){V.imp.cat=c.cat;V.imp.rerr='The safety copy of your current data could not be made, so nothing was changed. '+sb.err;render();return}
         note={safety:bkFileName('safety',Date.now())};dlf(note.safety,JSON.stringify(sb.backup),'application/json')}
       const out={},n=d.needsChoice?applyReimport(S.prog,o.id,d,ch,o.owner,wide,out):0;note=note||{};note.title=c.title;note.n=n;note.ch=ch;note.reset=out.reset||0;note.kept=out.kept||0;note.rel=d.needsChoice&&n>0;
@@ -2860,7 +2893,7 @@ function corruptScreen(){
     if(!v.ok||v.clean.kind!=='olib-backup'){say(v.ok?'This is an old progress file. A full backup is needed here.':v.err);return}
     ask('This replaces the unreadable data with the backup.','Yes, restore this backup',async()=>{
       const r=restoreBackup(S,v.clean,{mode:'replace',poolOf:pool,now:Date.now()});
-      if(r.ok&&await store.replaceCorrupt(r.state))location.reload();else say('That did not work, and nothing was changed.')})}}
+      if(r.ok&&await store.replaceCorrupt(r.state)){await evS().load(v.clean.history,'merge',()=>crypto.randomUUID());location.reload()}else say('That did not work, and nothing was changed.')})}}
 (async()=>{let r;try{r=await startStore()}catch(e){readFailed(e);return}BOOT=r;
   if(r.status==='newer'){stopScreen('This data was saved by a newer version of the app','<p>Nothing has been changed. Reload the page to get the newer version.</p>');return}
   if(r.status==='corrupt'){console.error('Saved data could not be read:',r.reason);corruptScreen();return}

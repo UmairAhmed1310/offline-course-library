@@ -114,3 +114,15 @@ Acceptance:
 For whoever wires it in: use a profile id that is never reused; call `remove` when a profile is deleted and both after a "Replace everything" restore; record events only after backups can include them.
 
 Limits: the whole record is rewritten for each event (not measured on phones). Old events are folded above 2,000 only if they are local-only or settled by sync, so a learner who never syncs shareable history grows without bound. Not encrypted.
+
+## History in backups (RT-05b)
+
+`olib-backup` schema 2 adds `history: {profileId: {account, log}}`. It is written only when a profile has history; otherwise the file is schema 1 as before. This replaces the "proposed, not built" note above for the logs; package copies are still separate files.
+
+Acceptance:
+- The full backup, both safety copies and the recovery screen handle history.
+- A history that cannot be read on the device is left out and the screen says so. One in a file is left out with a note; courses and progress still restore.
+- Merge adds missing events once. Replace removes the histories it can read (the safety copy holds them) and loads the file's. A record that cannot be read is never removed or written over.
+- History of another account is not merged.
+
+Limits: state is saved first and history second, so a failure between them leaves history behind (the screen names the profiles). Profiles are matched by id, as progress is. A backup file is capped at 50 million characters and large histories count towards it. The course re-import safety copy and the recovery screen have no browser test for history.
