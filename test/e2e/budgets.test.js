@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { seedOld, readStored } from './helpers/storage.js';
 
 test.use({ viewport: { width: 360, height: 740 } });
-const LIMIT = { pageBytes: 110_000, firstMs: 5000, repeatMs: 3000, largeMs: 8000, heapMB: 25 };
+const LIMIT = { pageBytes: 120_000, firstMs: 5000, repeatMs: 3000, largeMs: 8000, heapMB: 25 };
 
 test('startup, download size and memory stay within budget', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'uses the Chromium protocol');

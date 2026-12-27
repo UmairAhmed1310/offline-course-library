@@ -5,7 +5,7 @@ Measured 24 Dec 2026 on `main` `a59e2d1`: headless Chromium, 360 px wide, proces
 | Measure | Result | Budget (`test/e2e/budgets.test.js`) |
 | --- | --- | --- |
 | First visit, 150 ms delay, 200 kB/s | 1.0 s | under 5 s |
-| Bytes for the first view (compressed by the local server) | 77 kB | under 110 kB |
+| Bytes for the first view (compressed by the local server) | 77 kB | under 120 kB (raised from 110 kB by the owner on 27 December 2026; PKG-06e measured 110,030 bytes) |
 | Repeat visit, same network | 0.45 s | under 3 s |
 | Start with 100 copies of a small course | 0.9 s | not tested |
 | Start with 500 copies (2.8 MB saved record) | 2.8 s | under 8 s |
