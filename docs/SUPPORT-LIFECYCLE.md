@@ -23,7 +23,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-tenant-config/1` | Tenant configuration |
 | `olib-hosted-tenants/1` | Which host belongs to which tenant |
 | `olib-brand/1` | Public brand file of a hosted tenant |
-| Database migrations 0001 to 0013 | Backend tables (not deployed) |
+| Database migrations 0001 to 0014 | Backend tables (not deployed) |
 
 What the app does with course contracts is in `docs/CONTRACTS.md` section 14.
 

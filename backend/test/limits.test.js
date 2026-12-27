@@ -129,7 +129,7 @@ test('rate_limit_fails_closed_on_unknown_name_bad_key_or_future_time', async () 
 test('default_limits_are_the_recorded_starting_values', async () => {
   const { db } = await setup();
   const r = (await db.query(`select name, key_kind, max_hits, window_seconds from app.rate_limits order by name`)).rows.map(Object.values);
-  assert.deepEqual(r, [['address_signin', 'address_hash', 100, 900], ['member_request', 'id', 120, 60], ['member_sync', 'id', 30, 60], ['tenant_request', 'id', 3000, 60]]);
+  assert.deepEqual(r, [['address_signin', 'address_hash', 100, 900], ['member_request', 'id', 120, 60], ['member_sync', 'id', 30, 60], ['tenant_export', 'id', 5, 3600], ['tenant_request', 'id', 3000, 60], ['user_request', 'id', 240, 60]]);
 });
 
 test('rate_limit_returns_429_with_retry_after (AV-1)', async () => {
