@@ -2560,8 +2560,11 @@ const pkCheck=buf=>pkJob(pkWorker,()=>pkOpen(new Uint8Array(buf),pkSha),{op:'ope
 const pkCheckCopy=text=>pkJob(pkWorker,()=>pkCopyRead(text,pkSha),{op:'copy',text});
 function pkDone(ok,t){V.pkmsg={ok,t};say(t)}
 async function pkRefresh(){const l=await pkS().list();if(l.ok)l.packages.sort((a,b)=>(a.title+' '+a.ver).localeCompare(b.title+' '+b.ver));V.pkl=l;V.pkrm=null;pkShow()}
+/* T2.7: a recap or practice test with at least one answer in it. Nothing is stored, so leaving loses the answers. */
+function midTest(){return !!(V.run&&Object.values(V.run.d||{}).some(v=>Array.isArray(v)?v.length:String(v).trim()))}
+function mayLeave(){return !midTest()||confirm('Leave this test? The answers you have given will be lost.')}
 function pkOpenScreen(){V.n='pkg';V.res=null;V.run=null;V.pk=null;V.pkv=null;V.pkmsg=null;V.pkrm=null;V.pkl=null;render();pkRefresh()}
-function pkFromAddress(){if(location.hash!=='#packages')return false;history.replaceState(null,'',location.pathname+location.search);pkOpenScreen();return true}
+function pkFromAddress(){if(location.hash!=='#packages')return false;history.replaceState(null,'',location.pathname+location.search);if(!mayLeave())return false;pkOpenScreen();return true}
 async function pkRun(work){ // one action at a time; a failure never leaves the screen stuck
   if(V.pkbusy)return;V.pkbusy=true;V.pkmsg=null;pkShow();
   try{await work()}catch(e){pkDone(false,pkWhy('FAILED'))}
@@ -2756,10 +2759,14 @@ const isQ=e=>/^q\d+$/.test(e.name||'');
 /* T1.3b: what the learner wrote or picked for a self-check item (read from the form, trimmed). Only shown back to them in the results; never graded or stored. */
 function selfGiven(q){const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];if(!els.length)return'';return(els[0].type==='radio'||els[0].type==='checkbox'?els.filter(x=>x.checked).map(x=>x.value).join(', '):els[0].value).trim()}
 function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySelectorAll(`[name="${e.name}"]`)];(V.run.d??={})[+e.name.slice(1)]=(e.type==='radio'||e.type==='checkbox')?els.filter(x=>x.checked).map(x=>x.value):e.value}
+window.addEventListener('beforeunload',e=>{if(midTest()){e.preventDefault();e.returnValue=''}});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a.indexOf('pk')===0){await pkClick(a,id);return}
   if(a==='hdel'||a==='hno'||a==='hyes'){await studyHistAct(a,id);return}
+  /* T2.7: the course tabs keep a half-finished test, so a lesson can be checked; ways out of it ask first. */
+  if(a==='tab'&&midTest()){V.tab=id;V.dq=0;V.dres=null;V.fc=null;render();return}
+  if(['nav','open','homerev','homenext','resume','start','recap'].includes(a)&&!mayLeave())return;
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}

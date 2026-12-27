@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Leaving a half-finished recap or practice test (another screen or course, a new test, the packages link, reload or close) now asks first, and switching course tabs keeps the answers so a lesson can be checked (T2.7). Nothing is stored; a confirmed leave still discards the answers. Rollback: revert.
 - Flowchart practice from a saved package (PKG-06e): on `#packages`, a flowchart with empty boxes can be filled in from lists and checked. Boxes and arrows are shown as a numbered list, not a drawing. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash commit.
 - backend: HTTP layer for event sync and tenant export, with rate limits (API-07/API-11, `backend/server/`, migration 0014). Tested locally only; no database driver or deployment yet.
 - Delete study history (RT-03c): the Backup screen lists each profile’s study history and deletes it after a confirmation, including history that cannot be read or belongs to a removed profile. Progress and scores are not changed; earlier backup files still hold it. Rollback: revert together with RT-03b.
