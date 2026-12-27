@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')).trim();
 const ctx = createContext({});
 runInContext(core + '\n;globalThis.__C__ = {parseCourse, selfRun, selfModel, SELF_N};', ctx);

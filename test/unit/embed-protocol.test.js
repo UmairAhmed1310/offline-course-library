@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const root = join(__dirname, '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const a = html.indexOf('/*CORE*/'), b = html.indexOf('/*ENDCORE*/');
 assert.ok(a !== -1 && b !== -1, 'CORE markers not found');
 const ctxVm = createContext({});

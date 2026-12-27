@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { validate, resolve, migrate, rollback, contrastWithWhite, assertSupported } from '../../config/tenant/tenant-config.mjs';
 
-const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+import { appSource } from '../helpers/app-source.js';
+const read = p => p === 'index.html' ? appSource() : readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 const schema = JSON.parse(read('config/tenant/tenant-config.schema.json'));
 const example = JSON.parse(read('config/tenant/example.json'));
 const min = (extra = {}) => ({ schema: 'olib-tenant-config/1', revision: 1, product: { name: 'Demo' }, ...extra });

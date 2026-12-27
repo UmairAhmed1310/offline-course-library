@@ -2,8 +2,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const { PV, parseCourse, reparseCourse, refreshCourses, provClean, provShort, provLong, buildBackup, validateBackup } =
   new Function(core + ';return{PV,parseCourse,reparseCourse,refreshCourses,provClean,provShort,provLong,buildBackup,validateBackup}')();

@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = join(__dirname, '..', '..');
-const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const indexHtml = appSource();
 const sample = readFileSync(join(repoRoot, 'examples', 'sample-course.md'), 'utf8').replace(/\r\n?/g, '\n');
 
 const coreStart = indexHtml.indexOf('/*CORE*/');

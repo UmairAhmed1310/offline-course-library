@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { CURRENT } from '../../config/tenant/tenant-config.mjs';
 
-const read = p => readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+import { appSource } from '../helpers/app-source.js';
+const read = p => p === 'index.html' ? appSource() : readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 const html = read('index.html');
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))

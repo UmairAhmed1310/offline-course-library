@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-13: the optional Type column of a roadmap. The screen is tested in test/e2e/roadmap-step-types.test.js.
-const html = readFileSync('index.html', 'utf8');
+const html = appSource();
 const ctx = createContext({ TextDecoder });
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={parseRoads,roadStat,roadsMd,bkState};', ctx);
 const { parseRoads, roadStat, roadsMd, bkState } = ctx.__P__;

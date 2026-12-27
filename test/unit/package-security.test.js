@@ -5,11 +5,12 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-11: adversarial tests of the package checks in the CORE block. Findings are listed in docs/THREAT-MODEL-packages.md.
 // A test marked `todo` is an open finding: it fails today and does not fail the run. Remove the mark with the fix.
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const ctx = createContext({ TextDecoder, TextEncoder, DecompressionStream, atob, btoa });
 runInContext(core + '\n;globalThis.P={pkPath,pkLayout,pkValidate,pkOpen,pkSplit,pkCopyText,pkCopyRead};', ctx);

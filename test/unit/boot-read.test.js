@@ -1,10 +1,10 @@
 // FIX-BOOTREAD: a failed read of saved data must never be treated as "nothing saved".
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const from = html.indexOf('const db={'), to = html.indexOf('\nlet S=', from);
 const src = html.slice(from, to);
 

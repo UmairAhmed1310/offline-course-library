@@ -11,6 +11,7 @@ import {
   Secret, loadRegistry, checkRegistry, exactOrigin, looksLikePlaceholder, parseValue, scanForSecrets,
   validateEnv, publicConfig, sharedSecrets, parseDotenv, renderExample, runCli, ENVIRONMENTS,
 } from '../../tools/envcheck.mjs';
+import { appSource } from '../helpers/app-source.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const reg = loadRegistry();
@@ -167,7 +168,7 @@ describe('DEP-01: value kinds', () => {
 });
 
 describe('DEP-01: origin rules equal the embed protocol rules in index.html', () => {
-  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const html = appSource();
   const ctx = createContext({});
   runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__E__={embedOrigin};', ctx);
   const inputs = ['https://lms.example.edu', 'HTTPS://LMS.Example.EDU', 'https://lms.example.edu:443', 'https://lms.example.edu:8443', 'https://lms.example.edu:0', 'https://lms.example.edu:65536', 'https://lms.example.edu:08443',

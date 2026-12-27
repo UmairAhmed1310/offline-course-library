@@ -2,14 +2,14 @@
 // Same harness as core.test.js: run the /*CORE*/ block of index.html in a vm context.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = join(__dirname, '..', '..');
-const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const indexHtml = appSource();
 
 const coreStart = indexHtml.indexOf('/*CORE*/');
 const coreEnd = indexHtml.indexOf('/*ENDCORE*/');

@@ -1,10 +1,10 @@
 // T1.12b-2: the storage v2 adapter and the copy migration, against an IndexedDB emulator (fake-indexeddb), not a browser.
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const cut = (a, b) => html.slice(html.indexOf(a) + a.length, html.indexOf(b));
 const { makeDbV2, stCanon, stSplit } = new Function(cut('/*CORE*/', '/*ENDCORE*/') + cut('/*STORE2*/', '/*ENDSTORE2*/') + ';return{makeDbV2,stCanon,stSplit}')();
 

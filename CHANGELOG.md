@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
+
 ### Added
 - Ownership classification and build gate (CFG-09, proposed): `olib-ip-register/1`, `config/ip/ip-gate.mjs` and `docs/IP-CLASSIFICATION.md`. A person runs it before custom work starts; the app is unchanged.
 - Extension contract (CFG-05, proposed, not wired): `olib-extension/1` manifest schema, pure checks (deny-by-default grants, fail-closed activation, release states, log field filter) and `docs/EXTENSION-CONTRACT.md`. Nothing loads or runs extensions.

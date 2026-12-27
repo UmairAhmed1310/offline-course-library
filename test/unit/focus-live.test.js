@@ -5,13 +5,13 @@
 // Those are checked by test/e2e/focus-live.test.js (not run where it was written) and docs/QA-SCREEN-READER.md (by hand).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const a = html.indexOf('/*CORE*/'), b = html.indexOf('/*ENDCORE*/');
 const ctx = createContext({});
 runInContext(html.slice(a + 8, b) + '\n;globalThis.__C__ = {viewKey,announceText,persistText};', ctx);

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const read = p => readFileSync(join(root, p), 'utf8');
+import { appSource } from '../helpers/app-source.js';
+const read = p => p === 'index.html' ? appSource() : readFileSync(join(root, p), 'utf8');
 const files = dir => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e =>
   e.name === 'node_modules' || e.name === 'test' ? [] : e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]);
 const code = ['index.html', 'sw.js', ...['tools', 'config', 'backend'].flatMap(files).filter(f => /\.(m?js|json|sql)$/.test(f))];

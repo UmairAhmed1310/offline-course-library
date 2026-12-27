@@ -2,9 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-05c: the activity-id line of a module. The buttons are tested in test/e2e/lesson-activities.test.js.
-const html = readFileSync('index.html', 'utf8');
+const html = appSource();
 const ctx = createContext({ TextDecoder, DecompressionStream });
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={lessonActs,parseCourse};', ctx);
 const { lessonActs, parseCourse } = ctx.__P__;

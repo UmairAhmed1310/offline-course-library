@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = join(__dirname, '..', '..');
-const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const indexHtml = appSource();
 
 // Extract the CORE block (between /*CORE*/ and /*ENDCORE*/)
 const coreStart = indexHtml.indexOf('/*CORE*/');
@@ -17,6 +17,7 @@ const coreCode = indexHtml.slice(coreStart + 8, coreEnd).trim();
 
 // Run the core code in a vm context to export functions
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 const ctx = createContext({});
 runInContext(coreCode + '\n;globalThis.__CORE__ = {parseCourse,grade,splitOptions,md,slug,recallCards,parseDiag,applyLib,pick,diffOf,nextRv,shuf,hi,stars,coverMods,roadStat,parseCats,parseRoads,cells,backupProg,restoreProg};', ctx);
 const { parseCourse, grade, splitOptions, md, slug, recallCards, parseDiag, applyLib, pick, diffOf, nextRv, shuf, hi, stars, coverMods, roadStat, parseCats, parseRoads, cells, backupProg, restoreProg } = ctx.__CORE__;

@@ -6,13 +6,13 @@
 // What it does NOT cover: the Library roadmap cards (outside CORE; see the jsdom note in the SOR file and test/e2e/roadmap-own-copy.test.js, run by CI).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const html = appSource();
 const a = html.indexOf('/*CORE*/'), b = html.indexOf('/*ENDCORE*/');
 assert.ok(a !== -1 && b !== -1, 'CORE markers not found');
 const ctx = createContext({});

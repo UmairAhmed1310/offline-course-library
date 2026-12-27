@@ -8,11 +8,12 @@ import { createContext, runInContext } from 'node:vm';
 import {
   MAX_ORIGINS, MAX_HEADER_BYTES, DENY, exactOrigin, buildFrameAncestors, withFrameAncestors, frameHeaders, vercelHeaderRules, embedAllowed, embedAllowedAll,
 } from '../../tools/frame-policy.mjs';
+import { appSource } from '../helpers/app-source.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const doc = readFileSync(join(root, 'docs', 'PARENT-ORIGIN-POLICY.md'), 'utf8');
 const src = readFileSync(join(root, 'tools', 'frame-policy.mjs'), 'utf8');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 
 let seed = 20261222;
 const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;

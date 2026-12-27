@@ -1,10 +1,10 @@
 // RT-04: outbox and sync state machine (pure CORE). Synthetic data only.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))
   + '\n;globalThis.X={OB,evLogNew,evAppend,evMerge,evCompact,evProject,obNew,obShareable,obBytes,obBatch,obFail,obResult,obRetry,obDismiss,obSettled,obPrune,obStatus}', ctx);
