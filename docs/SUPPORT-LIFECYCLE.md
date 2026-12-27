@@ -22,6 +22,8 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-env-registry/1` | Deployment configuration |
 | `olib-tenant-config/1` | Tenant configuration |
 | `olib-hosted-tenants/1` | Which host belongs to which tenant |
+| `olib-extension/1` | Extension manifest (proposed; nothing loads extensions) |
+| `olib-host-api/1` | Host interface an extension declares it needs (name only; not defined or built) |
 | `olib-brand/1` | Public brand file of a hosted tenant |
 | Database migrations 0001 to 0014 | Backend tables (not deployed) |
 

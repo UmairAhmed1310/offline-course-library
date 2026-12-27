@@ -1,0 +1,65 @@
+{
+  "contract": "olib-extension/1",
+  "id": "org.example.accessible-renderer",
+  "name": "Accessible activity renderer",
+  "version": "1.0.0",
+  "description": "Fictional renderer used as an example. It does not exist.",
+  "publisher": {
+    "id": "org.example",
+    "name": "Example Publisher",
+    "contact": "publisher-security-contact"
+  },
+  "category": "renderer",
+  "host_api": {
+    "contract": "olib-host-api/1",
+    "min_version": "1.0.0",
+    "below_version": "2.0.0"
+  },
+  "entry_points": [
+    {
+      "type": "activity-renderer",
+      "name": "example-choice"
+    }
+  ],
+  "permissions": [
+    "activity.read",
+    "activity.response.submit"
+  ],
+  "dependencies": [],
+  "license": {
+    "type": "SPDX",
+    "identifier": "MIT"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "data_access": [
+    {
+      "category": "course-content",
+      "purpose": "Render the assigned activity",
+      "operations": [
+        "read"
+      ]
+    },
+    {
+      "category": "learner-response",
+      "purpose": "Submit the response of the learner",
+      "operations": [
+        "submit"
+      ]
+    }
+  ],
+  "network_access": {
+    "required": false,
+    "destinations": []
+  },
+  "offline_behaviour": {
+    "supported": true,
+    "description": "Uses only the activity data given by the host."
+  },
+  "fallback": {
+    "type": "host-fallback",
+    "description": "The host shows the fallback text."
+  }
+}
