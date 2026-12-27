@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Check answers in recap tests (T2.6b): each scored question has "Check answer", which shows right or wrong, the correct answer and the reason, and locks that answer. Practice tests still show answers only at the end.  No new stored data. Rollback: revert the commit.
 - Ownership classification and build gate (CFG-09, proposed): `olib-ip-register/1`, `config/ip/ip-gate.mjs` and `docs/IP-CLASSIFICATION.md`. A person runs it before custom work starts; the app is unchanged.
 - Extension contract (CFG-05, proposed, not wired): `olib-extension/1` manifest schema, pure checks (deny-by-default grants, fail-closed activation, release states, log field filter) and `docs/EXTENSION-CONTRACT.md`. Nothing loads or runs extensions.
 - Roadmap step types (PKG-13): a roadmap table may have a sixth column, `Type` (certificate, exam, evidence, experience, milestone). Such steps are listed, exported and kept in backups; they are not treated as missing courses and never counted as done, and the summary says how many required ones are not tracked. Version rule: the field is optional and additive, no migration; files without it behave as before. Backup note: an app version without this change drops the type on restore and then shows the step as a missing course. Rollback: revert with the `vercel.json` hash. High tier: backup and contract change.
