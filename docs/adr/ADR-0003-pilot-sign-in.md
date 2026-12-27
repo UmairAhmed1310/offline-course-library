@@ -51,7 +51,7 @@ I recommend **B**. Password-based sign-in (A) is an acceptable fallback if the e
 
 ## 5. Not built here (do not assume it exists)
 
-- Fetching and caching the key set over HTTP, and a refetch on an unknown key id with a cooldown (needs the API server).
+- Built since this record (API-07, `backend/auth/jwks.js`): download and cache of the key set, and a refetch on an unknown key id with a cooldown. Not run against a real provider.
 - The HTTP login, callback and sign-out routes, cookies and CSRF protection.
 - **Invitations:** because we store no email, an admin cannot yet add a person who has not signed in. A short-lived invitation record (for example a hash of the address) is a design task for API-06 or API-09.
 - Rate limiting of sign-in and codes (the platform has its own; ours is API-10).

@@ -170,3 +170,11 @@ test('nonce_must_match_the_one_sent', () => {
     assert.equal(code(() => checkNonce(c, n)), 'nonce_mismatch');
   }
 });
+
+test('an_algorithm_header_that_is_not_a_plain_string_is_refused_with_a_code', () => {
+  const b64 = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
+  for (const alg of [{ toString: 1, valueOf: 1 }, ['RS256'], 'constructor', '__proto__', 'toString', 5, null]) {
+    const t = `${b64({ alg, kid: 'k1' })}.${b64({})}.AAAA`;
+    assert.throws(() => verifyJwt(t, { jwks: { keys: [] }, issuer: 'i', audience: 'a' }), { name: 'AuthError', code: 'alg_not_allowed' });
+  }
+});

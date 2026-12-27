@@ -28,6 +28,8 @@ const PROD = () => ({
   OLIB_PUBLIC_APP_ORIGIN: 'https://app.example.org', OLIB_PUBLIC_API_BASE_URL: 'https://api.example.org',
   OLIB_API_ALLOWED_ORIGINS: 'https://app.example.org, https://portal.example.edu:8443',
   OLIB_SECRET_DATABASE_URL: dbUrl(), OLIB_SECRET_SESSION_KEY: token(48),
+  OLIB_AUTH_JWKS_URL: 'https://idp.example.org/keys', OLIB_AUTH_AUDIENCE: 'olib-api', OLIB_SECRET_ADDRESS_KEY: token(48),
+  OLIB_SECRET_DB_IDENTITY_URL: dbUrl(), OLIB_SECRET_DB_REQUEST_URL: dbUrl(), OLIB_SECRET_DB_LIMITER_URL: dbUrl(),
 });
 const LOCAL = () => ({ OLIB_ENV: 'local', OLIB_CONFIG_VERSION: '1' });
 const codes = r => r.errors.map(e => e.name + ':' + e.code);
@@ -186,7 +188,8 @@ describe('DEP-01: validateEnv', () => {
     const e = { OLIB_ENV: 'production', OLIB_CONFIG_VERSION: '1' };
     assert.equal(validateEnv(e, reg).ok, true);
     const strict = validateEnv(e, reg, { includePlanned: true });
-    assert.deepEqual(codes(strict).sort(), ['OLIB_API_ALLOWED_ORIGINS:missing', 'OLIB_PUBLIC_APP_ORIGIN:missing', 'OLIB_SECRET_DATABASE_URL:missing', 'OLIB_SECRET_SESSION_KEY:missing']);
+    assert.deepEqual(codes(strict).sort(), ['OLIB_API_ALLOWED_ORIGINS:missing', 'OLIB_AUTH_AUDIENCE:missing', 'OLIB_AUTH_JWKS_URL:missing', 'OLIB_PUBLIC_APP_ORIGIN:missing', 'OLIB_SECRET_ADDRESS_KEY:missing', 'OLIB_SECRET_DATABASE_URL:missing',
+      'OLIB_SECRET_DB_IDENTITY_URL:missing', 'OLIB_SECRET_DB_LIMITER_URL:missing', 'OLIB_SECRET_DB_REQUEST_URL:missing', 'OLIB_SECRET_SESSION_KEY:missing']);
     assert.deepEqual(codes(validateEnv({ OLIB_ENV: 'local' }, reg)), ['OLIB_CONFIG_VERSION:missing']);
     assert.deepEqual(codes(validateEnv({ OLIB_CONFIG_VERSION: '1' }, reg)), ['OLIB_ENV:missing']);
   });

@@ -27,7 +27,7 @@ export async function resolveUser(run, claims, { allowedIssuers, createIfMissing
 // where tenantId is the tenant the user CHOSE; begin_request refuses it unless the user has an
 // active membership there. A tenant named inside the token is never used.
 export async function authenticate(token, { verify, run, allowedIssuers, createIfMissing }) {
-  const { claims } = verify(token);
+  const { claims } = await verify(token); // verify may first have to download the key set
   const userId = await resolveUser(run, claims, { allowedIssuers, createIfMissing });
   return { userId, claims };
 }

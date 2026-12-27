@@ -5,12 +5,17 @@
   "description": "Database migrations and isolation tests for the hosted control plane. Not part of the static app.",
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "start": "node server/start.js",
+    "test": "node --test test/*.test.js",
+    "test:postgres": "sh test/postgres-integration.sh"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

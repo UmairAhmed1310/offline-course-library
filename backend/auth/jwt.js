@@ -31,7 +31,7 @@ export function verifyJwt(token, opts) {
   if (parts.length !== 3 || parts[0].length === 0 || parts[1].length === 0) throw new AuthError('malformed_token');
 
   const header = parseJson(b64uToBuf(parts[0]));
-  const alg = ALGS[header.alg] ? header.alg : null;
+  const alg = typeof header.alg === 'string' && Object.hasOwn(ALGS, header.alg) ? header.alg : null;
   if (!alg) throw new AuthError('alg_not_allowed');
   if (typeof header.kid !== 'string' || header.kid.length === 0) throw new AuthError('kid_missing');
 
