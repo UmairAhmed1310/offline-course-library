@@ -169,6 +169,7 @@ These are generator-side and people-side files. The app never imports them.
 | Steps | A row counts as a step only when the first cell is a number. The Course ID is lower-cased. **Required** is true when the cell starts with `y`, `yes`, `true` or `required`, and false for anything else. Covers defaults to `all`. |
 | Lookup | A step is matched to a course by `courses.find(c => c.id === step.course)`, so it depends on the id of section 3. A step whose course is missing is shown as Missing and is not counted. |
 | Covers | Module forms (`Module 3`, `m3`) are read. Domain codes `Dn`: **not checked.** |
+| Type (PKG-13, optional) | A sixth column headed `Type`: `certificate`, `exam`, `evidence`, `experience`, `milestone`; empty or `course` is a course. Another value is warned about and treated as a course. A typed step is shown, counted apart as "not tracked", and never looked up as a course or counted as done. Its Course ID cell holds a short name of the item. **The skill does not write this column yet**, and its validator was not checked against it; this is an app-side, additive extension that needs the skill owner's agreement. |
 
 The skill says the same about the percentage: it counts only courses that are in the library, so a roadmap can look more complete than it is (T1.1b added a count line for this).
 
