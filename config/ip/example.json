@@ -1,0 +1,17 @@
+{
+  "schema": "olib-ip-register/1",
+  "components": [
+    {
+      "id": "example-report-layout", "deliverable": "example-report", "classification": "customer-owned",
+      "customerData": true, "customerFunded": true, "reuseAllowed": false, "revision": 1, "status": "approved",
+      "proposedBy": "developer", "evidence": "example/evidence-1", "agreement": "example/sow-1",
+      "approvals": [ { "role": "owner", "date": "2026-12-26", "revision": 1 }, { "role": "security-reviewer", "date": "2026-12-26", "revision": 1 } ]
+    },
+    {
+      "id": "example-chart-library", "deliverable": "example-report", "classification": "third-party",
+      "customerData": false, "customerFunded": false, "reuseAllowed": false, "revision": 1, "status": "pending",
+      "proposedBy": "developer", "evidence": "example/evidence-2", "licence": "MIT", "source": "example/library-1.0.0",
+      "approvals": []
+    }
+  ]
+}
