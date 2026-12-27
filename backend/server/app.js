@@ -1,0 +1,242 @@
+// HTTP layer for event sync (API-07) and tenant export (API-11). node:http only, no dependency.
+// Every decision about who may do what stays in the database: this file verifies the token, applies
+// the limits, and calls app.begin_request with the user id FROM THE TOKEN. The tenant in the path
+// is a request, not proof. Nothing here starts listening; see server/README.md.
+import { createReadStream } from 'node:fs';
+import { mkdtemp, open, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { authenticate } from '../auth/identity.js';
+import { AuthError } from '../auth/jwt.js';
+import { addressKey, checkLimits, dbTake, tooManyRequests } from '../limits/limits.js';
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const MAX_BODY_BYTES = 1048576;
+// Export bounds. NOT measured.
+export const EXPORT_DEFAULTS = { maxBytes: 200 * 1048576, deadlineMs: 300_000, maxRunning: 2, chunkRows: 500 };
+
+const ROUTES = [
+  { name: 'events', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/events/batches$`), memberLimit: 'member_sync' },
+  { name: 'export', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/export$`), memberLimit: 'member_request' },
+];
+
+// A refusal with a status and a short code. The code is all the client is told.
+class Refusal extends Error {
+  constructor(status, code, headers = {}) { super(code); this.status = status; this.code = code; this.headers = headers; }
+}
+
+// Database error codes raised on purpose by the SQL functions, and bad input values.
+function fromDatabase(e) {
+  if (e?.code === '42501') return new Refusal(403, 'forbidden');
+  if (e?.code === '54000') return new Refusal(413, 'too_large');
+  if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');
+  // Serialisation failure, deadlock, lock or statement timeout: the client may try again.
+  if (['40001', '40P01', '55P03', '57014'].includes(e?.code)) return new Refusal(503, 'unavailable', { 'Retry-After': '5' });
+  return null;
+}
+
+// The database cannot hold a NUL or an unpaired surrogate. One such event must not fail the batch.
+function storable(value) {
+  if (typeof value === 'string') return value.isWellFormed() && !value.includes('\u0000');
+  if (!value || typeof value !== 'object') return true;
+  return Object.entries(value).every(([k, v]) => storable(k) && storable(v));
+}
+
+const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { ...BASE_HEADERS, 'Content-Type': 'application/json', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+async function readBatch(req) {
+  if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'json_required');
+  const tooLarge = () => new Refusal(413, 'too_large');
+  if (Number(req.headers['content-length']) > MAX_BODY_BYTES) throw tooLarge();
+  const chunks = [];
+  let size = 0;
+  // destroyOnReturn false: stopping early must leave the socket usable for the reply.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw tooLarge();
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!body || Array.isArray(body) || !Array.isArray(body.events) || Object.keys(body).length !== 1) throw new Error('shape');
+    // Unstorable events go to the database as null, which it rejects at the same index.
+    const bad = new Set();
+    const events = body.events.map((e, i) => (storable(e) ? e : (bad.add(i), null)));
+    return { json: JSON.stringify({ events }), bad }; // inside the try: very deep nesting fails here too
+  } catch {
+    throw new Refusal(400, 'bad_request');
+  }
+}
+
+/**
+ * @param {object} o
+ * @param {{identity:object, request:object, limiter:object}} o.db  each has transaction(fn); the tx has
+ *        exec(sql) and query(sql, params). Use separate connections for identity and request (ADR-0003).
+ * @param {(token:string)=>{claims:object}} o.verify   for example a verifyJwt call bound to the key set
+ * @param {string[]} o.allowedIssuers
+ * @param {string[]} [o.allowedOrigins]  exact origins that may call from a browser
+ * @param {string} o.addressSecret       from the secret store; keys the failed sign-in limit
+ * @param {(req)=>string} [o.clientAddress]  set this behind a proxy, from a header only the proxy writes
+ * @param {(entry:object)=>void} [o.log]
+ */
+export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [], addressSecret, clientAddress = (req) => req.socket.remoteAddress, log = () => {}, exportLimits = {} }) {
+  if (!db?.identity || !db?.request || !db?.limiter || typeof verify !== 'function') throw new Error('bad_config');
+  if (!Array.isArray(allowedIssuers) || allowedIssuers.length === 0 || !Array.isArray(allowedOrigins)) throw new Error('bad_config');
+  if (typeof addressSecret !== 'string' || addressSecret.length < 32) throw new Error('weak_secret');
+  const take = dbTake(db.limiter);
+  const bounds = { ...EXPORT_DEFAULTS, ...exportLimits };
+  const exporting = new Set(); // tenants with an export running in this process
+
+  async function limit(checks) {
+    let result;
+    try { result = await checkLimits(take, checks); } catch (e) {
+      log({ event: 'limiter_failed', code: e?.code });
+      throw new Refusal(503, 'unavailable'); // fail closed
+    }
+    if (!result.allowed) {
+      const reply = tooManyRequests(result);
+      throw Object.assign(new Refusal(429, reply.body.error, { 'Retry-After': reply.headers['Retry-After'] }), { body: reply.body });
+    }
+  }
+
+  const identityRun = (sql, params) => db.identity.transaction(async (tx) => {
+    await tx.exec('set local role app_identity');
+    return (await tx.query(sql, params)).rows;
+  });
+
+  // Returns the user id from a verified token. Only failures count against the address, so a class
+  // behind one network address is not slowed down by its own normal use. Users are never created
+  // here: someone without a user row has no membership anywhere.
+  async function signedInUser(req, address) {
+    const token = /^Bearer ([^\s]+)$/.exec(req.headers.authorization ?? '')?.[1];
+    try {
+      if (!token) throw new AuthError('missing_token');
+      return (await authenticate(token, { verify, run: identityRun, allowedIssuers, createIfMissing: false })).userId;
+    } catch (e) {
+      if (!(e instanceof AuthError)) throw e;
+      await limit([{ name: 'address_signin', key: addressKey(address, addressSecret) }]);
+      throw new Refusal(401, 'unauthorized', { 'WWW-Authenticate': 'Bearer' });
+    }
+  }
+
+  // One transaction as the request role, inside the context the database derives for this user.
+  const asRequest = (userId, tenantId, fn) => db.request.transaction(async (tx) => {
+    await tx.exec('set local role app_request');
+    await tx.query('select app.begin_request($1, $2)', [userId, tenantId]);
+    return fn(tx);
+  });
+
+  const actions = {
+    async events(req, res, { userId, tenantId, cors }) {
+      const { json, bad } = await readBatch(req);
+      const result = await asRequest(userId, tenantId, async (tx) => (await tx.query('select app.ingest_events($1::jsonb) as r', [json])).rows[0].r);
+      for (const r of result.results) if (bad.has(r.index)) r.reason = 'invalid_event';
+      send(res, 200, result, cors);
+    },
+
+    async export(req, res, { userId, tenantId, role, cors }) {
+      if (role !== 'org_owner' && role !== 'org_admin') throw new Refusal(403, 'forbidden'); // before the tenant's export allowance is used
+      // One export per tenant and a few per process at a time: each holds a file and a connection.
+      if (exporting.has(tenantId) || exporting.size >= bounds.maxRunning) throw new Refusal(503, 'unavailable', { 'Retry-After': '60' });
+      exporting.add(tenantId);
+      let dir;
+      let deadline;
+      try {
+        await limit([{ name: 'tenant_export', key: tenantId }]);
+        // The rows go through a cursor into a private file, so memory does not grow with the tenant.
+        // The transaction COMMITS before the first byte is sent: no data leaves without its audit entry.
+        dir = await mkdtemp(join(tmpdir(), 'olib-export-')); // mode 0700
+        const path = join(dir, 'export.jsonl');
+        const file = await open(path, 'wx', 0o600);
+        try {
+          await asRequest(userId, tenantId, async (tx) => {
+            await tx.exec('declare olib_export no scroll cursor for select app.export_tenant() as r');
+            let size = 0;
+            for (;;) {
+              const { rows } = await tx.query(`fetch ${Number(bounds.chunkRows)} from olib_export`);
+              if (rows.length === 0) break;
+              const text = rows.map((row) => JSON.stringify(row.r) + '\n').join('');
+              size += Buffer.byteLength(text);
+              if (size > bounds.maxBytes) throw new Refusal(413, 'too_large'); // rolls back, audit entry included
+              await file.writeFile(text);
+            }
+            await tx.exec('close olib_export');
+          });
+        } finally {
+          await file.close();
+        }
+        // A reader that is too slow, or has stopped, is cut off.
+        deadline = setTimeout(() => res.destroy(), bounds.deadlineMs);
+        res.writeHead(200, {
+          ...BASE_HEADERS, ...cors, 'Content-Type': 'application/x-ndjson',
+          'Content-Disposition': `attachment; filename="tenant-export-${new Date().toISOString().slice(0, 10)}.jsonl"`,
+        });
+        await pipeline(createReadStream(path), res);
+      } finally {
+        clearTimeout(deadline);
+        exporting.delete(tenantId);
+        if (dir) await rm(dir, { recursive: true, force: true });
+      }
+    },
+  };
+
+  return async function handle(req, res) {
+    let route;
+    let cors = {};
+    let address;
+    try {
+      address = clientAddress(req); // read now: a socket that is reset later has no address
+      const origin = req.headers.origin;
+      if (origin !== undefined) {
+        cors = { Vary: 'Origin' };
+        if (allowedOrigins.includes(origin)) Object.assign(cors, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Expose-Headers': 'Retry-After, Content-Disposition' });
+      }
+      const path = (req.url ?? '').split('?')[0];
+      const matches = ROUTES.filter((r) => r.path.test(path));
+      if (matches.length === 0) throw new Refusal(404, 'not_found');
+      if (req.method === 'OPTIONS') {
+        if (!cors['Access-Control-Allow-Origin']) throw new Refusal(403, 'forbidden');
+        res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': matches[0].method, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' });
+        return res.end();
+      }
+      route = matches.find((r) => r.method === req.method);
+      if (!route) throw new Refusal(405, 'method_not_allowed', { Allow: matches[0].method });
+      const tenantId = route.path.exec(path)[1];
+      const userId = await signedInUser(req, address);
+      await limit([{ name: 'user_request', key: userId }]); // counts requests that are refused below
+      // Membership first, so someone outside a tenant cannot use up its allowance.
+      const member = await asRequest(userId, tenantId, async (tx) => (await tx.query('select app.current_membership() as id, app.current_member_role() as role')).rows[0]);
+      await limit([{ name: route.memberLimit, key: member.id }, { name: 'tenant_request', key: tenantId }]);
+      await actions[route.name](req, res, { userId, tenantId, role: member.role, cors });
+    } catch (e) {
+      const refusal = e instanceof Refusal ? e : fromDatabase(e);
+      // Database messages can quote input values, so only the route and the code are logged.
+      if (!refusal) log({ event: 'request_failed', route: route?.name, code: e?.code });
+      if (res.headersSent) return res.destroy();
+      // Do not go on reading a body that was refused: close, after a moment for the reply to arrive.
+      if (!req.complete) {
+        res.setHeader('Connection', 'close');
+        res.once('finish', () => setTimeout(() => req.destroy(), 1000).unref());
+      }
+      if (refusal) send(res, refusal.status, refusal.body ?? { error: refusal.code }, { ...cors, ...refusal.headers });
+      else send(res, 500, { error: 'internal' }, cors);
+      req.resume(); // discard what is left of a refused body
+    }
+  };
+}
+
+// An http.Server with time and header limits. The caller decides where, and whether, it listens.
+export function createApiServer(options) {
+  const server = createServer({ maxHeaderSize: 16384 }, createHandler(options));
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 30_000;
+  server.maxConnections = 200;
+  return server;
+}
