@@ -1,14 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 // T1.17: fuzz-style guard. No importer entry point in CORE may throw on a crafted file,
 // whatever its content. (The page also wraps every import in try/catch; this keeps the parsers themselves honest.)
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const html = appSource();
 const coreStart = html.indexOf('/*CORE*/');
 const coreEnd = html.indexOf('/*ENDCORE*/');
 assert.ok(coreStart !== -1 && coreEnd !== -1, 'CORE markers not found');

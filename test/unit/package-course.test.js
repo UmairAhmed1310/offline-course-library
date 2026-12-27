@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-03e: the course text of a package, and that the existing course parser accepts it. The button is tested in test/e2e/package-course.test.js.
-const html = readFileSync('index.html', 'utf8');
+const html = appSource();
 const ctx = createContext({ TextDecoder, DecompressionStream });
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={pkCourseText,pkOpen,pkSplit,pkJoin,parseCourse,recallCards,reparseCourse,buildBackup,validateBackup,stSplit,stJoin};', ctx);
 const { pkCourseText, pkOpen, pkSplit, pkJoin, parseCourse, recallCards, reparseCourse, buildBackup, validateBackup, stSplit, stJoin } = ctx.__P__;

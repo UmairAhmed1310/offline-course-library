@@ -1,10 +1,10 @@
 // RT-07: telling an open tab that a newer app page has been published.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+const html = appSource().replace(/\r\n?/g, '\n');
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.appStale=appStale', ctx);
 const stale = ctx.appStale;

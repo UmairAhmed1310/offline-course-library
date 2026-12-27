@@ -1,13 +1,13 @@
 // RT-03: local append-only event log (pure CORE). Synthetic data only.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))
   + '\n;globalThis.X={EV,evCheck,evItemId,evLogNew,evAppend,evMerge,evRekey,evProject,evCompact,actItemKey}', ctx);

@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 // T1.12a: source retention (course.src, course.pv), reparseCourse, refreshCourses. Pure helpers in the CORE block.
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const ctx = createContext({});
 runInContext(core + '\n;globalThis.__T__={PV,parseCourse,reparseCourse,refreshCourses};', ctx);

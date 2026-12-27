@@ -5,10 +5,11 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-03a: the pure package validator in the CORE block. No ZIP reading, no storage, no UI.
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const ctx = createContext({ TextDecoder });
 runInContext(core + '\n;globalThis.__P__={PK,pkPath,pkExt,pkLayout,pkValidate,pkHashes,pkVerify};', ctx);

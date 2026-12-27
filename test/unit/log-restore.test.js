@@ -1,10 +1,10 @@
 // RT-05a: reading and restoring a saved event log (pure CORE). Synthetic data only.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'))
   + '\n;globalThis.X={EV,evLogNew,evAppend,evCompact,evProject,evLogRead,evRestore}', ctx);

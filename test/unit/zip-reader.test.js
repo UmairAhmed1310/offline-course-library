@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-03b: the ZIP reader in the CORE block (ADR-0002). Archives are built here, byte by byte, so every rule has a crafted case.
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const EXPORT = '\n;globalThis.__Z__={ZP,zipCrc,zipScan,zipExtract,zipInflateNative,pkOpen,pkValidate};';
 const ctx = createContext({ TextDecoder, DecompressionStream });

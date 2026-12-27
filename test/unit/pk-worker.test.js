@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { build } from '../../tools/pk-worker.mjs';
+import { appSource } from '../helpers/app-source.js';
 
 // RT-06: the generated worker file and pkJob, the page side. A real browser Worker is tested in test/e2e/package-screen.test.js.
-const html = readFileSync('index.html', 'utf8');
+const html = appSource();
 const worker = readFileSync('pk-worker.js', 'utf8');
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const page = createContext({ TextDecoder, DecompressionStream, atob, btoa });

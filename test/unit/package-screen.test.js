@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-03c: the pure helpers of the course packages screen. The screen itself is tested in test/e2e/package-screen.test.js.
-const html = readFileSync('index.html', 'utf8');
+const html = appSource();
 const ctx = createContext({ TextDecoder, DecompressionStream });
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.__P__={pkInfo,pkWhy,PKW};', ctx);
 const { pkInfo, pkWhy, PKW } = ctx.__P__;

@@ -1,11 +1,11 @@
 // RT-02a: the stored event log of each profile (database olib-events), on fake-indexeddb. Synthetic data only.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { IDBFactory } from 'fake-indexeddb';
+import { appSource } from '../helpers/app-source.js';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const store = html.slice(html.indexOf('function evStore('), html.indexOf('/* end evStore */'));
 const ctx = createContext({});

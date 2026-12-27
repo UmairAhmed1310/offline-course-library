@@ -5,10 +5,11 @@ import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appSource } from '../helpers/app-source.js';
 
 // PKG-04a: the pure half of package storage. The IndexedDB adapter is tested in a real browser (test/e2e/package-store.test.js).
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const html = readFileSync(join(root, 'index.html'), 'utf8');
+const html = appSource();
 const core = html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/'));
 const ctx = createContext({ TextDecoder, DecompressionStream, btoa, atob });
 runInContext(core + '\n;globalThis.__P__={PK,PKC,pkCopyText,pkCopyRead,pkOpen,pkSplit,pkJoin,pkRecordOk,pkSameFiles,pkUnused};', ctx);
