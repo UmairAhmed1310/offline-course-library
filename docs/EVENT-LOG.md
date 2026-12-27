@@ -76,3 +76,75 @@ There is no field for answer text, question text, names or tenant. Absent option
 
 ## Backup and rollback
 Nothing is stored, so there is no migration. Rollback: revert the commits.
+
+## Reading and restoring a saved log (RT-05a)
+
+`evLogRead` checks a log from storage or a file. `evRestore` puts one back. Both are pure and nothing calls them yet.
+
+Acceptance:
+- A newer version, or totals that do not add up, refuse the whole log. A damaged, repeated or already-counted single event is dropped and counted.
+- Replace, or restore onto nothing, takes a new device id. Merge keeps this device's id and never reuses a sequence number.
+- Merge refuses (`totals_overlap`) when each side has folded events the other lacks, because adding the totals could count twice. Replace is then the only choice.
+- History of one account is never added to, or filed under, another.
+- Send marks (`log.send`, RT-04b) travel with the restored events. For an event already on the device, the device's own mark decides, so an edited file cannot make hidden history sendable. A log without marks sends nothing.
+- The outbox is not restored: events are sent again and the server counts each id once. A dismissed rejection can show again.
+
+Limits: an edited file can mark events that are not on this device as sendable (only courses that are shareable now are ever sent). Totals carry no checksum, so an edited file whose numbers still add up is accepted. A clash keeps one copy (the side with more folded history, else this device's) and counts it. History never tied to an account can be restored under any account.
+
+### What backups should hold (proposed, not built)
+
+- The app has several profiles and an event has no profile field, so there must be one log and one outbox **per profile**. RT-02 has to store them that way.
+- Full backup: app state, each profile's log with its account id, and the saved packages as their own copy files (a backup file is capped at 50 million characters).
+- Lite backup: app state and logs, with the names of the packages left out.
+- Adding logs needs `olib-backup` schema 2, so that an older app refuses the file instead of silently losing the history.
+
+## Storing the log on the device (RT-02a)
+
+`evStore(indexedDB)` keeps one record per profile, `{v:1, account, log, box}`, in the database `olib-events`. **Nothing calls it yet.**
+
+A separate database, not a new version of `olib-v2` (which STORAGE-V2.md section 4 reserved): upgrading `olib-v2` would stop a rolled-back app from opening the learner's data. The price: saving progress and adding its event are two transactions, so one can succeed without the other.
+
+Acceptance:
+- Every change reads and writes in one transaction, so two tabs lose nothing and reuse no sequence number.
+- A damaged or newer record is reported and never written over.
+- Before writing past a single unreadable event, the old record is copied to the `kept` store.
+- A log tied to one account takes no events while another is signed in. An outbox of another account is dropped.
+- `remove(profile)` and `removeAll()` delete logs and kept copies.
+
+For whoever wires it in: use a profile id that is never reused; call `remove` when a profile is deleted and both after a "Replace everything" restore; record events only after backups can include them.
+
+Limits: the whole record is rewritten for each event (not measured on phones). Old events are folded above 2,000 only if they are local-only or settled by sync, so a learner who never syncs shareable history grows without bound. Not encrypted.
+
+## History in backups (RT-05b)
+
+`olib-backup` schema 2 adds `history: {profileId: {account, log}}`. It is written only when a profile has history; otherwise the file is schema 1 as before. This replaces the "proposed, not built" note above for the logs; package copies are still separate files.
+
+Acceptance:
+- The full backup, both safety copies and the recovery screen handle history.
+- A history that cannot be read on the device is left out and the screen says so. One in a file is left out with a note; courses and progress still restore.
+- Merge adds missing events once. Replace removes the histories it can read (the safety copy holds them) and loads the file's. A record that cannot be read is never removed or written over.
+- History of another account is not merged.
+
+Limits: state is saved first and history second, so a failure between them leaves history behind (the screen names the profiles). Profiles are matched by id, as progress is. A backup file is capped at 50 million characters and large histories count towards it. The course re-import safety copy and the recovery screen have no browser test for history.
+
+## Recording from the study screens (RT-03b)
+
+This replaces the earlier "nothing calls it yet" for the store.
+
+| Action | Event | Outcome, mode |
+| --- | --- | --- |
+| Recap test submitted | `assessment_completed`, module id | `correct` at 80% or more, else `incorrect`; `assessment` |
+| Module passed for the first time | `lesson_completed`, module id | `completed` |
+| Practice test submitted | `assessment_completed` | `completed`; `practice` |
+| Diagnostic submitted | `assessment_completed`, `diagnostic` | `completed`; `assessment` |
+| Flashcard review finished | `activity_completed`, module id | `completed`; `review` |
+
+No answers or scores are stored in events. Package practice is not recorded (its screen says nothing is saved). No event is marked to be sent, so turning sync on later never uploads this history. A failure to record never stops studying, and that event is lost.
+
+Limits: no screen shows or deletes history; a course reset or removal keeps it; only clearing the site data removes it. Events are written after progress, so closing the page in between loses them.
+
+## Deleting study history (RT-03c)
+
+This replaces "no screen shows or deletes history" above. The Backup screen lists profiles with history and deletes one profile's at a time, after a confirmation. The record and any kept copies of it are removed. Release RT-03b only together with this.
+
+Limits: backup files and safety copies made earlier still hold the history, and restoring one brings it back. The entries themselves cannot be viewed, only counted. Anyone using this device can delete any profile's history (profiles are not password protected). Another open tab can add new history afterwards.

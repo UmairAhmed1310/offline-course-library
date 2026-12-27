@@ -233,3 +233,9 @@ And a sentence under "no server": "The website that delivers this page can see t
 Update it in the **same pull request** as any change that: adds or renames a stored field (including backup fields), adds a file the app downloads, adds a network call or a
 third-party resource, adds or changes a backend column, changes what an embed message carries, or changes the Privacy topic or footer. The PR description should say "DATA-CLASSIFICATION: updated"
 or "not affected". A suggested later task (not part of STR-05): a unit test that lists the keys of the backup whitelist and the backend columns and fails when one is not named here.
+
+## Addendum (RT-03b): study history on the device
+
+The app now stores learner events (class C2) in the database `olib-events`, per profile, and in backup files. They stay on the device. There is no in-app deletion path for them yet (C2 asks for one); clearing the site data removes them.
+
+RT-03c adds the in-app deletion path for this history (Backup screen, per profile). It does not reach backup files already saved.

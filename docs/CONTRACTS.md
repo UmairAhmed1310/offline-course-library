@@ -284,7 +284,7 @@ The event is the server's ingest format (`backend/db/README.md`, "Events and syn
 
 | Id | Versions | Use | Source of truth |
 | --- | --- | --- | --- |
-| backup | `1` | reads | `BK.schema` |
+| backup | `1`, `2` | reads | `BK.schema` |
 | config | `olib-tenant-config/1` | none | `config/tenant/tenant-config.mjs` |
 | event | `1` | none | `backend/db/migrations/0003_events.up.sql` |
 | embed | `1` | none | `docs/EMBED-PROTOCOL.md` |

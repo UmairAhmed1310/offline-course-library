@@ -374,7 +374,7 @@ function refreshCourses(courses,parse){
 //   progress per profile and course keeps the WHOLE record that has more completed modules (tie: more recap tries, then more attempts, then the local one); categories and roadmaps by id (local wins);
 //   unlock lists and removed-course notes are unions; settings and the active profile stay local. "replace" takes everything from a full backup.
 // After a restore, migrateEmptyPoolDone runs on the restored progress (a backup made before T1.2b has unmarked modules without questions).
-const BK={fmt:'olib-backup',schema:1,chars:5e7,profiles:100,courses:2000,secs:5000,qs:50000,rows:20000,text:5e6,long:2e5,line:2000,id:100,name:40};
+const BK={fmt:'olib-backup',schema:2,chars:5e7,profiles:100,courses:2000,secs:5000,qs:50000,rows:20000,text:5e6,long:2e5,line:2000,id:100,name:40};
 const bkObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const bkKeys=o=>bkObj(o)?Object.keys(o).filter(k=>k!=='__proto__'&&k!=='constructor'&&k!=='prototype'):[];
 const bkStr=(x,n)=>typeof x==='string'?x.slice(0,n):'';
@@ -446,10 +446,22 @@ function bkState(cx,s){
   const m=s.migEmptyPool2;
   if(bkObj(m)&&Array.isArray(m.marked)){bkCap(cx,m.marked.length,BK.rows,'migration marks');out.migEmptyPool2={t:bkNum(m.t),marked:m.marked.slice(0,BK.rows).filter(x=>Array.isArray(x)&&x.length===3&&x.every(y=>typeof y==='string')).map(x=>x.map(y=>y.slice(0,BK.id)))}}
   return cx.err?null:out}
+// RT-05b: learner history per profile, {id:{account,log}}. Schema 2 is written only when there is some, so other backups
+// stay readable by older versions. A history that cannot be read is left out with a note: it never blocks the rest.
+function bkHist(cx,raw,profiles){
+  const out=[];
+  for(const p of profiles){
+    if(!bkObj(raw)||!Object.prototype.hasOwnProperty.call(raw,p.id))continue;
+    const h=raw[p.id],account=bkObj(h)&&h.account!==undefined?h.account:'',r=evLogRead(bkObj(h)?h.log:null);
+    if(r.err||!(account===''||evStr(account,200))){cx.notes.push('The learning history of '+p.name+' in this file could not be read and was left out.');continue}
+    if(r.dropped)cx.notes.push(r.dropped+' damaged entries in the learning history of '+p.name+' were left out.');
+    if(r.log.tail.length||r.log.rows.length)out.push([p.id,{account,log:r.log}])}
+  return Object.fromEntries(out)}
 // Build a backup object from the live state. Returns {ok:true,backup} (the caller does JSON.stringify and the download) or {ok:false,err}.
 function buildBackup(st,opts){const cx={err:null,notes:[]},o=opts||{},s=bkState(cx,st);
   if(!s)return{ok:false,err:cx.err||'Nothing to back up.'};
-  return{ok:true,backup:{format:BK.fmt,schema:BK.schema,appVersion:bkStr(o.appVersion,40),exportedAt:bkNum(o.now),state:s}}}
+  const history=bkHist(cx,o.history,s.profiles),has=Object.keys(history).length>0;
+  return{ok:true,backup:{format:BK.fmt,schema:has?2:1,appVersion:bkStr(o.appVersion,40),exportedAt:bkNum(o.now),state:s,...(has?{history}:{})}}}
 // Is this an old per-course record? (a progress record has an object "done")
 const bkIsRec=v=>bkObj(v)&&bkObj(v.done)&&(v.att===undefined||Array.isArray(v.att));
 function bkProgShape(p){const vs=bkKeys(p).map(k=>p[k]);if(!vs.length)return'profiles';
@@ -463,12 +475,13 @@ function validateBackup(input){const cx={err:null,notes:[]};let d=input;
     if(input.length>BK.chars)return{ok:false,err:'This file is too large to be a backup (over 50 million characters).'};
     try{d=JSON.parse(input)}catch{return{ok:false,err:'This file is not valid JSON, so it cannot be a backup.'}}}
   if(!bkObj(d))return{ok:false,err:'This is not a backup file.'};
-  let kind,state,date=null;
+  let kind,state,date=null,history={};
   if(d.format===BK.fmt){
     if(!bkFin(d.schema)||d.schema<1)return{ok:false,err:'The backup has no valid format version.'};
     if(d.schema>BK.schema)return{ok:false,err:'This backup was made by a newer version of the app (format '+d.schema+'). Update the app, then try again.'};
     kind='olib-backup';date=bkFin(d.exportedAt)?d.exportedAt:null;state=bkState(cx,d.state);
-    if(state&&!state.profiles.length)return{ok:false,err:'The backup has no profiles.'}}
+    if(state&&!state.profiles.length)return{ok:false,err:'The backup has no profiles.'}
+    if(state&&d.schema>=2)history=bkHist(cx,d.history,state.profiles)}
   else if(d.v===1&&bkObj(d.prog)){
     kind='progress-v1';date=bkFin(d.t)?d.t:null;
     const id=bkObj(d.profile)?bkStr(d.profile.id,BK.id):'',hint=id?{id,name:bkStr(d.profile.name,BK.name)||id}:null,shape=bkProgShape(d.prog);
@@ -483,8 +496,8 @@ function validateBackup(input){const cx={err:null,notes:[]};let d=input;
   else return{ok:false,err:'This file is not an Offline Course Library backup.'};
   if(!state)return{ok:false,err:cx.err||'The backup could not be read.'};
   let attempts=0;Object.values(state.prog).forEach(P=>Object.values(P).forEach(r=>{attempts+=r.att.length}));
-  return{ok:true,clean:{kind,exportedAt:date,appVersion:bkStr(d.appVersion,40),state},
-    preview:{kind,date,profiles:state.profiles.map(p=>p.name),courses:state.courses.length,attempts,hasSource:state.courses.some(c=>typeof c.src==='string')},notes:cx.notes}}
+  return{ok:true,clean:{kind,exportedAt:date,appVersion:bkStr(d.appVersion,40),state,history},
+    preview:{kind,date,profiles:state.profiles.map(p=>p.name),courses:state.courses.length,attempts,hasSource:state.courses.some(c=>typeof c.src==='string'),...(Object.keys(history).length?{history:Object.keys(history).length}:{})},notes:cx.notes}}
 // Which record is better? true only when a has strictly more completed modules than b (tie: more recap tries, then more attempts).
 const bkW=r=>[Object.keys(r.done||{}).length,Object.values(r.rec||{}).reduce((a,x)=>a+bkNum(x&&x.tries),0),(r.att||[]).length];
 // T2.1: of two lastPos values keep the newer; a merge keeps the newer position whichever progress record wins.
@@ -1552,6 +1565,59 @@ function pkJob(make,local,msg,transfer,opts){
         try{w.postMessage(msg,transfer||[])}catch(x){here();return}
         sent=true;t=st(()=>bad('TIMEOUT'),o.runMs||PKJ.runMs);return}
       if(d&&d.done){if(stop())res(d.done)}else bad('FAILED')}})}
+/* ---- RT-05a: check a log read from a file or from storage, and put a log back (pure; nothing calls it yet). docs/EVENT-LOG.md.
+   The outbox is never restored: events are only sent again and the server counts each once. ---- */
+const evObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const evCount=n=>Number.isInteger(n)&&n>0&&n<=EV.seqMax;
+function evStampOk(s){return Array.isArray(s)&&s.length===4&&typeof s[0]==='string'&&isFinite(Date.parse(s[0]))&&evStr(s[1],100)&&evSeq(s[2])&&(s[3]===''||EV.outcomes.indexOf(s[3])>-1)}
+function evRowOk(r){
+ if(!evObj(r)||!evStr(r.course,100)||EV.types.indexOf(r.type)<0||!(r.item===''||evStr(r.item,200))||!(r.pack===''||(typeof r.pack==='string'&&/^sha256:[0-9a-f]{64}$/.test(r.pack)))||!(r.mode===''||EV.modes.indexOf(r.mode)>-1)||!evCount(r.n)||!evObj(r.outcomes)||!evStampOk(r.first)||!evStampOk(r.last))return false;
+ let sum=0;for(const k of Object.keys(r.outcomes)){if(EV.outcomes.indexOf(k)<0||!evCount(r.outcomes[k]))return false;sum+=r.outcomes[k]}
+ return sum<=r.n}
+function evLogRead(raw){ // -> {log, dropped, err}. Damaged totals refuse the whole log; a damaged single event is dropped and counted
+ const no=err=>({log:null,dropped:0,err});
+ if(!evObj(raw))return no('not_a_log');
+ if(raw.v!==EV.v)return no(raw.v>EV.v?'newer':'not_a_log');
+ if(!evStr(raw.device,100)||!evObj(raw.folded)||!Array.isArray(raw.rows)||!Array.isArray(raw.tail))return no('not_a_log');
+ const marks=Object.entries(raw.folded);
+ if(!marks.every(([d,n])=>evStr(d,100)&&evSeq(n))||!raw.rows.every(evRowOk)||new Set(raw.rows.map(evKey)).size!==raw.rows.length
+    ||raw.rows.reduce((a,r)=>a+r.n,0)!==marks.reduce((a,m)=>a+m[1],0))return no('damaged_totals'); // compaction folds 1..mark, one row count each
+ let log={v:EV.v,device:raw.device,next:evCount(raw.next)?raw.next:1,folded:Object.fromEntries(marks),rows:evFold(raw.rows),tail:[]},dropped=0;
+ log.next=Math.max(log.next,evMark(log,log.device)+1);
+ const ids=new Set(),nums=new Set(),tail=[];
+ for(const e of raw.tail){ // same rules as evPut, with sets: a long log must not take quadratic time
+  if(evCheck(e)){dropped++;continue}
+  const k=JSON.stringify([e.device_id,e.device_sequence]);
+  if(ids.has(e.event_id)||nums.has(k)||e.device_sequence<=evMark(log,e.device_id)){dropped++;continue}
+  ids.add(e.event_id);nums.add(k);tail.push({...e});
+  if(e.device_id===log.device)log.next=Math.max(log.next,e.device_sequence+1)}
+ log.tail=tail;
+ const send=evObj(raw.send)?raw.send:{}; // no mark means the event stays on this device (RT-04b)
+ log.send=Object.fromEntries(tail.filter(e=>evHas(send,e.event_id)&&send[e.event_id]===1).map(e=>[e.event_id,1]));
+ return{log,dropped,err:''}}
+const evCovers=(a,b)=>Object.keys(b.folded).every(d=>evMark(a,d)>=b.folded[d]); // a's totals already hold all of b's
+function evRestore(current,file,opts){ // current: log on this device, or null. file: {log, account} as saved.
+ // opts: {mode:'merge'|'replace', device: fresh id, account: signed in or '', currentAccount: owner of the current log or ''}
+ const o=opts||{},f=evObj(file)?file:{},no=err=>({log:null,account:'',dropped:0,added:0,conflict:0,err});
+ if(o.mode!=='merge'&&o.mode!=='replace')return no('bad_mode');
+ const from=f.account===undefined?'':f.account,to=o.account||'',mine=o.mode==='merge'&&current&&o.currentAccount||'';
+ if(from!==''&&!evStr(from,200))return no('not_a_log');
+ if(new Set([from,to,mine].filter(Boolean)).size>1)return no('other_account'); // never put one learner's history under another's account
+ const r=evLogRead(f.log);if(r.err)return no(r.err);
+ const done=(log,dropped,added,conflict)=>({log,account:from||mine||to,dropped,added,conflict,err:''});
+ if(o.mode==='replace'||!current){
+  const log=evRekey(r.log,o.device);
+  return log?done(log,r.dropped,log.tail.length,0):no('device_not_new')}
+ const c=evLogRead(current);if(c.err)return no('current_'+c.err);
+ const fileIsBase=!evCovers(c.log,r.log);
+ if(fileIsBase&&!evCovers(r.log,c.log))return no('totals_overlap'); // each has folded events the other lacks: adding them could count twice
+ const base=fileIsBase?r.log:c.log,other=fileIsBase?c.log:r.log,had=new Set(c.log.tail.map(e=>e.event_id));
+ const m=evMerge({...base,device:c.log.device,next:Math.max(c.log.next,evMark(base,c.log.device)+1,...base.tail.filter(e=>e.device_id===c.log.device).map(e=>e.device_sequence+1))},other.tail,undefined,other.send);
+ // for an event already on this device, this device's mark decides: a file must not make hidden history sendable
+ const mine2=new Map(c.log.tail.map(e=>[e.event_id,e])),send={...m.log.send};
+ for(const e of m.log.tail){const x=mine2.get(e.event_id);if(!x)continue;
+  if(evHas(c.log.send,e.event_id)&&evSame(x,e))send[e.event_id]=1;else delete send[e.event_id]}
+ return done({...m.log,send},r.dropped+c.dropped,fileIsBase?r.log.tail.filter(e=>!had.has(e.event_id)).length:m.added,m.conflict)}
 /* PKG-03c: what the import screen says about a package. Pure. Every value comes from the package, so the screen must escape it. */
 function pkInfo(res){
  if(!res||res.ok!==true||!res.manifest)return null;
@@ -1757,7 +1823,7 @@ function pkActivities(entries){ // the activity files of a stored package, in pa
 /* ---- RT-10: which format versions this runtime knows, and a check that refuses what it cannot use (docs/CONTRACTS.md section 18).
    Pure; nothing calls it yet. use: 'reads' = the app can use it; 'validates' = checks only; 'none' = known, not wired into the app. ---- */
 const RT_OTHER={
- backup:{name:'Backup file',field:'schema',v:[String(BK.schema)],use:'reads'},
+ backup:{name:'Backup file',field:'schema',v:['1',String(BK.schema)],use:'reads'},
  config:{name:'Tenant configuration',field:'schema',v:['olib-tenant-config/1'],use:'none'},
  event:{name:'Learner event',field:'schema_version',v:['1'],use:'none'},
  embed:{name:'Embed protocol',field:'v',v:['1'],use:'none'},
@@ -1945,6 +2011,67 @@ const db={d:undefined,m:null,ro:false,
   async set(s){if(this.ro)return false;this.m=s;const d=await this.h();if(!d)return false;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(s,'s');t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false)}catch(e){r(false)}})},
   /* T1.11: best-effort write on page hide. Synchronous, so it is queued before the page can go away; needs the handle to be open already. */
   flush(){const d=this.d;if(!d||this.ro)return false;try{d.transaction('kv','readwrite').objectStore('kv').put(S,'s');return true}catch(e){return false}}};
+/* RT-02a: the event log and outbox of each profile, on this device (database olib-events; docs/EVENT-LOG.md). Nothing calls it yet.
+   One record per profile, so a log and its outbox are always written together. A record that cannot be read is never written over. */
+function evStore(idb,name){
+ const KEEP=2000,fail=code=>({ok:false,code});
+ const open=()=>new Promise(r=>{try{const q=idb.open(name||'olib-events',1);
+   q.onupgradeneeded=()=>{q.result.createObjectStore('logs');q.result.createObjectStore('kept',{autoIncrement:true})};
+   q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>d.close();r(d)};
+   q.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();r(q.error&&q.error.name==='VersionError'?'NEWER':null)}}catch(e){r(null)}});
+ // one transaction per call, so a change is all or nothing and two tabs take turns. work() must only chain IndexedDB requests
+ const run=async(mode,work)=>{const d=await open();if(d==='NEWER')return fail('NEWER');if(!d)return fail('NO_STORAGE');
+  return new Promise(r=>{let out=fail('FAILED'),t;
+   const bad=()=>r(fail(t.error&&t.error.name==='QuotaExceededError'?'QUOTA':'FAILED'));
+   try{t=d.transaction(['logs','kept'],mode);t.oncomplete=()=>r(out);t.onabort=bad;
+    work(t.objectStore('logs'),t.objectStore('kept'),v=>{out=v})}catch(e){try{t.abort()}catch(x){}r(fail('FAILED'))}}).finally(()=>d.close())};
+ const boxRead=(b,account)=>evObj(b)&&b.v===OB.v&&evStr(b.account,200)&&b.account===account&&evObj(b.done)&&Number.isInteger(b.fails)&&b.fails>=0&&Number.isFinite(b.until)?b:null; // a bad outbox is dropped: events are only sent again
+ const parse=rec=>{ // stored record -> {ok, log, box, account, dropped}
+  if(rec===undefined)return{ok:true,log:null,box:null,account:'',dropped:0};
+  if(!evObj(rec)||rec.v!==1)return fail(evObj(rec)&&rec.v>1?'NEWER':'DAMAGED');
+  const l=evLogRead(rec.log);if(l.err)return fail(l.err==='newer'?'NEWER':'DAMAGED');
+  const account=evStr(rec.account,200)?rec.account:'';
+  return{ok:true,log:l.log,box:boxRead(rec.box,account),account,dropped:l.dropped}};
+ // change(current) -> {log, box, account}, or {code} to refuse. Runs inside the transaction, so it must not wait for anything.
+ const update=(profile,change)=>evStr(profile,200)?run('readwrite',(L,K,done)=>{const q=L.get(profile);q.onsuccess=()=>{
+   const cur=parse(q.result);if(!cur.ok){done(cur);return}
+   const next=change(cur);if(!next||next.code){done(fail(next?next.code:'FAILED'));return}
+   if(cur.dropped)K.add({profile,record:q.result}); // some events could not be read: keep the record as it was before writing
+   L.put({v:1,account:next.account,log:next.log,box:next.box},profile);
+   done({ok:true,dropped:cur.dropped,...(next.out||{})})}}):Promise.resolve(fail('BAD_PROFILE'));
+ const api={
+  read:profile=>evStr(profile,200)?run('readonly',(L,K,done)=>{const q=L.get(profile);q.onsuccess=()=>done(parse(q.result))}):Promise.resolve(fail('BAD_PROFILE')),
+  update,
+  // env: {id: fresh UUID, now: ms, device: fresh id (used for a new log), account: signed in, or ''}
+  append:(profile,input,env)=>update(profile,cur=>{
+    const e=env||{},account=e.account||'';
+    if(account&&cur.account&&account!==cur.account)return{code:'OTHER_ACCOUNT'};
+    if(account&&!evStr(account,200))return{code:'BAD_EVENT'};
+    const start=cur.log||evLogNew(e.device);if(!start)return{code:'BAD_EVENT'};
+    const a=evAppend(start,input,e.id,e.now);if(a.err)return{code:'BAD_EVENT'};
+    let log=evCompact(a.log,{keep:KEEP,settled:cur.box?obSettled(cur.box):[]}),box=cur.box;
+    if(box&&log!==a.log)box=obPrune(box,log);
+    return{log,box,account:cur.account||account,out:{ev:a.ev}}}),
+  // RT-05b: everything readable, for a backup. bad: profile ids whose record could not be read ('*' = none could be listed)
+  dump:async()=>{const p=await api.profiles();if(!p.ok)return{history:{},bad:p.code==='NO_STORAGE'?[]:['*']};
+    const got=[],bad=[];for(const id of p.profiles){const r=await api.read(id);if(!r.ok)bad.push(id);else if(r.log&&(r.log.tail.length||r.log.rows.length))got.push([id,{account:r.account,log:r.log}])}
+    return{history:Object.fromEntries(got),bad}},
+  // put histories from a backup back. 'replace' first removes every record that can be read (the safety copy holds those);
+  // one that cannot be read is never removed or written over. newId() gives a fresh id. Returns the ids that failed.
+  load:async(history,mode,newId)=>{const bad=[];
+    if(mode==='replace'){const p=await api.profiles();if(!p.ok)return{bad:p.code==='NO_STORAGE'&&!Object.keys(history).length?[]:['*']};
+      for(const id of p.profiles)if((await api.read(id)).ok&&!(await api.remove(id)).ok)bad.push(id)}
+    for(const [id,file] of Object.entries(history)){
+      const r=await update(id,cur=>{const x=evRestore(cur.log,file,{mode:'merge',device:newId(),currentAccount:cur.account});
+        return x.err?{code:x.err.toUpperCase()}:{log:x.log,box:cur.box&&cur.box.account===x.account?cur.box:null,account:x.account}});
+      if(!r.ok)bad.push(id)}
+    return{bad}},
+  profiles:()=>run('readonly',(L,K,done)=>{const q=L.getAllKeys();q.onsuccess=()=>done({ok:true,profiles:q.result})}),
+  // for deleting a profile, or everything. Kept copies of damaged records go too
+  remove:profile=>evStr(profile,200)?run('readwrite',(L,K,done)=>{L.delete(profile);const c=K.openCursor();c.onsuccess=()=>{const x=c.result;if(!x){done({ok:true});return}if(x.value.profile===profile)x.delete();x.continue()}}):Promise.resolve(fail('BAD_PROFILE')),
+  removeAll:()=>run('readwrite',(L,K,done)=>{L.clear();K.clear();done({ok:true})})};
+ return api}
+/* end evStore */
 /* PKG-04a: package storage, in its OWN database so the learner data in 'olib' is never touched. Used by the course packages screen (PKG-03c).
    They are backed up one file per version (exportCopy, restoreCopy), not by the Backup screen yet; an import screen must offer both. Nothing here throws; failures are {ok:false,code}. */
 const pkSha=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',u)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -2245,7 +2372,7 @@ function restoreHTML(){
   const r=p.r;
   if(!r.ok)return h+`<p class='bd'>✖ ${esc(r.err)}</p><p class='bd'>Nothing was changed on this device.</p>`;
   const v=r.preview,full=v.kind==='olib-backup',mode=full&&V.bkmode==='replace'?'replace':'merge';
-  h+=`<ul><li>✔ ${full?'A full backup':'An older progress-only file'}${v.date?', made '+esc(new Date(v.date).toLocaleString()):''}${r.clean.appVersion?' by app version '+esc(r.clean.appVersion):''}.</li><li>Profiles in the file: ${v.profiles.map(esc).join(', ')}.</li><li>${plr(v.courses,'course','courses')} and ${plr(v.attempts,'practice attempt','practice attempts')}.</li>${r.notes.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('')}</ul>`;
+  h+=`<ul><li>✔ ${full?'A full backup':'An older progress-only file'}${v.date?', made '+esc(new Date(v.date).toLocaleString()):''}${r.clean.appVersion?' by app version '+esc(r.clean.appVersion):''}.</li><li>Profiles in the file: ${v.profiles.map(esc).join(', ')}.</li>${v.history?`<li>Learning history for ${plr(v.history,'profile','profiles')}.</li>`:''}<li>${plr(v.courses,'course','courses')} and ${plr(v.attempts,'practice attempt','practice attempts')}.</li>${r.notes.map(x=>`<li class='wn'>⚠ ${esc(x)}</li>`).join('')}</ul>`;
   h+=`<fieldset><legend>How should it be restored?</legend><label><input type='radio' name='bkm' value='merge' ${mode==='merge'?'checked':''}> <b>Merge</b> (recommended). Adds the profiles, courses, categories and roadmaps that are missing here and keeps everything that is already on this device. If both have progress for the same profile and course, the record with more completed modules is kept. Settings and the active profile stay as they are.</label><label><input type='radio' name='bkm' value='replace' ${mode==='replace'?'checked':''} ${full?'':'disabled'}> <b>Replace everything</b>. Deletes everything on this device and uses only the backup.${full?'':' Not available: this file only holds progress.'}</label></fieldset>`;
   if(mode==='replace')h+=`<p class='wn'>⚠ Everything on this device is replaced, including profiles and courses that are not in the backup. A safety copy of the current data is prepared as a download first.</p><label><input type='checkbox' id='bkc' ${V.bkc?'checked':''}> I understand that everything on this device will be replaced by this backup.</label>`;
   return h+`<div class='row'><button class='pri' data-a='commit' ${mode==='replace'&&!V.bkc?'disabled':''}>${mode==='replace'?'Replace everything':'Merge into this device'}</button></div>`}
@@ -2257,9 +2384,33 @@ function bkHTML(){
   return`<h2>Backup and restore</h2><p>Your courses and progress are stored only in this browser. Clearing the site data, a browser clean-up or losing this device deletes them. A backup file is the only copy that survives that, so save one regularly and keep it somewhere safe.</p>`+
   `<h3>Back up</h3><p>Last backup: <b>${last&&last.t?esc(new Date(last.t).toLocaleString()):'never'}</b>${last&&last.t?' <span class=\'mut\'>(the date the app prepared the file)</span>':''}</p>`+(tx?`<p class='toast w'>${esc(tx)}</p>`:'')+
   `<div class='row'><button class='pri' data-a='bkmake' data-help='backup'>Back up everything</button></div>`+(m?`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`:'')+
-  `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress, categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
-  `<div id='bksto'>${storageHTML()}</div>`+oldHTML()+
+  `<p class='mut'>The file holds all ${plr(S.profiles.length,'profile','profiles')} on this device, ${plr(S.courses.length,'course','courses')} (full text and answers included), all progress and study history (what you completed and when), categories, roadmaps and settings, including hidden courses and their password hashes. It is plain text and not encrypted.</p>`+
+  `<div id='bksto'>${storageHTML()}</div>`+`<div id='studyhist'>${studyHistHTML()}</div>`+oldHTML()+
   `<h3>Restore from a backup file</h3><input type='file' id='bkfile' accept='.json,.txt,application/json' aria-label='Backup file to restore'><p class='mut'>The file is checked first. You choose how to restore it before anything changes.</p>`+restoreHTML()}
+// RT-03c: see and delete the study history (RT-03b). V.hist = rows {id,name,n (null = cannot be read)}; V.hcf = index awaiting a yes.
+async function refreshStudyHist(){
+  const d=await evS().dump(),name=id=>(S.profiles.find(p=>p.id===id)||{}).name||'A profile no longer on this device';
+  const rows=Object.entries(d.history).map(([id,h])=>({id,name:name(id),n:evProject(h.log).reduce((a,r)=>a+r.n,0)}))
+    .concat(d.bad.filter(id=>id!=='*').map(id=>({id,name:name(id),n:null})));
+  V.hist={rows,unlisted:d.bad.includes('*')};V.hcf=null;studyHistPaint()}
+// only this section is redrawn: redrawing the screen would drop a file being picked for restore
+function studyHistPaint(){const e=$('#studyhist');if(e)e.innerHTML=studyHistHTML()}
+function studyHistHTML(){
+  const h=V.hist,m=V.hmsg;if(!h)return'';
+  let out=`<h3>Study history</h3><p class='mut'>A list of what was completed and when, kept for each profile on this device. It is not sent anywhere. Deleting it does not change progress or scores. Backup files and safety copies made earlier still hold it, and restoring one brings it back.</p>`;
+  if(m)out+=`<p class='toast${m.ok?'':' w'}'>${esc(m.t)}</p>`;
+  if(h.unlisted)return out+`<p class='wn'>⚠ The study history on this device could not be read. It may have been saved by a newer version of the app.</p>`;
+  if(!h.rows.length)return out+`<p>No study history is stored.</p>`;
+  return out+`<ul>${h.rows.map((r,i)=>`<li>${esc(r.name)}: ${r.n===null?'history that cannot be read':plr(r.n,'entry','entries')} `+(V.hcf===i?
+    `<span class='wn'>Delete it for good?</span> <button data-a='hyes' data-id='${i}'>Yes, delete</button> <button data-a='hno'>Keep it</button>`:
+    `<button data-a='hdel' data-id='${i}' aria-label='Delete study history of ${esc(r.name)}'>Delete study history</button>`)+`</li>`).join('')}</ul>`}
+async function studyHistAct(a,id){
+  const r=V.hist&&V.hist.rows[+(a==='hno'?V.hcf:id)];
+  if(a!=='hyes'){V.hcf=a==='hdel'?+id:null;V.hmsg=null;studyHistPaint();const e=$(a==='hdel'?"[data-a='hno']":`[data-a='hdel']`);if(e)e.focus();return}
+  if(!r||V.hcf!==+id)return;
+  const x=await evS().remove(r.id);
+  V.hmsg={ok:x.ok,t:x.ok?'Study history of '+r.name+' deleted.':'The study history could not be deleted.'};
+  await refreshStudyHist();say(V.hmsg.t)}
 function storageHTML(){
   const s=storageSummary(V.est,V.per),m=V.permsg;
   let h=`<h3>Storage on this device</h3><p>Kept by the browser: <b>${s.persist===true?'yes':s.persist===false?'no':'not known'}</b>. ${s.persist===true?'The browser has agreed not to clear this app\u2019s data when space is low.':s.persist===false?'The browser may clear this app\u2019s data when space is low, so the backup reminder comes after 7 days instead of 14.':'This browser does not say.'}</p>`;
@@ -2299,6 +2450,13 @@ function reimportNoteHTML(){
   if(n.safety)t+=`A safety copy of the earlier data was prepared as <b>${esc(n.safety)}</b>; check that it is in your Downloads folder. `;
   const bad=V.rsaved===false?`<br><span class='bd'>⚠ The change could not be saved in this browser (storage is blocked or full), so it lasts only until you close this page. Make a backup now.</span>`:'';
   return`<div class='hero' role='status'>${t}${bad} <button data-a='rndis'>Dismiss</button></div>`}
+let evDb;const evS=()=>evDb||(evDb=evStore(window.indexedDB));
+const histNames=ids=>ids.includes('*')?'on this device':'of '+ids.map(id=>((S.profiles.find(p=>p.id===id)||{}).name)||id).join(', ');
+// RT-03b: what was just studied goes into the profile's log on this device. No event is marked to be sent.
+// Never awaited by a study screen: a failure here must not get in the way of studying.
+async function recordStudy(profile,course,list){
+  try{const device=crypto.randomUUID();
+    for(const e of list)await evS().append(profile,{course,...e},{id:crypto.randomUUID(),now:Date.now(),device,account:''})}catch(x){}}
 async function bkRestore(){
   const p=V.imp;if(V.bkbusy||!p||p.kind!=='backup'||!p.r||!p.r.ok)return;
   const mode=V.bkmode==='replace'&&p.r.clean.kind==='olib-backup'?'replace':'merge';
@@ -2307,7 +2465,7 @@ async function bkRestore(){
   try{
     const now=Date.now();let safety=null;
     if(mode==='replace'||p.older){
-      const sb=buildBackup(S,{now});
+      const sb=buildBackup(S,{now,history:(await evS().dump()).history});
       if(!sb.ok){V.bkdone={ok:false,err:'The safety copy of your current data could not be made. '+sb.err};return}
       safety=bkFileName('safety',now);dlf(safety,JSON.stringify(sb.backup),'application/json')}
     const r=restoreBackup(S,p.r.clean,{mode,poolOf:pool,now});
@@ -2317,18 +2475,22 @@ async function bkRestore(){
     next.courses.forEach(c=>{c.owner??=next.profiles[0].id;c.vis??='public'});
     if(mode==='replace')next.cfg.lastBackup=noteBackup(p.r.clean.exportedAt||now,next.prog);
     S=next;V.cid=null;V.res=null;V.run=null;V.bkmsg=null;
-    V.bkdone={ok:true,lines:restoreSummary(r.report),safety,saved:await save()};
+    const lines=restoreSummary(r.report),saved=await save();
+    if(saved){const h=await evS().load(p.r.clean.history||{},mode,()=>crypto.randomUUID());
+      if(h.bad.length)lines.push('The learning history '+histNames(h.bad)+' could not be restored. What this device already had and could not be read was left as it was.')}
+    V.bkdone={ok:true,lines,safety,saved};
     if(p.older&&V.bkdone.saved&&await store.ackOld(p.older))OLD=null;
     V.imp=null;V.bkc=false;V.bkmode='merge'}
   catch(err){V.bkdone={ok:false,err:errText(err)}}
-  finally{V.bkbusy=0;render()}}
+  finally{V.bkbusy=0;render();refreshStudyHist()}}
 async function bkMake(){
-  V.bkdone=null;const now=Date.now(),b=buildBackup(S,{now});let err=b.ok?'':b.err,txt='';
+  V.bkdone=null;const h=await evS().dump(),now=Date.now(),b=buildBackup(S,{now,history:h.history});let err=b.ok?'':b.err,txt='';
   if(b.ok){txt=JSON.stringify(b.backup);const chk=validateBackup(txt);if(!chk.ok)err='The file could not be checked after it was built: '+chk.err}
   if(err){V.bkmsg={ok:false,t:'No backup file was made. '+err};render();return}
   const name=bkFileName('backup',now);dlf(name,txt,'application/json');
   S.cfg.lastBackup=noteBackup(now,S.prog);await save();
-  V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'};render()}
+  V.bkmsg={ok:true,t:'Backup file '+name+' prepared (about '+Math.max(1,Math.round(txt.length/1024))+' KB). Your browser should save it to your Downloads folder. The app cannot see whether the save finished, so check that the file is there.'+(h.bad.length?' The learning history '+histNames(h.bad)+' could not be read and is NOT in this file.':'')};
+  if(h.bad.length)V.bkmsg.ok=false;render()}
 // ---- PKG-03c: course packages screen. Reached only by its address (#packages). PKG-03e: a saved package's lessons can be added to the library. ----
 // State: V.pk (the checked file: {name,r} or {name,bad}), V.pkl (result of list()), V.pkmsg ({ok,t}), V.pkrm (index awaiting a yes), V.pkbusy.
 let pkDb,pkSeq=0;const pkS=()=>pkDb||(pkDb=pkStore(window.indexedDB));
@@ -2576,9 +2738,10 @@ function saveDraft(e){if(!V.run||!isQ(e))return;const els=[...document.querySele
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a.indexOf('pk')===0){await pkClick(a,id);return}
+  if(a==='hdel'||a==='hno'||a==='hyes'){await studyHistAct(a,id);return}
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
-  else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';render();if(id==='bk')refreshStorage()}
+  else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
@@ -2603,7 +2766,7 @@ document.addEventListener('click',async e=>{
         ch=d.needsChoice&&ask?(V.imp.rc||defaultChoice(d)):'keep',eff=d.needsChoice?reimportEffect(S.prog,o.id,d,ch,o.owner,wide):0;
       if(eff&&V.imp.rs!==false){
         /* T1.6: the same safety copy as before "Replace everything" (T1.9b); nothing is changed if it cannot be made. */
-        const sb=buildBackup(S,{now:Date.now()});
+        const sb=buildBackup(S,{now:Date.now(),history:(await evS().dump()).history});
         if(!sb.ok){V.imp.cat=c.cat;V.imp.rerr='The safety copy of your current data could not be made, so nothing was changed. '+sb.err;render();return}
         note={safety:bkFileName('safety',Date.now())};dlf(note.safety,JSON.stringify(sb.backup),'application/json')}
       const out={},n=d.needsChoice?applyReimport(S.prog,o.id,d,ch,o.owner,wide,out):0;note=note||{};note.title=c.title;note.n=n;note.ch=ch;note.reset=out.reset||0;note.kept=out.kept||0;note.rel=d.needsChoice&&n>0;
@@ -2611,7 +2774,7 @@ document.addEventListener('click',async e=>{
   else if(a==='one'){V.one=!V.one;render();const b=$('[data-a="one"]');if(b)b.focus()}
   else if(a==='qstep'){const n=document.querySelectorAll('#app fieldset').length;V.run.qi=Math.max(0,Math.min(n-1,(V.run.qi||0)+ +id));render();const f=$('#app fieldset[data-cur]');if(f)f.focus()}
   else if(a==='sback'){const n=(V.run.conf||[])[0];V.run.conf=null;if(n)V.run.qi=V.run.qs.findIndex(q=>q.n===n);render();const e=n&&document.querySelector('[name="q'+n+'"]');if(e)e.focus()}
-  else if(a==='submit'){const c=C(),r={got:0,max:0,dom:{},miss:[],hit:[],self:[]};
+  else if(a==='submit'){const c=C(),pid=S.active,r={got:0,max:0,dom:{},miss:[],hit:[],self:[]};
     if(id!=='force'){const un=V.run.qs.filter(q=>{const els=[...document.querySelectorAll(`[name="q${q.n}"]`)];return grade(q,q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value))===null}).map(q=>q.n);if(un.length){V.run.conf=un;render();const e=$('#conf');if(e){e.scrollIntoView({block:'center'});e.focus()}return}}
     V.run.qs.forEach(q=>{
       const els=[...document.querySelectorAll(`[name="q${q.n}"]`)],val=q.type==='numeric'?els[0].value:els.filter(x=>x.checked).map(x=>x.value);
@@ -2620,9 +2783,11 @@ document.addEventListener('click',async e=>{
     /* T1.3b: self-check items are shown back after the scored result and never counted: r.max, r.got, r.dom, r.miss, cp.rec and cp.att stay scored-only. Their ids join the existing cp.seen so the next run offers other ones first. */
     r.self=(V.run.self||[]).map(q=>({...q,given:selfGiven(q)}));
     V.run.qs.concat(V.run.self||[]).forEach(q=>{const k=q.uid||q.n;if(!cp.seen.includes(k))cp.seen.push(k)});
-    if(V.run.scope){const m=c.secs.find(x=>x.id===V.run.scope),o=cp.rec[m.id]||{best:0,tries:0};o.tries++;o.best=Math.max(o.best,p);cp.rec[m.id]=o;if(p>=80){const nw=!cp.done[m.id];cp.done[m.id]=1;cp.dt[m.id]??=Date.now();r.ok=1;if(nw)r.msg='🎉 Module complete! +'+(10+15*stars(p))+' XP'}}
+    if(V.run.scope){const m=c.secs.find(x=>x.id===V.run.scope),o=cp.rec[m.id]||{best:0,tries:0};o.tries++;o.best=Math.max(o.best,p);cp.rec[m.id]=o;if(p>=80){const nw=!cp.done[m.id];r.first=nw;cp.done[m.id]=1;cp.dt[m.id]??=Date.now();r.ok=1;if(nw)r.msg='🎉 Module complete! +'+(10+15*stars(p))+' XP'}}
     else cp.att.push({t:Date.now(),got:r.got,max:r.max,ev:'rules-0.2',lv:V.run.lv,run:cp.run});
-    const am=chkAch(c);if(am)r.msg=(r.msg?r.msg+' ':'')+am;await save();V.res=r;V.run=null;render();window.scrollTo(0,0)}
+    const am=chkAch(c);if(am)r.msg=(r.msg?r.msg+' ':'')+am;await save();
+    recordStudy(pid,c.id,r.scope?[{type:'assessment_completed',item:r.scope,outcome:p>=80?'correct':'incorrect',mode:'assessment'},...(r.first?[{type:'lesson_completed',item:r.scope,outcome:'completed'}]:[])]:[{type:'assessment_completed',outcome:'completed',mode:'practice'}]);
+    V.res=r;V.run=null;render();window.scrollTo(0,0)}
   else if(a==='again'){V.res=null;V.run=null;render()}
   else if(a==='start'){const c=C(),p=c.qs.filter(q=>q.scored);V.run={qs:pick(p,Math.min(30,p.length),CP(c.id).seen,+id<0?null:DIFF[+id].hi),self:selfRun(c.qs,null,CP(c.id).seen),scope:null,lv:+id};V.res=null;render()}
   else if(a==='recap'){const c=C(),s=c.secs.find(x=>x.id===id),p=pool(c,s);V.run={qs:pick(p,Math.min(10,p.length),CP(c.id).seen,null),self:selfRun(c.qs,s,CP(c.id).seen),scope:id};V.tab='test';V.res=null;render();window.scrollTo(0,0)}
@@ -2630,12 +2795,13 @@ document.addEventListener('click',async e=>{
   else if(a==='exp'){const d=new Date().toISOString().slice(0,10),pn=slug(S.profiles.find(p=>p.id===S.active).name);if(id==='backup'){dlf('progress-backup-'+pn+'-'+d+'.json',backupProg(S.prog,S.profiles,S.active))}else{const o={cats:['categories.md',catsMd(S.cats)],roads:['roadmaps.md',roadsMd(S.roads)],prog:['progress-'+pn+'-'+d+'.md',progMd()],lib:['library-index.md',libMd()]}[id];dlf(o[0],o[1])}}
   else if(a==='tpl'){dlf(id==='cats'?'categories-template.md':'roadmap-template.md',TPL[id])}
   else if(a==='dstart'){V.dq=1;V.dres=null;render()}
-  else if(a==='dsub'){const c=C(),g=c.diag,r={got:0,max:g.items.length,miss:[],flag:[]},dm={};
+  else if(a==='dsub'){const c=C(),pid=S.active,g=c.diag,r={got:0,max:g.items.length,miss:[],flag:[]},dm={};
     g.items.forEach(d=>{const v=[...document.querySelectorAll(`[name=dg${d.id}]:checked`)].map(x=>x.value);if(grade({type:'mcq',key:d.key},v))r.got++;else{r.miss.push({...d,given:v.join(', ')});if(d.dom)dm[d.dom]=(dm[d.dom]||0)+1}});
-    r.flag=Object.keys(dm).filter(k=>dm[k]>=2);CP(c.id).diag={t:Date.now(),got:r.got,max:r.max,miss:r.miss.map(x=>x.id),flag:r.flag};await save();V.dq=0;V.dres=r;render();window.scrollTo(0,0)}
+    r.flag=Object.keys(dm).filter(k=>dm[k]>=2);CP(c.id).diag={t:Date.now(),got:r.got,max:r.max,miss:r.miss.map(x=>x.id),flag:r.flag};await save();
+    recordStudy(pid,c.id,[{type:'assessment_completed',item:'diagnostic',outcome:'completed',mode:'assessment'}]);V.dq=0;V.dres=r;render();window.scrollTo(0,0)}
   else if(a==='fcs'){const m=C().secs.find(x=>x.id===id);V.fc={id,cards:shuf(recallCards(m.md)),i:0,show:0,rs:[]};render()}
   else if(a==='fcshow'){V.fc.show=1;render()}
-  else if(a==='fcr'){const f=V.fc;f.rs.push(id);f.i++;f.show=0;if(f.i>=f.cards.length){const c=C(),cp=CP(c.id),n=nextRv(cp.rv[f.id],f.rs,Date.now());f.end=1;if(cp.done[f.id]){cp.rv[f.id]=n;f.msg='Next review: '+new Date(n.due).toLocaleDateString()+'.';await save()}else f.msg='Finish this module to start its review schedule.'}render()}
+  else if(a==='fcr'){const f=V.fc;f.rs.push(id);f.i++;f.show=0;if(f.i>=f.cards.length){const c=C(),cp=CP(c.id),n=nextRv(cp.rv[f.id],f.rs,Date.now());f.end=1;recordStudy(S.active,c.id,[{type:'activity_completed',item:f.id,outcome:'completed',mode:'review'}]);if(cp.done[f.id]){cp.rv[f.id]=n;f.msg='Next review: '+new Date(n.due).toLocaleDateString()+'.';await save()}else f.msg='Finish this module to start its review schedule.'}render()}
   else if(a==='fcx'){V.fc=null;render()}
   else if(a==='vis'){V.vp=!V.vp;V.vmsg='';V.vv=0;render()}
   else if(a==='cf'){V.cf=id;render()}
@@ -2723,7 +2889,7 @@ imports:['Import: what each choice expects','Course: a .md course file from the 
 categories:['Categories file format',`Columns: ID (a short unique code), Name (shown in the library), Parent (the ID of a parent category, or empty for a top-level one) and Description. A course joins a category when you type its name or ID at import. Template:<pre>${esc(TPL.cats)}</pre><button data-a='tpl' data-id='cats'>Download this template</button>`],
 roadmaps:['Roadmap file format',`A roadmap starts with a line like # Roadmap: Title, then a Field and Value table (id, version, region and so on), then one ## Level heading per level, each with a table. Columns: Step (1, 2, 3), Course ID (the ID shown on the course card), Required (yes or no), Covers (all, or modules such as Module 3 or m5, or exam domains such as D3) and Note. Only required steps count toward the percentage, which is the share of covered modules you have completed. A required course that is not in the library shows as Missing and counts as one module not yet done, so the percentage stays below 100% and the roadmap is marked Incomplete until you import it. Optional courses are not part of the percentage. Each roadmap also shows how many of its courses are in your library, for example 2 of 5. A ## Sources section is ignored. Template:<pre>${esc(TPL.road)}</pre><button data-a='tpl' data-id='road'>Download this template</button>`],
 exports:['Export','Categories and roadmaps are saved in the same format you import, so they can be edited and imported again. The progress report lists, for the current profile, the modules done, stars and practice tests per course. The library index lists every course with its ID, hours, modules, questions and difficulty. The progress backup holds the progress of every profile on this device, without the courses; for a complete backup use the Backup screen.'],
-backup:['Backup and restore','Back up everything saves one JSON file with all profiles, courses (with their text and answers), progress, categories, roadmaps and settings. Hidden courses are included with their password hashes, and the file is plain text, so keep it somewhere safe. The app records the date when it prepares the file; it cannot see whether the browser finished saving it, so check your Downloads folder. To restore, choose the file on the Backup screen: it is checked first, and you pick Merge (adds what is missing, keeps what is here) or Replace everything (needs a full backup; a safety copy of the current data is prepared first). Older progress-only files can be merged, not used to replace everything. The reminder on the Library screen appears when you have no backup yet, the last one is 14 days old, or you have made 10 or more new progress items since.'],
+backup:['Backup and restore','Back up everything saves one JSON file with all profiles, courses (with their text and answers), progress, study history, categories, roadmaps and settings. Hidden courses are included with their password hashes, and the file is plain text, so keep it somewhere safe. The app records the date when it prepares the file; it cannot see whether the browser finished saving it, so check your Downloads folder. To restore, choose the file on the Backup screen: it is checked first, and you pick Merge (adds what is missing, keeps what is here) or Replace everything (needs a full backup; a safety copy of the current data is prepared first). Older progress-only files can be merged, not used to replace everything. Study history (what you completed and when) is listed per profile on this screen and can be deleted there; copies in older backup files stay. The reminder on the Library screen appears when you have no backup yet, the last one is 14 days old, or you have made 10 or more new progress items since.'],
 diagnostic:['Diagnostic','If a course has a diagnostic (usually before Module 1), answer its short questions without looking anything up. It is a starting point, not a grade. Domains with two or more misses are flagged with the modules that need extra time, and the app shows the course’s own advice. The answer key and any domain labels are read from the course file.'],
 flashcards:['Recall flashcards','Each module’s Recall check is split into cards. Say the answer from memory, show the module notes to check, then rate yourself: Got it, Partly or Again. Finished modules return after 1, 3 and 7 days (the course plan), then 14 and 30 days. Again sends a module back to day 1.'],
 reset:['Reset and remove a course','Reset starts the course again for the current profile: modules lock again and stars, recap results and the review schedule are cleared. Your history and achievements stay. Remove (owner profile only) deletes the course content from the device for everyone; each profile keeps its history and achievements, marked as removed, and importing the course again reconnects them.'],
@@ -2760,7 +2926,7 @@ function corruptScreen(){
     if(!v.ok||v.clean.kind!=='olib-backup'){say(v.ok?'This is an old progress file. A full backup is needed here.':v.err);return}
     ask('This replaces the unreadable data with the backup.','Yes, restore this backup',async()=>{
       const r=restoreBackup(S,v.clean,{mode:'replace',poolOf:pool,now:Date.now()});
-      if(r.ok&&await store.replaceCorrupt(r.state))location.reload();else say('That did not work, and nothing was changed.')})}}
+      if(r.ok&&await store.replaceCorrupt(r.state)){await evS().load(v.clean.history,'merge',()=>crypto.randomUUID());location.reload()}else say('That did not work, and nothing was changed.')})}}
 (async()=>{let r;try{r=await startStore()}catch(e){readFailed(e);return}BOOT=r;
   if(r.status==='newer'){stopScreen('This data was saved by a newer version of the app','<p>Nothing has been changed. Reload the page to get the newer version.</p>');return}
   if(r.status==='corrupt'){console.error('Saved data could not be read:',r.reason);corruptScreen();return}
