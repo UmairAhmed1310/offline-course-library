@@ -209,6 +209,24 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('flowchart: fill the empty boxes on a narrow phone, then try again', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await page.locator('#app .card', { hasText: 'Complete the reporting flow' }).click();
+    await expect(page.locator('.qz-flow li')).toHaveCount(5);
+    await expect(page.locator('.qz-flow')).not.toContainText('Report it');
+    await page.getByLabel('Words for Empty box 3', { exact: true }).selectOption({ label: 'Report it' });
+    await page.getByLabel('Words for Empty box 4', { exact: true }).selectOption({ label: 'Forward to everyone' });
+    await page.getByRole('button', { name: 'Check answers' }).click();
+    await expect(page.locator('#qzsum')).toContainText('1 of 2 marked answers correct.');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByLabel('Words for Empty box 3', { exact: true })).toHaveValue('');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(errors).toEqual([]);
+  });
+
   test('other types show their text version, and Back returns step by step', async ({ page }) => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();

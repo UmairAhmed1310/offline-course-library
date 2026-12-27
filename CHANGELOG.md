@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Flowchart practice from a saved package (PKG-06e): on `#packages`, a flowchart with empty boxes can be filled in from lists and checked. Boxes and arrows are shown as a numbered list, not a drawing. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash commit.
+- Flowchart practice from a saved package (PKG-06e): on `#packages`, a flowchart with empty boxes can be filled in from lists and checked. Boxes and arrows are shown as a numbered list, not a drawing. Practice only; nothing is stored. No migration. Rollback: revert with the `vercel.json` hash commit.
 - Delete study history (RT-03c): the Backup screen lists each profile’s study history and deletes it after a confirmation, including history that cannot be read or belongs to a removed profile. Progress and scores are not changed; earlier backup files still hold it. Rollback: revert together with RT-03b.
 - Study history (RT-03b): recap tests, practice tests, diagnostics, flashcard reviews and first-time module completions are now recorded on the device, per profile, and included in backups. Nothing is sent. Backups made after studying use format 2. Rollback: revert this change only and keep RT-05b, so format 2 backups can still be restored.
 - History in backups (RT-05b): a full backup and the safety copies include each profile’s learning history, and a restore puts it back. Backup format 2 is written only when there is history, which nothing records yet; older versions refuse such a file instead of losing the history. Rollback: revert; format 2 files then cannot be restored.
