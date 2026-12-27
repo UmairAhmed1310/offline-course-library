@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Roadmap step types (PKG-13): a roadmap table may have a sixth column, `Type` (certificate, exam, evidence, experience, milestone). Such steps are listed, exported and kept in backups; they are not treated as missing courses and never counted as done, and the summary says how many required ones are not tracked. Version rule: the field is optional and additive, no migration; files without it behave as before. Backup note: an app version without this change drops the type on restore and then shows the step as a missing course. Rollback: revert with the `vercel.json` hash. High tier: backup and contract change.
 - backend: key-set download, settings check and start script for the API (API-07, `backend/auth/jwks.js`, `backend/server/start.js`); the database now needs three separate logins. Tested locally only; no deployment yet.
 - backend: PostgreSQL connection for the HTTP layer (API-07, `backend/server/pg.js`, adds the `pg` package): unsafe database logins and unchecked TLS are refused. Tested on a local PostgreSQL 16 only; no deployment yet.
 - Leaving a half-finished recap or practice test (another screen or course, a new test, the packages link, reload or close) now asks first, and switching course tabs keeps the answers so a lesson can be checked (T2.7). Nothing is stored; a confirmed leave still discards the answers. Rollback: revert.
