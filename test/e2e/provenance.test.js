@@ -6,6 +6,7 @@ const course = (title, meta) => `# ${title}\n\n## Module 1 · One\n\nText.\n` + 
 
 test('shows only what the course file states, as its claim, and escapes it', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('#app')).toContainText('library is empty');
   await page.evaluate(async files => {
     for (const t of files) S.courses.push({ ...parseCourse(t).course, owner: S.active, vis: 'public', imported: 1 });
     save(); render();
