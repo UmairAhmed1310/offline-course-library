@@ -40,7 +40,7 @@ The checker refuses a registry where a name that sounds secret (`SECRET`, `TOKEN
 
 ## 5. Variables (version 1)
 
-All variables except the first two are `planned`: they are validated when present but are not required until a consumer is built and the status becomes `active` (or the checker is run with `--include-planned`).
+All variables except the first two are `planned`: they are validated when present but are not required until a consumer is built and the status becomes `active` (or the checker is run with `--include-planned`). One consumer now exists: the API start script (`backend/server/start.js`) applies this registry as consumer `api` and itself requires the issuer, key set address, audience, three database logins and address key in every environment. The registry stays at version 1: the new names are additions, the start script refuses to run if it is given `OLIB_SECRET_DATABASE_URL` (which may be the database owner's connection), and nothing is deployed or stored that needs migrating.
 
 | Name | Class | Kind | Required in | For | Status |
 |---|---|---|---|---|---|
@@ -53,7 +53,16 @@ All variables except the first two are `planned`: they are validated when presen
 | `OLIB_AUTH_ISSUER_URL` | config | url | optional | api | planned |
 | `OLIB_AUTH_CLIENT_ID` | config | string | optional | api | planned |
 | `OLIB_LAUNCH_CODE_TTL_SECONDS` | config | int 30 to 600, no default | optional | api | planned |
+| `OLIB_AUTH_JWKS_URL` | config | url | preview, production | api | planned |
+| `OLIB_AUTH_AUDIENCE` | config | string | preview, production | api | planned |
+| `OLIB_API_HOST` | config | string, default `127.0.0.1` | optional | api | planned |
+| `OLIB_API_PORT` | config | int 1 to 65535, default 8787 | optional | api | planned |
+| `OLIB_API_DB_CA_FILE` | config | string (a file path) | optional | api | planned |
 | `OLIB_SECRET_DATABASE_URL` | secret | postgres url | preview, production | api | planned |
+| `OLIB_SECRET_DB_IDENTITY_URL` | secret | postgres url | preview, production | api | planned |
+| `OLIB_SECRET_DB_REQUEST_URL` | secret | postgres url | preview, production | api | planned |
+| `OLIB_SECRET_DB_LIMITER_URL` | secret | postgres url | preview, production | api | planned |
+| `OLIB_SECRET_ADDRESS_KEY` | secret | secret string, 32 or more | preview, production | api | planned |
 | `OLIB_SECRET_AUTH_CLIENT_SECRET` | secret | secret string, 16 or more | optional | api | planned |
 | `OLIB_SECRET_SESSION_KEY` | secret | secret string, 32 or more | preview, production | api | planned |
 

@@ -1,8 +1,9 @@
 // The HTTP layer over a real socket, with PGlite behind it. Synthetic data and throwaway keys only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { createApiServer, createHandler, MAX_BODY_BYTES } from '../server/app.js';
@@ -54,7 +55,7 @@ async function setup(t, options = {}) {
   const exportPath = (tenant) => `/v1/tenants/${fx.tenant[tenant]}/export`;
   const post = (as, list, extra) => call(events('a'), { as, method: 'POST', body: JSON.stringify({ events: list }), ...extra });
   const count = async (sql, p) => Number((await one(`select count(*) as n from ${sql}`, p)).n);
-  return { db, fx, call, post, events, exportPath, count, logs };
+  return { db, fx, call, post, events, exportPath, count, logs, server };
 }
 
 const event = (n = 1) => ({ event_id: randomUUID(), device_id: 'dev', device_sequence: n, event_type: 'lesson_completed', course_id: 'course-1', item_id: 'l1', occurred_at: new Date().toISOString(), schema_version: 1 });
@@ -320,4 +321,50 @@ test('a_socket_without_an_address_later_still_counts_a_failed_sign_in', async (t
   const { call, events, count } = await setup(t, { clientAddress: () => (reads++ === 0 ? '203.0.113.7' : undefined) });
   assert.equal((await call(events('a'), { method: 'POST', body: '{"events":[]}' })).status, 401);
   assert.equal(await count(`app.rate_counters where name = 'address_signin'`), 1);
+});
+
+test('a_lost_database_is_503', async (t) => {
+  const x = await setup(t);
+  const gone = { transaction: async () => { throw Object.assign(new Error('gone'), { code: 'db_unavailable' }); } };
+  const y = await setup(t, { db: { identity: gone, request: x.db, limiter: x.db } });
+  assert.equal((await y.post('learner', [])).status, 503);
+});
+
+test('keys_that_cannot_be_had_are_503_and_not_a_failed_sign_in', async (t) => {
+  const x = await setup(t, { verify: async () => { throw Object.assign(new Error('keys_unavailable'), { code: 'keys_unavailable' }); } });
+  const res = await x.post('learner', []);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('retry-after'), '30');
+  assert.equal((await x.db.transaction((tx) => tx.query(`select count(*)::int as n from app.rate_counters where name = 'address_signin'`))).rows[0].n, 0);
+});
+
+test('shutting_down_in_the_middle_of_an_export_leaves_no_file', async (t) => {
+  const before = process.env.TMPDIR;
+  const folder = mkdtempSync(join(tmpdir(), 'olib-test-'));
+  process.env.TMPDIR = folder;
+  t.after(() => { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; rmSync(folder, { recursive: true, force: true }); });
+  const x = await setup(t);
+  for (const stuck of [true, false]) {
+    let release; const held = new Promise((r) => { release = r; });
+    let reached; const inside = new Promise((r) => { reached = r; });
+    // The export's transaction stops after its work, so its file exists when the server is closed.
+    const request = { transaction: (fn) => x.db.transaction(async (tx) => {
+      const result = await fn(tx);
+      if (readdirSync(folder).length) { reached(); await held; }
+      return result;
+    }) };
+    const y = await setup(t, { db: { identity: x.db, request, limiter: x.db } });
+    const reply = y.call(x.exportPath('a'), { as: 'admin' }).catch(() => 'cut'); // x's database, so x's tenant
+    await inside;
+    assert.equal(readdirSync(folder).length, 1);
+    y.server.closeAllConnections();
+    if (!stuck) setTimeout(release, 100);
+    const from = Date.now();
+    await y.server.settle(stuck ? 50 : 30_000);
+    assert.equal(readdirSync(folder).length, 0, stuck ? 'stuck request' : 'finishing request');
+    // A request that can finish is waited for, and not longer than it needs.
+    if (!stuck) assert.ok(Date.now() - from >= 90 && Date.now() - from < 10_000);
+    release();
+    await reply;
+  }
 });

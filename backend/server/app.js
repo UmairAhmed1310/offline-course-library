@@ -32,8 +32,10 @@ function fromDatabase(e) {
   if (e?.code === '42501') return new Refusal(403, 'forbidden');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
   if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');
-  // Serialisation failure, deadlock, lock or statement timeout: the client may try again.
-  if (['40001', '40P01', '55P03', '57014'].includes(e?.code)) return new Refusal(503, 'unavailable', { 'Retry-After': '5' });
+  // Serialisation failure, deadlock, timeout or lost database: the client may try again.
+  if (['40001', '40P01', '55P03', '57014', 'db_unavailable'].includes(e?.code)) return new Refusal(503, 'unavailable', { 'Retry-After': '5' });
+  // The provider's keys cannot be had: not the caller's fault, and not a failed sign-in.
+  if (e?.code === 'keys_unavailable') return new Refusal(503, 'unavailable', { 'Retry-After': '30' });
   return null;
 }
 
@@ -79,7 +81,7 @@ async function readBatch(req) {
  * @param {object} o
  * @param {{identity:object, request:object, limiter:object}} o.db  each has transaction(fn); the tx has
  *        exec(sql) and query(sql, params). Use separate connections for identity and request (ADR-0003).
- * @param {(token:string)=>{claims:object}} o.verify   for example a verifyJwt call bound to the key set
+ * @param {(token:string)=>({claims:object}|Promise)} o.verify   for example createKeySetVerifier(...).verify
  * @param {string[]} o.allowedIssuers
  * @param {string[]} [o.allowedOrigins]  exact origins that may call from a browser
  * @param {string} o.addressSecret       from the secret store; keys the failed sign-in limit
@@ -93,6 +95,7 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
   const take = dbTake(db.limiter);
   const bounds = { ...EXPORT_DEFAULTS, ...exportLimits };
   const exporting = new Set(); // tenants with an export running in this process
+  const folders = new Set(); // export folders on disk right now
 
   async function limit(checks) {
     let result;
@@ -153,6 +156,7 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
         // The rows go through a cursor into a private file, so memory does not grow with the tenant.
         // The transaction COMMITS before the first byte is sent: no data leaves without its audit entry.
         dir = await mkdtemp(join(tmpdir(), 'olib-export-')); // mode 0700
+        folders.add(dir);
         const path = join(dir, 'export.jsonl');
         const file = await open(path, 'wx', 0o600);
         try {
@@ -182,12 +186,15 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       } finally {
         clearTimeout(deadline);
         exporting.delete(tenantId);
-        if (dir) await rm(dir, { recursive: true, force: true });
+        if (dir) {
+          await rm(dir, { recursive: true, force: true });
+          folders.delete(dir);
+        }
       }
     },
   };
 
-  return async function handle(req, res) {
+  async function handle(req, res) {
     let route;
     let cors = {};
     let address;
@@ -229,12 +236,27 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       else send(res, 500, { error: 'internal' }, cors);
       req.resume(); // discard what is left of a refused body
     }
-  };
+  }
+  handle.removeExports = () => Promise.all([...folders].map((dir) => rm(dir, { recursive: true, force: true })));
+  return handle;
 }
 
 // An http.Server with time and header limits. The caller decides where, and whether, it listens.
 export function createApiServer(options) {
-  const server = createServer({ maxHeaderSize: 16384 }, createHandler(options));
+  const handle = createHandler(options);
+  const running = new Set();
+  const server = createServer({ maxHeaderSize: 16384 }, (req, res) => {
+    const work = handle(req, res).finally(() => running.delete(work));
+    running.add(work);
+  });
+  // For shutdown, after close(): waits a while for requests to finish their own clean-up, then removes
+  // any export file that is still there. A process must not exit before this.
+  server.settle = async (ms) => {
+    let timer;
+    await Promise.race([Promise.allSettled([...running]), new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+    clearTimeout(timer);
+    await handle.removeExports();
+  };
   server.headersTimeout = 10_000;
   server.requestTimeout = 30_000;
   server.maxConnections = 200;

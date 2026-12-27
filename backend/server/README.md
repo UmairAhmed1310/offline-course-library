@@ -1,6 +1,6 @@
 # HTTP layer: sync and export (API-07, API-11)
 
-`app.js` puts two routes in front of the database functions. **Nothing is deployed, and nothing here can reach a real database yet:** there is no Postgres driver, key-set download or start script. The tests run it over a local socket with PGlite behind it.
+`app.js` puts two routes in front of the database functions; `start.js` runs it. **Nothing is deployed, and it has not been run against a real sign-in provider or hosted database.** The tests run it over a local socket with PGlite or a throwaway PostgreSQL behind it.
 
 | Route | Who | Answer |
 |---|---|---|
@@ -19,10 +19,30 @@ Errors are `{"error": "<code>"}`: 400, 401, 403, 404, 405, 413, 415, 429 (with `
 
 An event holding a NUL or an unpaired surrogate is rejected on its own as `invalid_event`; the rest of the batch is stored. Serialisation, deadlock and timeout errors answer 503 with `Retry-After`.
 
-## What a database adapter must do
+## The database adapter (`pg.js`)
 
-- `transaction(fn)` resolves only after the server confirms `COMMIT`, and rejects if the answer is `ROLLBACK`. The audit guarantee depends on this.
-- One connection per transaction. Set `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout` and a time limit for getting a connection from the pool. Nothing in `app.js` bounds a held transaction.
+`openDatabase({ identity, request, limiter })` returns the `db` that `createApiServer` needs. It uses the `pg` package (MIT, pinned in `backend/package.json`).
+
+- **Logins.** Run `login-role.sql` once after the migrations: it makes `olib_identity`, `olib_request` and `olib_limiter`, each a member of one role. Set each password with `\password` and keep it in the secret store. The adapter refuses to start if a login has any power of its own or a role other than its one (superuser and similar attributes, a second server role, an admin option, its own objects or grants), so no login can act as two roles.
+- **Connections.** Give each one `host`, `port`, `database`, `user`, `password`, `ssl`; nothing else is accepted. A remote host needs TLS with certificate checks, which stay on even if `NODE_TLS_REJECT_UNAUTHORIZED=0` is set.
+- **Transactions** resolve only after the server confirms `COMMIT`. If the answer never arrives the request gets 503; the commit may still have happened. Repeating a sync is safe (duplicate events are skipped).
+- **Limits** (not measured): 10 connections each for sign-in, requests and limits (30 in all, check the provider allows it), 5 s to get one, 15 s per statement, 5 s per lock wait, 60 s idle inside a transaction, 20 s without an answer from the network.
+- **Not tried:** a hosted provider, a connection pooler such as PgBouncer, failover, or load.
+
+Tests on a real PostgreSQL 16: `npm run test:postgres` (throwaway cluster, synthetic data). Plain `npm test` does not run them.
+
+**Rollback:** remove `pg.js`, `login-role.sql` and the `pg` dependency; no stored data changes. The login is removed with `drop role olib_identity, olib_request, olib_limiter`.
+
+## Starting it (`start.js`)
+
+`cd backend && npm ci && npm start`, with the settings of `docs/DEPLOYMENT-CONFIG.md` in the environment. It needs the repository's `tools/` and `config/` beside `backend/`.
+
+- Required: `OLIB_ENV`, `OLIB_CONFIG_VERSION`, `OLIB_AUTH_ISSUER_URL` (exactly the token's `iss`), `OLIB_AUTH_JWKS_URL`, `OLIB_AUTH_AUDIENCE`, `OLIB_SECRET_DB_IDENTITY_URL`, `OLIB_SECRET_DB_REQUEST_URL`, `OLIB_SECRET_DB_LIMITER_URL`, `OLIB_SECRET_ADDRESS_KEY`; `OLIB_API_ALLOWED_ORIGINS` for browser calls.
+- It refuses to start if a setting is missing or wrong, the key set cannot be downloaded, or a database login is unsafe. It also refuses to hold `OLIB_SECRET_DATABASE_URL`. Messages name settings and codes, never values.
+- It listens on `127.0.0.1:8787` in **plain HTTP**. Change `OLIB_API_HOST` only behind something that does TLS.
+- A database URL with `sslmode=require` or stricter is checked in full (certificate and host name). A provider with its own certificate authority needs `OLIB_API_DB_CA_FILE`.
+- On SIGINT or SIGTERM, running requests get 10 s. On start, export folders older than an hour are removed.
+- **Behind a proxy all callers share one address**, so one caller's failed sign-ins can block everyone's (not their successful ones). Reading the proxy's address header is not built: it depends on the host.
 
 ## Wiring
 
@@ -30,7 +50,7 @@ An event holding a NUL or an unpaired surrogate is rejected on its own as `inval
 
 ## Before this is deployed
 
-- A database driver adapter (see above), key-set download and cache, and configuration from `docs/DEPLOYMENT-CONFIG.md`.
+- a real sign-in provider and hosted database, and a decision on the host.
 - TLS in front. Behind a proxy, set `clientAddress`, or every caller shares the proxy's address.
 - The export is written to the server's temporary folder, which must have room for it and must not be shared. A crash can leave a file behind, so clear that folder on start. Large tenants are not measured, and the limits above are per process, not across several servers.
 - Each request from an address that keeps failing sign-in still costs a signature check and a database write. Put a per-address limit in the proxy in front.

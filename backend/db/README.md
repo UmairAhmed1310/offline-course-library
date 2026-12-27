@@ -29,7 +29,7 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0010_kept_progress.up.sql` / `.down.sql` | (API-08 / API-11) Completion survives the retention purge |
 | `migrations/0011_erasure_gaps.up.sql` / `.down.sql` | (API-11) Closes ways an erasure could be left incomplete |
 | `migrations/0012_tenant_export.up.sql` / `.down.sql` | (API-11) Tenant export |
-| `../test/*.test.js` | 273 tests on an in-process Postgres (PGlite) |
+| `../test/*.test.js` | 281 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
