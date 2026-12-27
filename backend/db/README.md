@@ -23,11 +23,13 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0007_reporting.down.sql` | Rollback; destroys registered outlines (dump first); no learning data is lost |
 | `migrations/0009_erasure_guard.up.sql` / `.down.sql` | (API-11 fix) Only the erasure role can mark a member erased; `app.erase_member` finishes rows that were only marked |
 | `migrations/0008_limits.up.sql` / `.down.sql` | (API-10, first part) Rate limits, job records, usage snapshot; see "Limits, job records and alerts" |
+| `migrations/0014_server_limits.up.sql` / `.down.sql` | (API-10) Two rate limits the HTTP server needs |
+| `../server/` | HTTP routes for sync and export (not deployed) |
 | `../limits/` | Server helpers for API-10 |
 | `migrations/0010_kept_progress.up.sql` / `.down.sql` | (API-08 / API-11) Completion survives the retention purge |
 | `migrations/0011_erasure_gaps.up.sql` / `.down.sql` | (API-11) Closes ways an erasure could be left incomplete |
 | `migrations/0012_tenant_export.up.sql` / `.down.sql` | (API-11) Tenant export |
-| `../test/*.test.js` | 247 tests on an in-process Postgres (PGlite) |
+| `../test/*.test.js` | 273 tests on an in-process Postgres (PGlite) |
 
 Run the tests: `cd backend && npm install && npm test`. This folder has its own `package.json`; the root `package.json`, CI and every gate file are unchanged. The one dev dependency is `@electric-sql/pglite` (pinned 0.6.3), used only by these tests. **A CI job for it is not added here** (that is a gate-file change for the owner to decide).
 
@@ -164,6 +166,8 @@ Requires 0001 to 0005; does not depend on 0006 or 0007. No server calls any of t
 | `member_sync` | 30 per minute |
 | `tenant_request` | 3000 per minute |
 | `address_signin` | 100 per 15 minutes per address |
+| `user_request` | 240 per minute per signed-in user (0014) |
+| `tenant_export` | 5 per hour per tenant (0014) |
 
 - **Server rules.** Check the address limit before sign-in, then member before tenant. If the limiter fails or raises, refuse the request. Keep the address-hash secret in the server's secret store; changing it starts address counts again.
 - **Jobs.** Each job records success and failure. The alerts show a failed latest run, a missing or old backup and restore drill; a purge that never ran raises nothing.
