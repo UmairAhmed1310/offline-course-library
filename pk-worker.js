@@ -147,8 +147,8 @@ function pkValidate(entries){
    if(t===null)add('ASSET_TEXT',p,'The file is not valid UTF-8 text.');
    else if(x==='svg'){if(!/<svg[\s>]/i.test(t))add('ASSET_SIGNATURE',p,'The file does not contain an <svg> element.');for(const [r,w] of PK.svgBad)if(r.test(t))add('SVG_UNSAFE',p,'The SVG contains '+w+'.')}
    else if(x==='html'){for(const [r,w] of PK.simBad)if(r.test(t))add('SIM_UNSAFE',p,'The simulation contains '+w+'.');if(t.indexOf('olib-sim')<0||t.indexOf('postMessage')<0)add('SIM_PROTOCOL',p,'A simulation must use the olib-sim postMessage protocol.')}
-   else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.')}
-  else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}
+   else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
+   else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
  for(const f of sFiles)if(!sSeen[f])add('ASSET_UNLISTED',f,'The file is not listed in manifest.json.');
  R.assets=Object.keys(sSeen);
  // resources and diagnostic: shape only (their content rules stay with the generator and later tasks)
@@ -353,4 +353,4 @@ self.onmessage=async e=>{const m=e.data;
   else throw new Error('BAD_OP');
   self.postMessage({done:r},[...new Set((r.entries||[]).map(x=>x.data&&x.data.buffer).filter(Boolean))])}
  catch(x){self.postMessage({fail:true})}};
-self.postMessage({ready:'b5091c68f79b5fa4'});
+self.postMessage({ready:'22479a484ab06713'});
