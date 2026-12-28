@@ -253,3 +253,34 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 });
+
+test.describe('read-and-do activities (PKG-07a)', () => {
+  test('task, template, media and reflection open with their content and no marking button', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await open(page);
+    await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const app = page.locator('#app');
+    for (const [name, text] of [['Write a short incident report', 'How to judge your work'], ['Incident checklist template', 'Ticks are not saved.'], ['Video: how phishing works', 'Open on example.org'], ['My safe habits', 'Which safe habit']]) {
+      await page.getByRole('button', { name: new RegExp(name) }).click();
+      await expect(app).toContainText(text);
+      await expect(app).not.toContainText('cannot be shown here yet');
+      await expect(page.getByRole('button', { name: 'Check answers' })).toHaveCount(0);
+      await page.setViewportSize({ width: 320, height: 700 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+      await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+      const bad = await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id));
+      expect(bad, name).toEqual([]);
+      if (name.startsWith('Incident')) {
+        const box = page.getByRole('checkbox', { name: 'Stop and do not click' });
+        await box.focus(); await page.keyboard.press('Space'); await expect(box).toBeChecked();
+        const dl = page.waitForEvent('download');
+        await page.getByRole('link', { name: /Download the template/ }).click();
+        expect((await dl).suggestedFilename()).toBe('incident-checklist.md');
+      }
+      await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    }
+    expect(errors).toEqual([]);
+  });
+});

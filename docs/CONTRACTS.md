@@ -291,3 +291,16 @@ The event is the server's ingest format (`backend/db/README.md`, "Events and syn
 | embed | `1` | none | `docs/EMBED-PROTOCOL.md` |
 
 A change to one of these versions changes the source, the constant and this table in one patch.
+
+## Read-and-do activity views (PKG-07a)
+
+`qzView(activity)` shows the four unmarked types. It adds no field to the package format and stores nothing.
+
+| Type | `data` fields read |
+| --- | --- |
+| task | `goal`, `deliverable`, `subtasks[].text/evidence`, `supervised`, `template` (file), `rubric[].criterion/meets/partly/not_yet`, `exemplar` |
+| template | `use`, `asset` (file), `checklist` |
+| media | `source.url` (https only, opened in a new tab), `transcript` |
+| reflection | `prompt`, `criteria`, `scale` |
+
+Template files are offered only as `.csv` (formula-checked), `.md` or `.txt` from `assets/`. Not shown: media stored inside the package (audio, video, captions), `duration_s`, `follow_up`, `feedback_source`. Still text only: code, sim, game.
