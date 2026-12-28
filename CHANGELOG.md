@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Tenant configuration history tool (CFG-04, proposed): preview, propose, approve, roll back; `tools/tenant-history.mjs`, `docs/TENANT-CONFIG-HISTORY.md`. No admin screen.
 - Tenant policy file (CFG-03 part 1, not read by the app): `olib-tenant-policy/1` feature switches and course rules, `docs/TENANT-POLICY.md`.
 - Customer deployment playbook (CFG-08, proposed): `docs/DEPLOYMENT-PLAYBOOK.md`, a learner-only pilot checklist that marks what is not built.
 - Customer fit-gap workflow (CFG-07, proposed): discovery template, L0-L4 decision order, blueprint and statement-of-work checklists in `docs/FDE-FIT-GAP.md`.
