@@ -56,6 +56,12 @@ label{display:block;padding:.3rem 0}
 .hero{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0}.xp{font-weight:700}.path{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}.pill{min-width:2.2rem;text-align:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.85rem;background:var(--bg)}.pill.d{background:var(--ok-bg);color:#fff;border-color:var(--ok-bg)}.pill.c{border-color:var(--ac);color:var(--ac);font-weight:700}.toast{background:var(--ok-bg);color:#fff;border-radius:8px;padding:.6rem .9rem;margin:.5rem 0;font-weight:600}.toast.w{background:var(--wn);color:var(--bg)}.toast button{color:var(--fg)}mark{background:#ffd54a;color:#000;border-radius:2px}mark.cur{background:#ff9d2e;outline:2px solid var(--ac)}.nav.lk{opacity:.65}.cnt{float:right;color:var(--mut);font-size:.8rem}details.card{background:var(--card);border:1px solid var(--line);border-radius:6px}summary{cursor:pointer;min-height:44px;padding:.2rem 0}
 .info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}.iw>:not(.info){min-width:0}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
 @media(max-width:720px){.split{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto}.nav{white-space:nowrap}}
+html.young{font-size:118%}
+html.young button,html.young input,html.young select{min-height:56px}
+html.young fieldset label{min-height:56px}
+label:has(>#fcat){max-width:100%}
+#fcat{max-width:100%;min-width:0}
+#list h3{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -282,6 +288,23 @@ const catsMd=a=>['# Categories','','| Field | Value |','| --- | --- |','| pack_t
 const roadsMd=a=>a.map(r=>{const tc=r.levels.some(l=>l.steps.some(x=>stepType(x.type)));return['# Roadmap: '+r.title,'','| Field | Value |','| --- | --- |',...Object.entries({id:r.id,...r.meta}).map(([k,v])=>`| ${k} | ${v} |`),'',...r.levels.flatMap(l=>['## '+l.name,'','| Step | Course ID | Required | Covers | Note |'+(tc?' Type |':''),'| --- | --- | --- | --- | --- |'+(tc?' --- |':''),...l.steps.map((s,i)=>`| ${i+1} | ${s.course} | ${s.req?'yes':'no'} | ${s.covers} | ${s.note} |`+(tc?` ${stepType(s.type)||'course'} |`:'')),''])].join(NL)}).join(NL);
 function stripDiag(md){const L=md.split(NL),i=L.findIndex(l=>/^### 0[.]6/.test(l));if(i<0)return md;
   const j=L.findIndex((l,k)=>k>i&&/^### /.test(l));return L.slice(0,i).concat(j<0?[]:L.slice(j)).join(NL).trim()}
+/* PKG-10: a value from the course's own "Course metadata" table, lower case, '' if there is none. name is a fixed word. Pure.
+   The last such heading is used, so a lesson that quotes the heading does not decide it. */
+function courseMeta(src,name){
+  const t=String(src||''),i=t.lastIndexOf('\n### Course metadata');if(i<0)return'';
+  const part=t.slice(i+5),end=part.search(/^#{1,3} /m),m=(end<0?part:part.slice(0,end)).match(new RegExp('^[|]\\s*'+name+'\\s*[|]\\s*([A-Za-z0-9-]+)\\s*[|]','m'));
+  return m?m[1].toLowerCase():''}
+const isYoung=c=>!!c&&['early-childhood','primary-lower'].includes(courseMeta(c.src,'audience'));
+/* Sentences, joined into pieces of at most max characters: some browsers stop in the middle of a long utterance. Pure. */
+function speechChunks(text,max=180){
+  const out=[];let cur='';
+  for(const line of String(text).split('\n'))for(let bit of line.trim().match(/[^.!?]+[.!?]*|[.!?]+/g)||[]){
+    bit=bit.trim();if(!bit)continue;
+    if(cur&&cur.length+bit.length+1>max){out.push(cur);cur=''}
+    while(bit.length>max){const k=bit.lastIndexOf(' ',max),cut=k>0?k:max;out.push(bit.slice(0,cut));bit=bit.slice(cut).trim()}
+    cur=cur?cur+' '+bit:bit}
+  if(cur)out.push(cur);
+  return out}
 /* T7.1: the | P | Ans | Domain | table of section 0.6. Pure: S is the array of lines of the section. Returns {pipes: any table line seen, header: the P/Ans header was found, rows: [{id,ans,dom}]}. Answer cells are read leniently (**B**, B. and b all give B). */
 function diagTable(S){
   const cells=l=>l.trim().replace(/^[|]/,'').replace(/[|]$/,'').split('|').map(x=>x.trim()),isRow=l=>/^\s*[|]/.test(l);
@@ -1637,6 +1660,21 @@ const pkWhy=code=>Object.prototype.hasOwnProperty.call(PKW,code)?PKW[code]:PKW.F
 function pkCourseText(entries){
  const e=Array.isArray(entries)?entries.find(x=>x&&!x.dir&&x.path==='course.md'&&x.data):null;
  return e?new TextDecoder().decode(e.data):null}
+/* PKG-12: the category a course's text means (by ID, else by name ignoring case, as catPath does), and the list as a tree. Pure.
+   The list is imported text: a missing parent or a loop must not hide a category, so such rows are shown at the top with a note. */
+function catFind(cats,k){const n=String(k).toLowerCase();return cats.find(x=>x.id===k)||cats.find(x=>String(x.name).toLowerCase()===n)||null}
+function catTree(cats,courses){
+ const ids=new Set(cats.map(c=>c.id)),kids=new Map(),done=new Set(),own=new Map(),rows=[];let unlisted=0;
+ for(const c of courses){const k=catFind(cats,c.cat);if(k)own.set(k.id,(own.get(k.id)||0)+1);else unlisted++}
+ for(const c of cats){const p=c.parent&&ids.has(c.parent)?c.parent:'';if(!kids.has(p))kids.set(p,[]);kids.get(p).push(c)}
+ const byName=(a,b)=>String(a.name).localeCompare(String(b.name));
+ const walk=(c,depth,note)=>{if(done.has(c.id))return null;done.add(c.id);
+  const row={id:c.id,name:c.name,desc:c.desc||'',depth,note,sub:[c.id],count:own.get(c.id)||0};rows.push(row);
+  for(const k of(kids.get(c.id)||[]).slice().sort(byName)){const r=walk(k,depth+1,'');if(r){row.count+=r.count;row.sub.push(...r.sub)}}
+  return row};
+ for(const c of(kids.get('')||[]).slice().sort(byName))walk(c,0,c.parent?'parent not found':'');
+ for(const c of cats.slice().sort(byName))if(!done.has(c.id))walk(c,0,'parent loop');
+ return{rows,unlisted}}
 /* PKG-05c: the "*Activities: act-a, act-b*" line a package's course.md carries under a module. Pure. md comes back without it. */
 function lessonActs(text){
  const t=String(text),m=t.match(/^\*Activities: (act-[a-z0-9-]+(?:, *act-[a-z0-9-]+)*)\*[ \t]*\r?$/m);
@@ -2191,19 +2229,32 @@ function cardHTML(c){
   const i=cardInfo(c),p=pct(c),n=mods(c).length;
   return`<div class="cardw"><button class="card" data-a="open" data-id="${esc(c.id)}"${i.sid?` data-sid="${esc(i.sid)}"`:''}><b>${esc(c.title)}</b><span class="mut">${esc(dl(c).split(' (')[0])} · About ${c.hours||'?'} hours</span><span class="bar"><i style="width:${p}%"></i></span><span class="mut">${p}% of modules done</span>${i.next?`<span class="nx">Next: ${esc(i.next.title)}</span>`:''}<span class="go">${{new:'Start',going:'Continue',done:'Review'}[i.st]}</span></button><details><summary>Details<span class="sr"> for ${esc(c.title)}</span></summary><p class="mut">${esc(dl(c))} · ${plr(n,'module','modules')} · ${plr(c.qs.length,'question','questions')} · ⭐ ${starsOf(c)}/${n*3}${c.vis==='private'?' · 🔒 Hidden on this device':''}${provShort(c.prov)?' · '+esc(provShort(c.prov)):''}</p><p class="mut">ID: <b>${esc(c.id)}</b> · Owner: <b>${esc(ownerLabel(S.profiles,c))}</b></p></details></div>`}
 // Filter and sort appear from two courses up; with fewer they are ignored, so nothing can stay hidden.
+// PKG-12: with a category list the Category filter shows it as a tree, and a category includes its sub-categories.
+// Without a list it works on the category names the courses carry, as before.
+function catOptions(cs){
+  if(!S.cats.length)return[...new Set(cs.map(c=>catPath(c.cat)))].sort().map(k=>[k,k]);
+  const t=catTree(S.cats,cs);
+  return[...t.rows.map(r=>['id:'+r.id,'— '.repeat(r.depth)+r.name+' ('+r.count+')'+(r.note?', '+r.note:'')]),...(t.unlisted?[['out','Not in the category list ('+t.unlisted+')']]:[])]}
+function catMatch(){
+  const v=V.fcat;if(!v)return()=>true;
+  if(!S.cats.length)return c=>catPath(c.cat)===v;
+  if(v==='out')return c=>!catFind(S.cats,c.cat);
+  const row=catTree(S.cats,[]).rows.find(r=>'id:'+r.id===v);if(!row)return()=>true;
+  const sub=new Set(row.sub);return c=>{const k=catFind(S.cats,c.cat);return!!k&&sub.has(k.id)}}
 function libToolsHTML(){
   const cs=S.courses.filter(vis);if(cs.length<2)return'';
   const sel=(id,label,cur,list)=>`<label class="mut">${label} <select id="${id}">${list.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
-  const cats=[...new Set(cs.map(c=>catPath(c.cat)))].sort();if(!cats.includes(V.fcat))V.fcat='';
-  return`<div class="row">${sel('fst','Show',V.fst||'',[['','All'],['new','Not started'],['going','In progress'],['done','Completed']])}${sel('fcat','Category',V.fcat,[['','All categories'],...cats.map(k=>[k,k])])}${sel('fso','Sort',V.fso||'',[['','By category'],['recent','Recently studied'],['title','Title']])}</div>`}
+  const cats=catOptions(cs);if(!cats.some(o=>o[0]===V.fcat))V.fcat='';
+  return`<div class="row">${sel('fst','Show',V.fst||'',[['','All'],['new','Not started'],['going','In progress'],['done','Completed']])}${sel('fcat','Category',V.fcat,[['','All categories'],...cats])}${sel('fso','Sort',V.fso||'',[['','By category'],['recent','Recently studied'],['title','Title']])}</div>`}
 function listHTML(){
-  const q=V.q.toLowerCase(),all=S.courses.filter(vis),on=all.length>1;
+  const q=V.q.toLowerCase(),all=S.courses.filter(vis),on=all.length>1,inCat=catMatch();
   const cs=all.filter(c=>!q||[c.title,c.cat,c.id,ownerLabel(S.profiles,c),...c.secs.filter(s=>s.kind==='module').map(s=>s.title)].join(' ').toLowerCase().includes(q))
-    .filter(c=>!on||((!V.fst||cardInfo(c).st===V.fst)&&(!V.fcat||catPath(c.cat)===V.fcat)));
+    .filter(c=>!on||((!V.fst||cardInfo(c).st===V.fst)&&inCat(c)));
   if(!cs.length)return'<p class="mut">'+(S.courses.length?'No course matches your search or filters.':'The library is empty. Open Import and choose a course .md file.')+'</p>'+(S.courses.length?'':sampleHTML());
   if(on&&V.fso)return cs.slice().sort(V.fso==='title'?(x,y)=>x.title.localeCompare(y.title):(x,y)=>cardInfo(y).t-cardInfo(x).t).map(cardHTML).join('');
   const by={};cs.forEach(c=>(by[catPath(c.cat)]??=[]).push(c));
-  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}</h3>`+by[k].map(cardHTML).join('')).join('');
+  const odd=new Set(S.cats.length?cs.filter(c=>!catFind(S.cats,c.cat)).map(c=>catPath(c.cat)):[]);
+  return Object.keys(by).sort().map(k=>`<h3>${esc(k)}${odd.has(k)?` <span class='mut'>(not in your category list)</span>`:''}</h3>`+by[k].map(cardHTML).join('')).join('');
 }
 function readHTML(c){return readNew(c)}
 // T2.8: one tap adds the sample course to an empty library. It never replaces a course: it adds only while there is none.
@@ -2247,7 +2298,7 @@ function modFoot(c,s,cp){
   return'<hr>'+(p.length?`<p>${r?`Best recap score: <b>${r.best}%</b> ${'★'.repeat(stars(r.best))} · `:''}<button class='pri' data-a='recap' data-id='${esc(s.id)}' data-help='recap'>Take the recap test (${Math.min(p.length,10)} questions)</button></p>`:`<p><button data-a='done' data-id='${esc(s.id)}'>${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`)+(ok&&nx?`<p><button class='pri' data-a='sec' data-id='${esc(nx.id)}'>Next module →</button></p>`:p.length?`<p class='mut'>The next module opens when you score 80% or more on this recap test.</p>`:`<p class='mut'>Mark this module as done to unlock the next one.</p>`)}
 function readNew(c){
   const f=V.f,cp=CP(c.id),ss=c.secs,s=cur(c);V.tot=ss.filter(x=>unl(c,x)).reduce((a,x)=>a+cnt(x,f),0);
-  const body=unl(c,s)?`<div id='mdc'><h2>${esc(s.title)}</h2>${md(lessonOf(s).md)}</div>`+lessonFoot(c,s)+(s.kind==='module'?modFoot(c,s,cp):''):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
+  const body=unl(c,s)?readBtn(c)+`<div id='mdc'><h2>${esc(s.title)}</h2>${md(lessonOf(s).md)}</div>`+lessonFoot(c,s)+(s.kind==='module'?modFoot(c,s,cp):''):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
   return`<div class='row'><input id='f' placeholder='Find in this course' aria-label='Find in this course' value='${esc(f)}'><button data-a='fp' aria-label='Previous match'>▲</button><button data-a='fn' aria-label='Next match'>▼</button><span class='mut' id='fc'></span></div><div class='split'><nav>${ss.map(x=>`<button class='nav${x===s?' on':''}${unl(c,x)?'':' lk'}' data-a='sec' data-id='${esc(x.id)}'>${unl(c,x)?(cp.done[x.id]?'✔ ':''):'🔒 '}${esc(x.title)}${f&&unl(c,x)&&cnt(x,f)?`<span class='cnt'>${cnt(x,f)}</span>`:''}</button>`).join('')}</nav><article>${body}</article></div>`}
 // T1.5: typing in "Find in this course" updates only the nav, the article and the counter, after a short pause.
 // The find row, the input element, the caret and the page scroll are left alone.
@@ -2757,7 +2808,31 @@ function viewFocus(hf){const k=viewKey(V);if(lastView!==null&&k!==lastView)focus
 let sayFlip=false;const said=new WeakSet();
 function say(t){const l=$('#live');if(!l||!t)return;sayFlip=!sayFlip;l.textContent=t+(sayFlip?'':'\u00a0')}
 function announce(){for(const[kind,o]of[['bkmsg',V.bkmsg],['bkdone',V.bkdone],['imp',V.imp],['permsg',V.permsg]]){if(!bkObj(o)||said.has(o))continue;said.add(o);const t=announceText(kind,o);if(t)say(t)}}
-function render(){const e=document.activeElement,hf=!!(e&&e.hasAttribute&&e.hasAttribute('data-vf'));render0();tag();addInfo();hl();viewFocus(hf);announce()}
+// PKG-10: read-aloud. Only voices that run on the device are used, so lesson text is not sent to a speech service.
+let reading=null,readRun=0;
+const readKey=()=>[V.n,V.cid,V.sid,V.tab,S.active].join('|');
+function stopReading(){readRun++;if(!reading)return;reading=null;try{speechSynthesis.cancel()}catch(e){}}
+function readBtn(c){
+  if(!isYoung(c)||!('speechSynthesis'in window))return'';
+  return`<p><button data-a='speak' aria-pressed='${reading===readKey()}'>${reading===readKey()?'⏹ Stop reading':'🔊 Read aloud'}</button> <span class='mut' id='speakmsg'></span></p>`}
+const localVoices=()=>speechSynthesis.getVoices().filter(v=>v.localService===true);
+async function toggleReading(){
+  const key=readKey();if(reading===key){stopReading();render();return}
+  stopReading();const run=readRun,c=C(),lang=(courseMeta(c.src,'language')||'en').split('-')[0];
+  if(!speechSynthesis.getVoices().length)await new Promise(done=>{speechSynthesis.addEventListener('voiceschanged',done,{once:true});setTimeout(done,1500)});
+  if(run!==readRun||key!==readKey())return; // the learner moved on, or pressed again
+  const voice=localVoices().find(v=>String(v.lang).toLowerCase().split(/[-_]/)[0]===lang);
+  const box=$('#mdc'),parts=box?speechChunks(box.innerText):[];
+  if(!voice||!parts.length){const m=$('#speakmsg'),t=voice?'There is nothing to read here.':'This device has no built-in voice for this language.';if(m)m.textContent=t;say(t);return}
+  reading=key;readRun++;const mine=readRun;render();
+  parts.forEach((text,i)=>{const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.rate=0.9;
+    if(i===parts.length-1)u.onend=()=>{if(mine===readRun){reading=null;render()}};
+    speechSynthesis.speak(u)})}
+addEventListener('pagehide',stopReading);
+function youngView(){
+  const c=V.n==='course'?C():null;document.documentElement.classList.toggle('young',isYoung(c));
+  if(reading&&reading!==readKey())stopReading()}
+function render(){youngView();const e=document.activeElement,hf=!!(e&&e.hasAttribute&&e.hasAttribute('data-vf'));render0();tag();addInfo();hl();viewFocus(hf);announce()}
 function render0(){
   bar();const a=$('#app');
   if(V.n==='hist'){a.innerHTML=histAll();return}
@@ -2787,6 +2862,7 @@ document.addEventListener('click',async e=>{
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='nav'){V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}
+  else if(a==='speak')await toggleReading();
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
   else if(a==='homenext'){const d=homeData(),y=d&&d.h.next;if(y){V.n='course';V.cid=y.c.id;V.tab='read';V.sid=y.m.id;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;markPos(y.c.id,y.m.id);save();render()}}
