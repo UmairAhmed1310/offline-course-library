@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Customer deployment playbook (CFG-08, proposed): `docs/DEPLOYMENT-PLAYBOOK.md`, a learner-only pilot checklist that marks what is not built.
 - Customer fit-gap workflow (CFG-07, proposed): discovery template, L0-L4 decision order, blueprint and statement-of-work checklists in `docs/FDE-FIT-GAP.md`.
 - Check answers in recap tests (T2.6b): each scored question has "Check answer", which shows right or wrong, the correct answer and the reason, and locks that answer. Practice tests still show answers only at the end.  No new stored data. Rollback: revert the commit.
 - Ownership classification and build gate (CFG-09, proposed): `olib-ip-register/1`, `config/ip/ip-gate.mjs` and `docs/IP-CLASSIFICATION.md`. A person runs it before custom work starts; the app is unchanged.
