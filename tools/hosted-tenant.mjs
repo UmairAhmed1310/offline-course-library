@@ -85,7 +85,8 @@ export function manifestFor(base, config) {
 
 /** The one public file a tenant's host serves, read by tenant-brand.js. It holds nothing about other tenants. */
 export function brandFor(host, config) {
-  return { schema: 'olib-brand/1', host, name: config.product.name.trim(), color: config.branding.primaryColor };
+  return { schema: 'olib-brand/2', host, name: config.product.name.trim(), color: config.branding.primaryColor,
+    logo: config.branding.logo, attribution: config.product.attribution };
 }
 
 /** Static checks for one entry. staticOk says nothing about DNS, TLS, the deployment or a browser. */

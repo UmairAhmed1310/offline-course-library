@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - App icons (BASE-08, finding F-12): PNG icons at 192 and 512 px, a separate 512 px maskable icon and a 180 px Apple touch icon, drawn from `icon.svg` by `tools/make-icons.mjs`. The manifest no longer marks one icon as both `any` and `maskable`, and the page's Apple touch link points to the PNG. No app script, service worker, header or stored data changes. Rollback: revert the commit. Not checked on a real phone.
+- Browser and device test checklist (RT-08a): `docs/QA-BROWSER-MATRIX.md`. No runs are recorded by adding it.
+- Tenant brand theme (CFG-02 part 1, not hooked up): `olib-brand/2` adds logo path and attribution switch; `tenant-brand.js` sets a readability-adjusted accent colour. No page loads it yet.
+- Tenant configuration history tool (CFG-04, proposed): preview, propose, approve, roll back; `tools/tenant-history.mjs`, `docs/TENANT-CONFIG-HISTORY.md`. No admin screen.
+- Tenant policy file (CFG-03 part 1, not read by the app): `olib-tenant-policy/1` feature switches and course rules, `docs/TENANT-POLICY.md`.
+- Customer deployment playbook (CFG-08, proposed): `docs/DEPLOYMENT-PLAYBOOK.md`, a learner-only pilot checklist that marks what is not built.
+- Customer fit-gap workflow (CFG-07, proposed): discovery template, L0-L4 decision order, blueprint and statement-of-work checklists in `docs/FDE-FIT-GAP.md`.
 - Check answers in recap tests (T2.6b): each scored question has "Check answer", which shows right or wrong, the correct answer and the reason, and locks that answer. Practice tests still show answers only at the end.  No new stored data. Rollback: revert the commit.
 - Ownership classification and build gate (CFG-09, proposed): `olib-ip-register/1`, `config/ip/ip-gate.mjs` and `docs/IP-CLASSIFICATION.md`. A person runs it before custom work starts; the app is unchanged.
 - Extension contract (CFG-05, proposed, not wired): `olib-extension/1` manifest schema, pure checks (deny-by-default grants, fail-closed activation, release states, log field filter) and `docs/EXTENSION-CONTRACT.md`. Nothing loads or runs extensions.

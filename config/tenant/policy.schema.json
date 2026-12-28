@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tenant policy olib-tenant-policy/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "tenantId",
+    "revision"
+  ],
+  "properties": {
+    "schema": {
+      "const": "olib-tenant-policy/1"
+    },
+    "tenantId": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "flashcards": {
+          "type": "boolean",
+          "default": true
+        },
+        "diagnostic": {
+          "type": "boolean",
+          "default": true
+        },
+        "achievements": {
+          "type": "boolean",
+          "default": true
+        },
+        "roadmaps": {
+          "type": "boolean",
+          "default": true
+        },
+        "coursePackages": {
+          "type": "boolean",
+          "default": true
+        },
+        "exports": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "passMarkPercent": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 100,
+          "default": 80
+        },
+        "modulesInOrder": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}
