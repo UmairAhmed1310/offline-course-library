@@ -1,0 +1,11 @@
+{
+  "schema": "olib-tenant-policy/1",
+  "tenantId": "example-centre",
+  "revision": 1,
+  "features": {
+    "achievements": false
+  },
+  "course": {
+    "passMarkPercent": 70
+  }
+}
