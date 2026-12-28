@@ -703,8 +703,8 @@ function pkValidate(entries){
    if(t===null)add('ASSET_TEXT',p,'The file is not valid UTF-8 text.');
    else if(x==='svg'){if(!/<svg[\s>]/i.test(t))add('ASSET_SIGNATURE',p,'The file does not contain an <svg> element.');for(const [r,w] of PK.svgBad)if(r.test(t))add('SVG_UNSAFE',p,'The SVG contains '+w+'.')}
    else if(x==='html'){for(const [r,w] of PK.simBad)if(r.test(t))add('SIM_UNSAFE',p,'The simulation contains '+w+'.');if(t.indexOf('olib-sim')<0||t.indexOf('postMessage')<0)add('SIM_PROTOCOL',p,'A simulation must use the olib-sim postMessage protocol.')}
-   else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.')}
-  else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}
+   else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
+   else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
  for(const f of sFiles)if(!sSeen[f])add('ASSET_UNLISTED',f,'The file is not listed in manifest.json.');
  R.assets=Object.keys(sSeen);
  // resources and diagnostic: shape only (their content rules stay with the generator and later tasks)
@@ -1549,7 +1549,7 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
    local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
    nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
    not then tried on the page. */
-const PKJ_V='b5091c68f79b5fa4'; // set by tools/pk-worker.mjs
+const PKJ_V='22479a484ab06713'; // set by tools/pk-worker.mjs
 const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
 function pkJob(make,local,msg,transfer,opts){
   const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;
@@ -2578,6 +2578,8 @@ async function pkRefresh(){const l=await pkS().list();if(l.ok)l.packages.sort((a
 /* T2.7: a recap or practice test with at least one answer in it. Nothing is stored, so leaving loses the answers. */
 function midTest(){return !!(V.run&&Object.values(V.run.d||{}).some(v=>Array.isArray(v)?v.length:String(v).trim()))}
 function mayLeave(){return !midTest()||confirm('Leave this test? The answers you have given will be lost.')}
+/* T2.7: a half-finished test belongs to the profile that started it, and its course may be private to it. */
+function switchProfile(id){S.active=id;V.run=null;if(V.n==='course')V.n='lib'}
 function pkOpenScreen(){V.n='pkg';V.res=null;V.run=null;V.pk=null;V.pkv=null;V.pkmsg=null;V.pkrm=null;V.pkl=null;render();pkRefresh()}
 function pkFromAddress(){if(location.hash!=='#packages')return false;history.replaceState(null,'',location.pathname+location.search);if(!mayLeave())return false;pkOpenScreen();return true}
 async function pkRun(work){ // one action at a time; a failure never leaves the screen stuck
@@ -2793,7 +2795,7 @@ document.addEventListener('click',async e=>{
   else if(a==='info'){V.n='help';V.hp=id;render()}
   else if(a==='sec'){V.sid=id;V.tab='read';V.fi=0;const c1=C(),s1=c1&&c1.secs.find(x=>x.id===id);if(s1&&unl(c1,s1)){markPos(V.cid,id);save()}render();window.scrollTo(0,0)}
   else if(a==='done'){const cp=CP(V.cid),d=cp.done;d[id]?delete d[id]:(d[id]=1,cp.dt[id]??=Date.now());markPos(V.cid,id);await save();render()}
-  else if(a==='addp'){const n=$('#np').value.trim();if(n){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);S.active=p.id;await save();render()}}
+  else if(a==='addp'){const n=$('#np').value.trim();if(n&&mayLeave()){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);switchProfile(p.id);await save();render()}}
   else if(a==='commit'&&V.imp.kind==='cats'){V.imp.r.cats.forEach(x=>{const i=S.cats.findIndex(y=>y.id===x.id);i>=0?S.cats[i]=x:S.cats.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='backup'){await bkRestore()}
@@ -2877,7 +2879,7 @@ document.addEventListener('change',async e=>{
   if(['fst','fcat','fso'].includes(e.target.id)){V[e.target.id]=e.target.value;$('#list').innerHTML=listHTML();return}
   if(e.target.id==='ik'){V.ik=e.target.value;V.imp=null;render()}
   else if(e.target.id==='lk'){S.cfg.lock=e.target.checked;await save();render()}
-  else if(e.target.id==='pf'){S.active=e.target.value;await save();render()}
+  else if(e.target.id==='pf'){if(!mayLeave()){e.target.value=S.active;return}switchProfile(e.target.value);await save();render()}
   else if(e.target.name==='bkm'){V.bkmode=e.target.value==='replace'?'replace':'merge';V.bkc=false;render();const r=document.querySelector('#app [name=bkm]:checked');if(r)r.focus()}
   else if(e.target.name==='rcc'&&V.imp){V.imp.cat=$('#cat')?$('#cat').value:V.imp.cat;V.imp.rc=e.target.value==='reset'?'reset':'keep';render();const r=document.querySelector('#app [name=rcc]:checked');if(r)r.focus()}
   else if(e.target.id==='rcs'&&V.imp){V.imp.rs=e.target.checked}
