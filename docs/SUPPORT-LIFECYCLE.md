@@ -28,6 +28,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-extension/1` | Extension manifest (proposed; nothing loads extensions) |
 | `olib-host-api/1` | Host interface an extension declares it needs (name only; not defined or built) |
 | `olib-brand/1` | Public brand file of a hosted tenant |
+| `olib-brand/2` | Same, with logo and attribution |
 | Database migrations 0001 to 0014 | Backend tables (not deployed) |
 
 What the app does with course contracts is in `docs/CONTRACTS.md` section 14.
