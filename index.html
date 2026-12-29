@@ -52,7 +52,7 @@ fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;margin:.8rem
 legend{font-weight:600;padding:0 .3rem;max-width:100%}
 label{display:block;padding:.3rem 0}
 .ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}
-.qz-flow li{margin:4px 0;overflow-wrap:anywhere}.qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.qz-pic{position:relative;line-height:0}.qz-pic img{width:100%;height:auto}.qz-mark{position:absolute;transform:translate(-50%,-50%);min-width:1.5rem;height:1.5rem;border-radius:1rem;background:var(--ac);color:var(--bg);font:700 .85rem/1.5rem sans-serif;text-align:center}.qz-dl{display:inline-block;padding:.7rem 0}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
+.qz-flow li{margin:4px 0;overflow-wrap:anywhere}button[data-a="pksim"]:disabled{opacity:.5}.simframe{width:100%;height:420px;border:2px dashed var(--line);border-radius:8px;background:#fff}.res{overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:1rem}.qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.qz-pic{position:relative;line-height:0}.qz-pic img{width:100%;height:auto}.qz-mark{position:absolute;transform:translate(-50%,-50%);min-width:1.5rem;height:1.5rem;border-radius:1rem;background:var(--ac);color:var(--bg);font:700 .85rem/1.5rem sans-serif;text-align:center}.qz-dl{display:inline-block;padding:.7rem 0}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
 .hero{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0}.xp{font-weight:700}.path{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}.pill{min-width:2.2rem;text-align:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.85rem;background:var(--bg)}.pill.d{background:var(--ok-bg);color:#fff;border-color:var(--ok-bg)}.pill.c{border-color:var(--ac);color:var(--ac);font-weight:700}.toast{background:var(--ok-bg);color:#fff;border-radius:8px;padding:.6rem .9rem;margin:.5rem 0;font-weight:600}.toast.w{background:var(--wn);color:var(--bg)}.toast button{color:var(--fg)}mark{background:#ffd54a;color:#000;border-radius:2px}mark.cur{background:#ff9d2e;outline:2px solid var(--ac)}.nav.lk{opacity:.65}.cnt{float:right;color:var(--mut);font-size:.8rem}details.card{background:var(--card);border:1px solid var(--line);border-radius:6px}summary{cursor:pointer;min-height:44px;padding:.2rem 0}
 .info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}.iw>:not(.info){min-width:0}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
 @media(max-width:720px){.split{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto}.nav{white-space:nowrap}}
@@ -1708,7 +1708,7 @@ function appStale(mine,page){
 const qzOwn=(o,k)=>o&&typeof o==='object'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
 const qzNorm=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim().toLowerCase():'';
 /* PKG-06b: match, sort and categorize are answered with one list per item ('pick'), so they work by keyboard and touch without dragging. */
-const QZ_TYPES=['quiz','match','sort','categorize','chart','worksheet','label','sheet-check','flowchart'];
+const QZ_TYPES=['quiz','match','sort','categorize','chart','worksheet','label','sheet-check','flowchart','game'];
 const QZ_ASK={match:'Choose the match for each item.',sort:'Choose a position for each step (1 is first).',categorize:'Choose a group for each item.',label:'Choose the name for each numbered part of the picture.',flowchart:'Choose the words for each empty box.'};
 const qzPlay=a=>!!a&&QZ_TYPES.indexOf(a.type)>-1&&qzItems(a).length>0;
 function qzChoices(list,field){ // [{id,text}] with usable, unrepeated ids
@@ -1800,6 +1800,7 @@ function qzChart(a){ // the chart as a table, so it reads without colour or sigh
   +'</tbody></table></div>'}
 function qzKeys(a){ // item id -> key. A key that does not fit the activity marks nothing
  const s=a&&a.solution,t=a&&a.type,K=Object.create(null);
+ if(t==='game')return qzGameKeys(a);
  if(t==='worksheet'){const f=qzOwn(s,'fields');
   for(const q of qzSheet(a)){const k=qzOwn(f,q.id),ok=qzOwn(k,'accepted'),want=Array.isArray(ok)?ok.map(qzNorm).filter(Boolean):[];
    if(q.kind==='numeric')K[q.id]=k;
@@ -1820,8 +1821,22 @@ const QZ_VIEW=['task','template','media','reflection'];
 function qzLink(v){ // an https address without a user name, password, spaces or control characters; else null
  if(typeof v!=='string'||v.length>500||!/^https:\/\/[^\/\\?#@\s\u0000-\u001f\u007f-\u009f]+([\/?#][^\s\u0000-\u001f\u007f-\u009f]*)?$/i.test(v)||/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(v))return null;
  return{href:v,host:v.slice(8).split(/[\/?#]/)[0]}}
+/* PKG-07e: a Python exercise is shown to read, never run (ADR-0006). The reference solution and the check lines are not shown. */
+const CODE_MAX=20000;
+function qzSource(v){ // program text: line breaks, tabs and spaces kept; other control and direction characters out; length capped
+  if(typeof v!=='string')return'';
+  const s=v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
+  return s.length>CODE_MAX?s.slice(0,CODE_MAX)+'\n… (cut short here)':s}
+function qzCode(a){
+  const d=qzOwn(a,'data');if(qzOwn(d,'language')!=='python')return'';
+  const start=qzSource(qzOwn(d,'starter')),cases=actList(qzOwn(d,'tests')).map(t=>actClean(qzOwn(t,'description'),ACT_MAX.text)).filter(Boolean);
+  if(!start.trim()&&!cases.length)return'';
+  return'<p class="mut">This app does not run Python. Write your answer in your own editor and check it yourself. Nothing is marked or saved.</p>'
+    +(start.trim()?'<p><b>Starting code:</b></p><pre tabindex="0" role="region" aria-label="Starting code"><code>'+esc(start)+'</code></pre>':'')
+    +(cases.length?'<p><b>Cases to check:</b></p><ul>'+cases.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>':'')}
 function qzView(a){
- const t=a&&a.type;if(QZ_VIEW.indexOf(t)<0)return'';
+ const t=a&&a.type;if(t==='code')return qzCode(a);
+  if(QZ_VIEW.indexOf(t)<0)return'';
  const d=qzOwn(a,'data'),C=(v,n)=>actClean(v,n||ACT_MAX.text);
  const list=v=>actList(v).map(x=>C(x)).filter(Boolean);
  const para=(label,v)=>{const s=C(v,ACT_MAX.out);return s?'<p>'+(label?'<b>'+label+':</b> ':'')+esc(s)+'</p>':''};
@@ -1844,7 +1859,28 @@ function qzView(a){
  return goal+make+(qzOwn(d,'supervised')===true?'<p class="wn">The package says to do this with a supervisor.</p>':'')+ticks('Steps',steps)+file()
   +(rub.length?'<h4>How to judge your work</h4>'+rub.map(r=>'<p><b>'+esc(r.c)+'</b></p><ul>'+r.v.map(k=>'<li>'+k[0]+': '+esc(k[1])+'</li>').join('')+'</ul>').join(''):'')
   +(ex?'<details><summary>Show an example answer</summary>'+ex+'</details>':'')}
+/* PKG-07b: the three game templates use the same lists and choices as the other exercises: no timer, dragging or card flipping. Another template gives no items (text version). */
+const QZ_GAME={'drag-to-basket':{ask:'Choose a basket for each item.',pick:'Basket for '},'memory-match':{ask:'Choose the partner for each card.',pick:'Partner for '},'tap-correct':{ask:'',pick:''}};
+const qzGame=a=>qzOwn(QZ_GAME,qzOwn(a&&a.data,'template'));
+function qzPairs(a){ // memory-match: [{id:'pair n',first,second}] by position, only pairs with two texts
+ const R=[];actList(qzOwn(a&&a.data,'pairs')).forEach((p,i)=>{if(!Array.isArray(p)||p.length!==2)return;const x=actClean(qzOwn(p[0],'text'),ACT_MAX.text),y=actClean(qzOwn(p[1],'text'),ACT_MAX.text);if(x&&y)R.push({id:'pair'+(i+1),first:x,second:y})});
+ return R}
+function qzPartners(pairs){const had=new Set();return qzAbc(pairs.map(p=>({text:p.second}))).filter(o=>!had.has(qzNorm(o.text))&&had.add(qzNorm(o.text))).map((o,i)=>({id:'m'+(i+1),text:o.text}))}
+function qzGameItems(a){
+ const d=a&&a.data,t=qzGame(a)&&d.template;
+ if(t==='drag-to-basket'){const options=qzChoices(qzOwn(d,'buckets'),'label');
+  return qzChoices(qzOwn(d,'items'),'text').map(x=>({id:x.id,kind:options.length>1?'pick':'',stem:x.text,options,parts:[]}))}
+ if(t==='memory-match'){const pairs=qzPairs(a),options=qzPartners(pairs);return pairs.map(p=>({id:p.id,kind:options.length>1?'pick':'',stem:p.first,options,parts:[]}))}
+ if(t==='tap-correct'){const R=[];actList(qzOwn(d,'rounds')).forEach((r,i)=>{const stem=actClean(qzOwn(r,'prompt'),ACT_MAX.out);if(!stem)return;const options=qzChoices(qzOwn(r,'choices'),'text');R.push({id:'round'+(i+1),kind:options.length>1?'mcq':'',stem,options,parts:[]})});return R}
+ return[]}
+function qzGameKeys(a){
+ const K=Object.create(null),t=qzGame(a)&&a.data.template;
+ if(t==='drag-to-basket'){const m=qzOwn(a.solution,'map');for(const q of qzGameItems(a)){const b=actId(qzOwn(m,q.id));if(b)K[q.id]=[b]}}
+ if(t==='memory-match'){const by=new Map(qzPairs(a).map(p=>[p.id,qzNorm(p.second)]));for(const q of qzGameItems(a))K[q.id]=q.options.filter(o=>qzNorm(o.text)===by.get(q.id)).map(o=>o.id)} // the pairs are the key
+ if(t==='tap-correct'){const ok=actList(qzOwn(a.solution,'correct')).map(actId);for(const q of qzGameItems(a)){const hit=q.options.filter(o=>ok.indexOf(o.id)>-1);if(hit.length===1)K[q.id]=hit[0].id}}
+ return K}
 function qzItems(a){ // [{id,kind,stem,options:[{id,text}],parts:[{text}|{blank}]}], only items with a usable, unrepeated id
+ if(a&&a.type==='game')return qzGameItems(a);
  if(a&&qzOwn(QZ_ASK,a.type))return qzPicks(a);
  if(a&&a.type==='worksheet')return qzSheet(a);
  if(a&&a.type==='sheet-check')return qzCells(a);
@@ -1885,7 +1921,7 @@ function qzGrade(a,resp){
  return{items,right:n('right'),marked:n('right')+n('wrong')+n('blank'),self:n('self'),nokey:n('nokey')}}
 function qzBody(a,resp,res){ // the inside of actFrame. res (from qzGrade) is null until "Check answers"
  const off=res?' disabled':'',has=(v,x)=>Array.isArray(v)&&v.indexOf(x)>-1;
- const ask=a&&qzOwn(QZ_ASK,a.type);
+ const game=a&&a.type==='game'?qzGame(a):null,ask=game?game.ask:a&&qzOwn(QZ_ASK,a.type);
  const para=l=>(l||[]).map(t=>'<p>'+esc(t)+'</p>').join('');
  return(ask?'<p class="mut">'+ask+'</p>':'')+(a&&a.type==='chart'?qzChart(a):a&&(a.type==='label'||a.type==='sheet-check')?qzExtra(a):a&&a.type==='flowchart'?qzFlowList(a):'')+qzItems(a).map((q,n)=>{
   const v=qzOwn(resp,q.id),r=res&&res.items[n],label='Question '+(n+1),name='pq'+n;
@@ -1893,7 +1929,7 @@ function qzBody(a,resp,res){ // the inside of actFrame. res (from qzGrade) is nu
   let h=para(q.before)+'<fieldset data-q="'+esc(q.id)+'" data-kind="'+q.kind+'"><legend>'+(ask?esc(q.stem):label)+'</legend>';
   if(q.kind==='fill')h+='<p>'+q.parts.map(p=>p.blank?'<input type="text" data-b="'+esc(p.blank)+'" aria-label="'+label+', blank" autocomplete="off" value="'+esc(typeof qzOwn(v,p.blank)==='string'?v[p.blank]:'')+'"'+off+'>':esc(p.text)).join('')+'</p>';
   else if(!ask)h+='<p>'+esc(q.stem)+'</p>';
-  if(q.kind==='pick')h+='<select aria-label="'+esc((a.type==='sort'?'Position of ':a.type==='match'?'Match for ':a.type==='label'?'Name for ':a.type==='flowchart'?'Words for ':'Group for ')+q.stem)+'"'+off+'><option value="">Choose…</option>'+q.options.map(o=>'<option value="'+esc(o.id)+'"'+(v===o.id?' selected':'')+'>'+esc(o.text)+'</option>').join('')+'</select>';
+  if(q.kind==='pick')h+='<select aria-label="'+esc((game?game.pick:a.type==='sort'?'Position of ':a.type==='match'?'Match for ':a.type==='label'?'Name for ':a.type==='flowchart'?'Words for ':'Group for ')+q.stem)+'"'+off+'><option value="">Choose…</option>'+q.options.map(o=>'<option value="'+esc(o.id)+'"'+(v===o.id?' selected':'')+'>'+esc(o.text)+'</option>').join('')+'</select>';
   if(q.kind==='text')h+='<input type="text" aria-label="'+label+', your answer" autocomplete="off" value="'+esc(typeof v==='string'?v:'')+'"'+off+'>';
   if(q.kind==='mcq'||q.kind==='choice')h+=q.options.map(o=>radio('radio',o.id,o.text,v===o.id)).join('');
   if(q.kind==='multi')h+=q.options.map(o=>radio('checkbox',o.id,o.text,has(v,o.id))).join('');
@@ -1911,11 +1947,66 @@ function qzBody(a,resp,res){ // the inside of actFrame. res (from qzGrade) is nu
 function qzSummary(a,res){ // one line, plain text
  const fb=a&&a.feedback,all=res.marked>0&&res.right===res.marked,t=actClean(qzOwn(fb,all?'correct':'incorrect'),ACT_MAX.text);
  return res.right+' of '+res.marked+' marked answers correct.'+(res.self?' '+res.self+' to check yourself.':'')+(res.nokey?' '+res.nokey+' not marked.':'')+(t?' '+t:'')}
+/* ---- PKG-07d: simulations (ADR-0006, CONTRACTS section on olib-sim/1). Pure. The page text runs only inside the sandbox frame. ---- */
+const SIM={contract:'olib-sim/1',max:500000};
+function qzSim(a,entries){ // the text of the simulation page; '' when this activity has none that can be used
+  const d=qzOwn(a,'data'),path=qzOwn(d,'file');
+  if(!a||a.type!=='sim'||qzOwn(d,'contract')!==SIM.contract||typeof path!=='string'||!/^sims\/[^\\]+\.html$/.test(path)||path.indexOf('..')>-1)return'';
+  const e=entries.find(x=>x&&x.path===path);if(!e||!e.data||!e.data.length||e.data.length>SIM.max)return'';
+  return new TextDecoder().decode(e.data)}
+function qzSimParams(a){ // {id: default} of the parameters that are usable
+  const R=[];
+  for(const p of actList(qzOwn(qzOwn(a,'data'),'params'))){const id=actId(p&&p.id),v=p&&p.default;if(id&&typeof v==='number'&&isFinite(v)&&!(v<p.min)&&!(v>p.max))R.push([id,v])}
+  return Object.fromEntries(R)}
+function qzSimMsg(d){ // a message from a simulation, reduced to the fields of the contract; anything else is null
+  if(!stPlain(d)||d.type!=='olib-sim')return null;
+  const only=(...k)=>Object.keys(d).every(x=>x==='type'||x==='event'||k.indexOf(x)>-1),num=(v,top)=>typeof v==='number'&&v>=0&&v<=top;
+  if(d.event==='ready'&&only())return{event:'ready'};
+  if(d.event==='progress'&&only('value')&&num(d.value,1))return{event:'progress',value:d.value};
+  if(d.event==='result'&&only('score','max','passed')&&num(d.max,1e6)&&d.max>0&&num(d.score,d.max)&&typeof d.passed==='boolean')return{event:'result',score:d.score,max:d.max,passed:d.passed};
+  return null}
+function qzSimBody(a){ // inside actFrame, instead of the text version: a start button, with the text version kept below
+  const text=actClean(a&&a.fallback_text,ACT_MAX.out);
+  return'<p class="mut">This is a simulation from the package. Starting it runs code written by whoever made the package, in a closed box. Do not type personal information into it. It is practice only: nothing is saved.</p>'
+    +'<div class="row"><button class="pri" data-a="pksim">Start the simulation</button></div><p id="simmsg" role="status"></p><div id="simbox"></div>'
+    +(text?'<details class="act-hints"><summary>Text version</summary><p>'+esc(text)+'</p></details>':'')}
+/* ---- PKG-08: the package's list of further reading and watching (resources.json, CONTRACTS section 6). Pure.
+   Every claim in it (checked, free, usable offline, licence) is the package's own; the app checks none of them. ---- */
+const RES_KINDS={textbook:'Textbook',video:'Video',course:'Course',article:'Article',tool:'Tool',standard:'Standard',dataset:'Dataset'};
+function pkResources(entries){ // usable entries only; one without a title is left out
+  const file=n=>{const e=Array.isArray(entries)?entries.find(x=>x&&x.path===n&&x.data):null;return e?new TextDecoder().decode(e.data):''};
+  let list;try{list=JSON.parse(file('resources.json'))}catch(x){return[]}
+  const names=new Map();file('course.md').replace(/^\| (mod-[a-z0-9-]+) \| module \| (Module \d+) \|.*\| ([^|\n]*) \|\s*$/gm,(m,id,num,title)=>{const t=actClean(title,ACT_MAX.text);names.set(id,t?num+': '+t:num);return m});
+  const R=[];
+  for(const r of actList(list)){
+    const C=k=>actClean(qzOwn(r,k),ACT_MAX.text),title=C('title');if(!title)continue;
+    const year=qzOwn(r,'year'),status=qzOwn(r,'status'),on=C('checked_on');
+    R.push({title,kind:qzOwn(RES_KINDS,qzOwn(r,'kind'))||'Resource',creator:C('creator'),why:C('why'),
+      about:[C('edition')&&C('edition')+' edition',Number.isInteger(year)&&year>0&&year<10000?String(year):'',C('isbn')&&'ISBN '+C('isbn')].filter(Boolean).join(', '),
+      modules:actList(qzOwn(r,'maps_to')).map(id=>names.get(id)).filter(Boolean),
+      free:qzOwn(r,'free')===true?'Free':qzOwn(r,'free')===false?'Not free':'Cost not stated',
+      licence:C('licence_note'),
+      offline:qzOwn(r,'offline')===true,
+      status:status==='verified'||status==='unreachable'?status:'unverified',
+      on:/^\d{4}-\d{2}-\d{2}$/.test(on)?on:'',
+      link:qzLink(qzOwn(r,'url'))})}
+  return R}
+function qzResources(list){
+  const P=(t,c)=>'<p'+(c?' class="'+c+'"':'')+'>'+t+'</p>';
+  return P('This list comes from the package. The app has not checked any of it.','mut')+list.map(r=>'<section class="res"><h3>'+esc(r.title)+'</h3>'
+    +P(esc([r.kind,r.creator,r.about].filter(Boolean).join(' \u00b7 ')),'mut')
+    +(r.why?P(esc(r.why)):'')
+    +(r.modules.length?P('<b>For:</b> '+esc(r.modules.join('; '))):'')
+    +P(esc(r.free+'. Licence: '+(r.licence||'not stated')+'.'))
+    +P(esc(r.status==='verified'?'The package says this was checked'+(r.on?' on '+r.on:'')+'.':r.status==='unreachable'?'The package says this link could not be reached.':'The package says this has not been checked.'),r.status==='verified'?'':'wn')
+    +P(r.offline?'The package says this can be used without internet. This app has not saved a copy.':'Online only.')
+    +(r.link?P('<a href="'+esc(r.link.href)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc('Open on '+r.link.host+': '+r.title)+'">Open on '+esc(r.link.host)+'</a> (needs internet)'):P('No usable web link.','mut'))
+    +'</section>').join('')}
 function pkActivities(entries){ // the activity files of a stored package, in path order. A file that cannot be read is left out, not guessed
  const R=[];
  for(const e of Array.isArray(entries)?entries:[]){
   if(!e||typeof e.path!=='string'||e.path.indexOf('activities/')!==0||!/\.json$/.test(e.path))continue;
-  try{const a=JSON.parse(new TextDecoder().decode(e.data));if(a&&typeof a==='object'&&!Array.isArray(a)){a.pkFile=qzFile(a,entries);R.push(a)}}catch(x){}}
+  try{const a=JSON.parse(new TextDecoder().decode(e.data));if(a&&typeof a==='object'&&!Array.isArray(a)){a.pkFile=qzFile(a,entries);a.pkSim=qzSim(a,entries);R.push(a)}}catch(x){}}
  return R}
 /* ---- RT-10: which format versions this runtime knows, and a check that refuses what it cannot use (docs/CONTRACTS.md section 18).
    Pure; nothing calls it yet. use: 'reads' = the app can use it; 'validates' = checks only; 'none' = known, not wired into the app. ---- */
@@ -2632,9 +2723,10 @@ const pkProblems=a=>`<ul>${a.slice(0,20).map(e=>`<li>${esc(e.msg)}${e.path?' <sp
 // PKG-06a: a saved package opened for practice. V.pkv = {title,ver,acts,i (index or null),resp,res}. Answers live only here: nothing is stored.
 function pkViewHTML(){
   const w=V.pkv,a=w.i===null?null:w.acts[w.i];
-  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
+  if(w.showRes)return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}: resources</h2>`+qzResources(w.refs);
+  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':x.pkSim?'Simulation (practice)':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>')+(w.refs&&w.refs.length?`<div class="row"><button data-a="pkres">Resources to read or watch (${w.refs.length})</button></div>`:'');
   const quiz=qzPlay(a);
-  return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2>`+actFrame(a,{level:3,body:quiz?qzBody(a,w.resp,w.res):qzView(a)})+(quiz?(w.res?`<p class="hero" id="qzsum" tabindex="-1">${esc(qzSummary(a,w.res))}</p><div class="row"><button data-a="pkretry">Try again</button></div>`:`<div class="row"><button class="pri" data-a="pkcheck">Check answers</button></div>`):'')}
+  return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2>`+actFrame(a,{level:3,body:quiz?qzBody(a,w.resp,w.res):a.pkSim?qzSimBody(a):qzView(a)})+(quiz?(w.res?`<p class="hero" id="qzsum" tabindex="-1">${esc(qzSummary(a,w.res))}</p><div class="row"><button data-a="pkretry">Try again</button></div>`:`<div class="row"><button class="pri" data-a="pkcheck">Check answers</button></div>`):'')}
 function qzRead(){ // what is on the screen now
   const R=Object.create(null);
   document.querySelectorAll('#app fieldset[data-q]').forEach(f=>{const k=f.dataset.kind,id=f.dataset.q,all=[...f.querySelectorAll('input,textarea,select')];
@@ -2647,7 +2739,7 @@ const pkTop=()=>{const h=$('#app [data-vh]');if(h){h.tabIndex=-1;h.focus()}windo
 function pkHTML(){
   if(V.pkv)return pkViewHTML();
   const p=V.pk,l=V.pkl,off=V.pkbusy||!l?' disabled':''; // no picking until the list has been read: that redraw would drop the file
-  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label, spreadsheet and fill-in flowchart</b> activities can be answered so far. Task, template, media and reflection activities can be read and done, but are not marked; the rest show a text version. “Add course to library” puts a package’s lessons and questions in your library; the activities stay here. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
+  let h=`<h2 data-vh>Course packages</h2><p class="hero">⚠ Early screen. Only <b>quiz, match, sort, group, chart, worksheet, label, spreadsheet, fill-in flowchart and game</b> activities can be answered so far. Task, template, media and reflection activities can be read and done, but are not marked; the rest show a text version. “Add course to library” puts a package’s lessons and questions in your library; the activities stay here. The publisher signature is <b>not checked</b>, and saved packages are <b>not part of the Backup screen</b>: use “Save a copy” below.</p>`;
   if(V.pkmsg)h+=`<p class="${V.pkmsg.ok?'ok':'bd'}">${V.pkmsg.ok?'✔':'✖'} ${esc(V.pkmsg.t)}</p>`;
   if(V.pkbusy)h+=`<p class="mut">Working…</p>`;
   h+=`<div class="row"><label for="pkfile">Add a package (.olib.zip)</label><input type="file" id="pkfile" accept=".zip"${off}></div>`;
@@ -2696,10 +2788,12 @@ async function pkClick(a,id){ // not "pkAct": the validator in CORE has that nam
   if(V.pkbusy)return;
   if(a==='pkcancel'){V.pk=null;V.pkrm=null;V.pkmsg=null;render();return}
   if(a==='pkrm'){V.pkrm=+id;V.pkmsg=null;render();return}
-  if(a==='pkback'){if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else if(V.pkv&&V.pkv.from){pkToLesson(V.pkv.from);return}else V.pkv=null;render();pkTop();return}
+  if(a==='pkres'){if(!V.pkv)return;V.pkv.showRes=true;render();pkTop();return}
+  if(a==='pkback'){if(V.pkv&&V.pkv.showRes){V.pkv.showRes=false}else if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else if(V.pkv&&V.pkv.from){pkToLesson(V.pkv.from);return}else V.pkv=null;render();pkTop();return}
   if(a==='pklesson'){await pkLesson(id);return}
   if(a==='pkstudy'){await pkStudy();const h=$('#study');if(h)h.focus();return}
   if(a==='pkact'){if(!V.pkv)return;V.pkv.i=+id;V.pkv.resp={};V.pkv.res=null;render();pkTop();return}
+  if(a==='pksim'){simStart();return}
   if(a==='pkretry'){if(!V.pkv)return;V.pkv.resp={};V.pkv.res=null;render();pkTop();return}
   if(a==='pkcheck'){const w=V.pkv,x=w&&w.acts[w.i];if(!x)return;w.resp=qzRead();w.res=qzGrade(x,w.resp);render();const e=$('#qzsum');if(e)e.focus();say(qzSummary(x,w.res));return}
   const r=V.pkl&&V.pkl.ok?V.pkl.packages[+id]:null;
@@ -2712,7 +2806,7 @@ async function pkClick(a,id){ // not "pkAct": the validator in CORE has that nam
     else if(a==='pkview'&&r){const x=await pkS().get(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       if(V.n!=='pkg')return; // the learner left while it was being read
-      V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
+      V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),refs:pkResources(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
     else if(a==='pklib'&&r){const x=await pkS().get(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       const text=pkCourseText(x.entries);if(text===null){pkDone(false,pkWhy('CORRUPT'));return}
@@ -2738,7 +2832,7 @@ async function pkLesson(sid){
     if(!hit){fail(bad||'The activities come with this course’s package, which is not saved on this device.');return}
     const by=new Map(pkActivities(hit.entries).map(a=>[a.id,a])),acts=ids.map(i=>by.get(i)).filter(Boolean);
     if(!acts.length){fail('The saved package has none of the activities this lesson names.');return}
-    V.n='pkg';V.pk=null;V.pkmsg=null;V.pkrm=null;V.pkv={title:hit.r.title,ver:hit.r.ver,acts,i:null,resp:{},res:null,from:{cid:c.id,sid},differs:!hit.same};render();pkTop();
+    V.n='pkg';V.pk=null;V.pkmsg=null;V.pkrm=null;V.pkv={title:hit.r.title,ver:hit.r.ver,acts,refs:pkResources(hit.entries),i:null,resp:{},res:null,from:{cid:c.id,sid},differs:!hit.same};render();pkTop();
   }catch(e){if(here())fail(pkWhy('FAILED'))}
   finally{V.pkbusy=false}}
 async function pkStudy(){
@@ -2883,8 +2977,43 @@ addEventListener('pagehide',stopReading);
 function youngView(){
   const c=V.n==='course'?C():null;document.documentElement.classList.toggle('young',isYoung(c));
   if(reading&&reading!==readKey())stopReading()}
+/* PKG-07d: the frame a simulation runs in. It is built by hand, not by render(), and any redraw of the screen removes it. */
+const SIM_PAGE='sandbox-7df0f82f30cd',SIM_WAIT=3000;
+var simRun=null; // var: render() may run before this line does
+function simStop(why){
+  const r=simRun;if(!r)return;simRun=null;clearTimeout(r.timer);r.box.textContent='';
+  const b=$('#app [data-a="pksim"]');if(b)b.disabled=false;
+  if(why){const m=$('#simmsg');if(m)m.textContent=why;if(b)b.focus()}}
+function simStart(){
+  const w=V.pkv,a=w&&w.i!==null&&w.acts[w.i],box=$('#simbox');if(!a||!a.pkSim||!box||simRun)return;
+  const f=document.createElement('iframe');
+  f.setAttribute('sandbox','allow-scripts'); // never allow-same-origin
+  f.setAttribute('referrerpolicy','no-referrer');
+  f.title='Package content: '+actClean(a.title,ACT_MAX.text);f.className='simframe';
+  const label=document.createElement('p'),stop=document.createElement('button');
+  label.className='mut';label.textContent='Content from the package, not from this app:';
+  stop.textContent='Stop the simulation';stop.onclick=()=>{simStop('Stopped.')};
+  const r=simRun={f,box,html:a.pkSim,params:qzSimParams(a),loaded:false,ready:false,loads:0};
+  r.timer=setTimeout(()=>{if(simRun===r&&!r.loaded)simStop('The simulation could not be started here. This can happen offline, or on a server that does not send the sandbox page. Use the text version below.')},SIM_WAIT);
+  // the first load is the sandbox page, the second is the simulation written into it; any later one means the frame went elsewhere
+  f.onload=()=>{if(simRun===r&&++r.loads>2)simStop('The simulation tried to open another page, so it was closed.')};
+  f.src=SIM_PAGE;box.append(label,f,stop);
+  $('#app [data-a="pksim"]').disabled=true;$('#simmsg').textContent='Starting…';stop.focus()}
+addEventListener('message',e=>{
+  const r=simRun;if(!r||e.source!==r.f.contentWindow||e.origin!=='null')return; // only the frame we made; a closed box has the origin "null"
+  const d=e.data,send=m=>r.f.contentWindow.postMessage(m,'*');
+  if(!r.loaded){if(d&&d.type==='olib-sandbox'&&d.event==='ready'){r.loaded=true;clearTimeout(r.timer);$('#simmsg').textContent='';send({type:'olib-sandbox',op:'load',html:r.html})}return}
+  if(d&&d.type==='olib-sandbox'){simStop('The simulation tried to open another page, so it was closed.');return}
+  const m=qzSimMsg(d);if(!m)return;
+  if(m.event==='ready'&&!r.ready){r.ready=true;send({type:'olib-sim',event:'init',params:r.params,locale:'en',reduceMotion:matchMedia('(prefers-reduced-motion: reduce)').matches})}
+  if(m.event==='result'){const t=(m.passed?'The simulation reports: goal reached':'The simulation reports: goal not reached')+' ('+m.score+' of '+m.max+'). Practice only, not saved.';const s=$('#simmsg');if(s&&s.textContent!==t)s.textContent=t}});
+function simPrime(){ // load the sandbox page once so the browser keeps a copy for use without a network (best effort)
+  if(!/^https?:$/.test(location.protocol))return;
+  const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.hidden=true;f.title='';f.setAttribute('aria-hidden','true');
+  const done=()=>f.remove();f.onload=done;setTimeout(done,SIM_WAIT);f.src=SIM_PAGE;document.body.append(f)}
+addEventListener('load',simPrime);
 function render(){youngView();const e=document.activeElement,hf=!!(e&&e.hasAttribute&&e.hasAttribute('data-vf'));render0();tag();addInfo();hl();viewFocus(hf);announce()}
-function render0(){
+function render0(){simStop();
   bar();const a=$('#app');
   if(V.n==='hist'){a.innerHTML=histAll();return}
   if(V.n==='ach'){a.innerHTML=achHTML();return}

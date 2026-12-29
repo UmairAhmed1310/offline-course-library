@@ -52,7 +52,7 @@ describe('PKG-07a views', () => {
   });
   it('returns nothing for unusable data and for other types, so the text version is shown', () => {
     for (const t of Object.keys(NAMES)) for (const d of [undefined, null, 'x', [], {}]) assert.equal(qzView({ type: t, data: d }), '', t + JSON.stringify(d));
-    for (const a of [null, {}, { type: 'sim', data: { prompt: 'p' } }, { type: '__proto__', data: {} }, golden('code-ale')]) assert.equal(qzView(a), '');
+    for (const a of [null, {}, { type: 'sim', data: { prompt: 'p' } }, { type: '__proto__', data: {} }, { type: 'code', data: { language: 'javascript', starter: 'x' } }]) assert.equal(qzView(a), '');
     assert.equal(qzView({ type: 'reflection', data: Object.create({ prompt: 'inherited' }) }), '');
   });
   it('offers a template file only when it is a safe csv, md or txt file of the package', () => {

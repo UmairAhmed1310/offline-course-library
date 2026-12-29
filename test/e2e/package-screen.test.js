@@ -231,6 +231,9 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();
     await expect(page.locator('#app .card')).toHaveCount(18);
+    await expect(page.locator('#app .card', { hasText: 'Simulation (practice)' })).toContainText('Set the lockout');
+    await expect(page.locator('#app .card', { hasText: 'Text version only' })).toHaveCount(0); // every golden activity has a screen now
+    await page.evaluate(() => { V.pkv.acts[0].data = null; render(); });
     await page.locator('#app .card', { hasText: 'Text version only' }).first().click();
     await expect(page.locator('.act-fallback')).toContainText('cannot be shown here yet');
     await page.getByRole('button', { name: 'Back to the activity list' }).click();
@@ -282,5 +285,79 @@ test.describe('read-and-do activities (PKG-07a)', () => {
       await page.getByRole('button', { name: 'Back to the activity list' }).click();
     }
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('games (PKG-07b)', () => {
+  test('basket, memory and tap games can be answered and checked, on a narrow screen too', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await open(page);
+    await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const app = page.locator('#app');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect(app.locator('button.card').first()).toBeVisible();
+    let played = 0;
+    const ids = await app.locator('button.card b').allInnerTexts();
+    for (const name of ids) {
+      await app.locator('button.card', { hasText: name }).click();
+      const kind = await app.locator('.act-frame').getAttribute('data-type');
+      if (kind === 'game') {
+        played++;
+        for (const s of await app.locator('fieldset select').all()) await s.selectOption({ index: 1 });
+        for (const f of await app.locator('fieldset').all()) if (await f.getByRole('radio').count()) await f.getByRole('radio').first().check();
+        await page.getByRole('button', { name: 'Check answers' }).click();
+        await expect(page.locator('#qzsum')).toContainText('marked answers correct');
+        await expect(app).not.toContainText('Not answered');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+        await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+        expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id)), name).toEqual([]);
+      }
+      await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    }
+    expect(played).toBe(3);
+    expect(errors).toEqual([]);
+  });
+});
+
+// PKG-07e
+test.describe('Python exercise', () => {
+  test('can be read, shows no answer, offers no way to run it, and passes axe at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await page.locator('[data-a="pkact"]', { hasText: 'Write the loss function' }).click();
+    const app = page.locator('#app');
+    await expect(app.locator('pre')).toHaveText('def ale(sle, aro):\n    pass\n', { useInnerText: true });
+    await expect(app).toContainText('25000 and 2');
+    await expect(app).not.toContainText('sle * aro');
+    await expect(app.locator('[data-a="pkcheck"], [data-a="pksim"], textarea, iframe')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+    expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id))).toEqual([]);
+  });
+});
+
+// PKG-08
+test.describe('resources of a saved package', () => {
+  test('lists them with safe links, returns to the list, fits 320 px and passes axe', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const card = page.locator('#app [data-a="pkres"]');
+    await expect(card).toContainText('(3)');
+    await card.click();
+    await expect(page.getByRole('heading', { name: /: resources$/ })).toBeFocused();
+    await expect(page.locator('#app .res')).toHaveCount(3);
+    const link = page.getByRole('link', { name: /How phishing works/ });
+    await expect(link).toHaveAttribute('href', 'https://example.org/phishing-video');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+    expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id))).toEqual([]);
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await expect(card).toBeVisible();
+    await page.getByRole('button', { name: 'Back to packages' }).click();
+    await expect(page.getByRole('heading', { name: 'Course packages' })).toBeFocused();
   });
 });
