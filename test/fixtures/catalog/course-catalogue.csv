@@ -1,0 +1,15 @@
+course_id,title,kind,wave,mode,field_id,field_name,field_confidence,stage_level,credit_hours,hint_contact_hours,programmes,schools,levels,semester_min,semester_max,role_in_workbook,status
+academic-writing,Academic Writing,course,0,standard,found-communication,Academic and Professional Communication,rule,beginner,3,45,3,2,Undergraduate,1,1,Core,todo
+calculus-i,Calculus I,course,0,standard,found-mathematics,Mathematical Foundations,rule,beginner,3,45,3,2,Undergraduate,1,1,Core,todo
+calculus-ii,Calculus II,course,0,standard,software-computing,Software and Computing,family-split,beginner,3,45,2,1,Undergraduate,2,2,Core,todo
+database-systems,Database Systems,course,0,standard,software-computing,Software and Computing,family-split,beginner,3,45,2,1,Undergraduate,2,2,Core,todo
+programming-fundamentals,Programming Fundamentals,course,0,standard,software-computing,Software and Computing,family-split,beginner,3,45,2,1,Undergraduate,1,1,Core,todo
+capstone-project,Capstone Project,project,0,standard,software-computing,Software and Computing,family-majority,intermediate,3,45,1,1,Undergraduate,4,4,Project / practicum,todo
+advanced-research-methods,Advanced Research Methods,course,4,standard,needs-review,Needs Review,unmapped,advanced,3,45,1,1,Graduate,1,1,Research,todo
+business-foundations,Business Foundations,course,4,standard,business-management,Business Management and Strategy,family-majority,beginner,3,45,1,1,Undergraduate,1,1,Core,todo
+doctoral-research-design,Doctoral Research Design,course,4,standard,needs-review,Needs Review,unmapped,advanced,3,45,1,1,Doctoral,1,1,Research / milestone,todo
+marketing-management,Marketing Management,course,4,standard,business-management,Business Management and Strategy,family-majority,beginner,3,45,1,1,Undergraduate,2,2,Core,todo
+,Elective I,placeholder,X,,,,,intermediate,3,45,2,1,Undergraduate,3,3,Elective,not-generated
+,Dissertation Research I,milestone,X,,,,,advanced,3,45,1,1,Doctoral,4,4,Research / milestone,not-generated
+,Specialist Core I,placeholder,X,,,,,advanced,3,45,1,1,Graduate,1,1,Core / elective,not-generated
+,Thesis / Applied Project I,milestone,X,,,,,advanced,3,45,1,1,Graduate,3,3,Research,not-generated
