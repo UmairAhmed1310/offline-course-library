@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { headersFor } from '../helpers/vercel-headers.js';
 
 // BASE-05 (T0.6): a learner studies with no network, on the real page and the real service worker.
 // Each test runs its own small server so the network can really be taken away (the server is stopped, and the
@@ -15,11 +16,6 @@ const SHELL = [...readFileSync('sw.js', 'utf8').match(/const SHELL = \[([^\]]*)\
 const KIND = { html: 'text/html; charset=utf-8', js: 'text/javascript', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png' };
 const TYPES = Object.fromEntries([...SHELL, '/index.html', '/sw.js'].filter(p => p !== '/')
   .map(p => [p, KIND[p.split('.').pop()] || 'application/octet-stream']));
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const headersFor = path => Object.fromEntries(vercel.headers
-  .filter(r => r.source === '/(.*)' || r.source === path)
-  .flatMap(r => r.headers.map(h => [h.key, h.value])));
-
 async function startServer() {
   const state = { mode: 'ok' }; // 'ok' | '503' | 'slow'
   const server = createServer((req, res) => {

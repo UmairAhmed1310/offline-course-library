@@ -23,7 +23,7 @@ Read on 22 Dec 2026 and **not tested by me in a browser**. Recheck before relyin
 
 ## 3. The policy
 
-1. **Default: nobody.** Every route sends `frame-ancestors 'none'` and `X-Frame-Options: DENY` (T1.16, one rule in `vercel.json` with the source `/(.*)` and no host condition; a test pins this). This does not change.
+1. **Default: nobody.** Every route sends `frame-ancestors 'none'` and `X-Frame-Options: DENY` (T1.16, one rule in `vercel.json` with no host condition, covering every path except the simulation sandbox page (PKG-07d, `frame-ancestors 'self'`); a test pins this). A tenant rule that lets a parent embed the app would also have to cover the sandbox frame, or simulations will not start there: not done. This does not change.
 2. **A tenant's embeddable route sends one policy** that is the normal policy with its `frame-ancestors` replaced by that tenant's list. It must **not** be sent as a second header next to the global one: the strictest wins, so the global `'none'` would still block everything. `withFrameAncestors` does the replacement and keeps every other directive.
 3. **`X-Frame-Options` is not sent on that route.** It cannot name several origins, so with `DENY` it would block old browsers, and modern browsers ignore it once `frame-ancestors` is enforced.
 4. **An empty list means not embeddable** and gives the deny pair.

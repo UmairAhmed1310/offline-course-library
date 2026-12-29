@@ -284,3 +284,35 @@ test.describe('read-and-do activities (PKG-07a)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('games (PKG-07b)', () => {
+  test('basket, memory and tap games can be answered and checked, on a narrow screen too', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await open(page);
+    await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const app = page.locator('#app');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect(app.locator('button.card').first()).toBeVisible();
+    let played = 0;
+    const ids = await app.locator('button.card b').allInnerTexts();
+    for (const name of ids) {
+      await app.locator('button.card', { hasText: name }).click();
+      const kind = await app.locator('.act-frame').getAttribute('data-type');
+      if (kind === 'game') {
+        played++;
+        for (const s of await app.locator('fieldset select').all()) await s.selectOption({ index: 1 });
+        for (const f of await app.locator('fieldset').all()) if (await f.getByRole('radio').count()) await f.getByRole('radio').first().check();
+        await page.getByRole('button', { name: 'Check answers' }).click();
+        await expect(page.locator('#qzsum')).toContainText('marked answers correct');
+        await expect(app).not.toContainText('Not answered');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+        await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+        expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id)), name).toEqual([]);
+      }
+      await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    }
+    expect(played).toBe(3);
+    expect(errors).toEqual([]);
+  });
+});

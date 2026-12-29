@@ -11,7 +11,7 @@ const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 
-const allRoutes = vercel.headers.find(h => h.source === '/(.*)');
+const allRoutes = vercel.headers.find(h => h.source === '/((?!sandbox-).*)');
 const header = k => (allRoutes.headers.find(h => h.key.toLowerCase() === k.toLowerCase()) || {}).value;
 const csp = header('Content-Security-Policy') || '';
 const dir = Object.fromEntries(csp.split(';').map(s => s.trim()).filter(Boolean).map(s => { const [n, ...v] = s.split(/\s+/); return [n, v]; }));
@@ -20,7 +20,7 @@ const hashOf = t => "'sha256-" + createHash('sha256').update(t, 'utf8').digest('
 
 describe('T1.16: Content-Security-Policy in vercel.json', () => {
   it('is set for every route, once', () => {
-    assert.ok(allRoutes, 'a "/(.*)" header rule exists');
+    assert.ok(allRoutes, 'the app header rule exists');
     assert.equal(allRoutes.headers.filter(h => h.key.toLowerCase() === 'content-security-policy').length, 1);
     assert.ok(csp.length > 0);
   });
@@ -47,7 +47,7 @@ describe('T1.16: Content-Security-Policy in vercel.json', () => {
     assert.deepEqual(dir['frame-ancestors'], ["'none'"]);
     assert.deepEqual(dir['connect-src'], ["'self'"]);
     assert.deepEqual(dir['worker-src'], ["'self'"]);
-    assert.ok(!('frame-src' in dir), 'no frames until the sandbox task (PKG-06/07) decides');
+    assert.deepEqual(dir['frame-src'], ["'self'"], 'only our own sandbox page may be framed (ADR-0006)');
   });
 
   it('every directive the page needs is present (the page loads a manifest, an icon, a worker, inline style)', () => {

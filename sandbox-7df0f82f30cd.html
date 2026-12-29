@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data:">
+<title>Package content</title>
+</head>
+<body>
+<script>
+// ADR-0006: the closed box that package code runs in. It holds no app data. It takes one page from its parent and shows it.
+(function () {
+  if (window.parent === window) return; // opened on its own: do nothing
+  function load(e) {
+    if (e.source !== window.parent) return;
+    var d = e.data;
+    if (!d || d.type !== 'olib-sandbox' || d.op !== 'load' || typeof d.html !== 'string' || !d.html || d.html.length > 500000) return;
+    window.removeEventListener('message', load);
+    document.open();
+    document.write(d.html);
+    document.close();
+  }
+  window.addEventListener('message', load);
+  window.parent.postMessage({ type: 'olib-sandbox', event: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>

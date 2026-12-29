@@ -303,4 +303,22 @@ A change to one of these versions changes the source, the constant and this tabl
 | media | `source.url` (https only, opened in a new tab), `transcript` |
 | reflection | `prompt`, `criteria`, `scale` |
 
-Template files are offered only as `.csv` (formula-checked), `.md` or `.txt` from `assets/`. Not shown: media stored inside the package (audio, video, captions), `duration_s`, `follow_up`, `feedback_source`. Still text only: code, sim, game.
+Template files are offered only as `.csv` (formula-checked), `.md` or `.txt` from `assets/`. Not shown: media stored inside the package (audio, video, captions), `duration_s`, `follow_up`, `feedback_source`. Still text only: code, sim.
+
+## Game templates (PKG-07b)
+
+| `data.template` | `data` fields read | Key |
+| --- | --- | --- |
+| drag-to-basket | `items[].id/text`, `buckets[].id/label` | `solution.map` (item id to bucket id) |
+| memory-match | `pairs[][2].text` | the pairs themselves (`solution` is null) |
+| tap-correct | `rounds[].prompt`, `rounds[].choices[].id/text` | `solution.correct` (choice ids; a round with none or several is not marked) |
+
+Answered with lists and choices. memory-match is practised as matching partners, not as a memory game. Another template shows the text version.
+
+## Running a simulation (PKG-07d, ADR-0006)
+
+- Used only for `type: "sim"`, `data.contract: "olib-sim/1"`, `data.file` under `sims/` ending `.html`, at most 500,000 bytes. Anything else shows the text version.
+- App to sandbox page: `{type:"olib-sandbox",op:"load",html}`. Sandbox page to app: `{type:"olib-sandbox",event:"ready"}`. These are internal; a simulation does not use them.
+- App to simulation, after its `ready`: `{type:"olib-sim",event:"init",params:{id:default},locale:"en",reduceMotion}`. Only parameter defaults inside their own range are sent. `locale` is always `en` for now.
+- Simulation to app: `ready`; `progress` with `value` 0 to 1; `result` with `score`, `max` (above 0) and `passed`. **A message with any other field, or a value out of range, is ignored.** A result is shown as reported by the simulation and is not stored.
+- The sandbox page's file name carries the first 12 characters of its SHA-256. Changing the page means renaming it and `SIM_PAGE` in `index.html`; a test checks both.

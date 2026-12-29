@@ -1,20 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { headersFor } from '../helpers/vercel-headers.js';
 
 // T1.16: run the app under the exact headers of vercel.json (the local test server does not send them, so the
 // test adds them to every response) and fail on any Content-Security-Policy violation while using the main features.
 // Not tested here: the real Vercel deployment (open a preview and check the console), the headers on sw.js itself,
 // and offline use with these headers.
-
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const headersFor = path => {
-  const out = {};
-  for (const rule of vercel.headers) {
-    const ok = rule.source === '/(.*)' || rule.source === path;
-    if (ok) for (const h of rule.headers) out[h.key.toLowerCase()] = h.value;
-  }
-  return out;
-};
 
 test.describe('Content-Security-Policy (T1.16)', () => {
   let violations;
