@@ -1,4 +1,4 @@
-# HTTP layer: sync, export and invitations (API-07, API-11, API-03)
+# HTTP layer: sync, export, invitations, members, classes, assignments and reports (API-02 to API-04, API-06 to API-08, API-11)
 
 `app.js` puts these routes in front of the database functions; `start.js` runs it. **Nothing is deployed, and it has not been run against a real sign-in provider or hosted database.** The tests run it over a local socket with PGlite or a throwaway PostgreSQL behind it.
 
@@ -10,8 +10,33 @@
 | `GET /v1/tenants/{tenantId}/invitations` | `org_owner`, `org_admin` | 1000 at most, open ones first, then newest; without codes |
 | `POST /v1/tenants/{tenantId}/invitations/{id}/revoke` | `org_owner`, `org_admin` | 200; 404 if used or not there |
 | `POST /v1/invitations/redeem` | anyone with a verified token | body `{"code"}`; 200 with `tenant_id` and `role`; 404 `invalid_code`; 409 `already_member` |
+| `GET /v1/tenants/{tenantId}/members` | `org_owner`, `org_admin`, `instructor` | `id`, `role`, `status`, `group_ids`, `created_at`; 500 at a time, then `?after={next}`. An instructor sees their own classes' members |
+| `POST /v1/tenants/{tenantId}/members/{id}` | `org_owner`, `org_admin` | body `{"role"?, "status"?}`; status `active`, `suspended` or `removed`; 409 `last_owner` |
+| `GET /v1/tenants/{tenantId}/groups` | `org_owner`, `org_admin`, `instructor` | classes and groups (2000 at most); an instructor sees their own |
+| `POST /v1/tenants/{tenantId}/groups` | `org_owner`, `org_admin` | body `{"kind": "class" or "group", "name"}`; 201; 409 `name_taken` |
+| `POST /v1/tenants/{tenantId}/groups/{id}` | `org_owner`, `org_admin` | body `{"name"?, "status"?}`; status `active` or `archived`. There is no delete |
+| `POST /v1/tenants/{tenantId}/groups/{id}/members` | `org_owner`, `org_admin` | body `{"membership_id"}`; active member and active class only; repeating is harmless |
+| `POST /v1/tenants/{tenantId}/groups/{id}/members/{membershipId}/remove` | `org_owner`, `org_admin` | 200; 404 if not in it |
+| `GET /v1/tenants/{tenantId}/assignments` | `org_owner`, `org_admin`, `instructor` | 500 at a time, then `?after={next}`. An instructor sees their classes' and those members' |
+| `POST /v1/tenants/{tenantId}/assignments` | `org_owner`, `org_admin` | body `{"course_id", "course_version", "release_sequence", "package_hash", "group_id" or "membership_id", "due_at"?}`; 201; 409 `already_assigned` |
+| `POST /v1/tenants/{tenantId}/assignments/{id}` | `org_owner`, `org_admin` | body `{"due_at"?, "status": "cancelled"?}`; `due_at` null clears it; 409 `cancelled` |
+| `GET /v1/tenants/{tenantId}/me/assignments` | any member | the caller's own active assignments, direct and through active classes (1000 at most) |
 
 Errors are `{"error": "<code>"}`: 400, 401, 403, 404, 405, 409, 413, 415, 429 (with `Retry-After`), 500, 503.
+
+Only an owner makes an admin or changes one, and nobody becomes or stops being an integration account
+over these routes. Migration 0017 enforces this and the last-owner rule in the database. The database
+holds no names or emails: an admin matches a member ID to a person through the invitation that made it
+(`redeemed_membership_id`). An owner whose user account is disabled still counts as an active
+owner. A removed or suspended member keeps their class links, which come back with them.
+
+Known limits: an instructor still sees an archived class's assignments; a class archived or a member
+removed at the same moment as an assignment can still receive it (it shows again if restored); changing a
+person's assignment while that person is being erased can end one of the two with 503 or a failed
+erasure, to be run again.
+
+An assignment records what was assigned. Nothing checks that the release exists or is signed (there is
+no package registry yet, API-05), and no course is downloaded through these routes.
 
 ## Order of checks
 
@@ -52,6 +77,19 @@ Tests on a real PostgreSQL 16: `npm run test:postgres` (throwaway cluster, synth
 
 `createApiServer({ db: { identity, request, limiter }, verify, allowedIssuers, allowedOrigins, addressSecret, clientAddress, log })` returns an `http.Server` that the caller starts. Each `db` object has `transaction(fn)` giving `exec` and `query`. Use separate connections for identity and request (ADR-0003). `addressSecret` (32 characters or more) comes from the secret store.
 
+## Reports
+
+Read only, for owners, admins and instructors (instructors see their own classes). Learners and integrations get 403.
+
+| Route | Returns |
+|---|---|
+| `GET /v1/tenants/{t}/reports/completion[?assignment={id}]` | one row per assignment and learner: status, items done and total, last activity, overdue |
+| `GET /v1/tenants/{t}/reports/assignments/{id}/modules` | items done and total per learner and module, and `outline` (false: no course outline, so no rows) |
+| `GET /v1/tenants/{t}/reports/assignments/{id}/assessment` | per item: learners, attempts, correct, incorrect, partial |
+| `GET /v1/tenants/{t}/reports/sync-health` | per active learner: last received, events, devices and longest delay in 7 days |
+
+Each answer is `{rows, next}`, 500 rows at a time; ask again with `?offset={next}`. A report is computed again for every page, so rows can move between pages while learners sync. On the two `/reports/assignments/{id}/` routes an assignment the caller may not see is 404; `completion?assignment=` answers with no rows. A cancelled assignment has no rows. After the retention purge, assessment counts shrink and sync health can show a learner as never synced; completion and module progress are kept. An instructor also sees direct assignments to staff who are in their classes, and learners of their archived classes (existing database rules). The figures come from learners' devices: practice evidence, not official grades. Reading a report is not written to the audit log. Speed on large organisations is not measured.
+
 ## Before this is deployed
 
 - a real sign-in provider and hosted database, and a decision on the host.
@@ -60,7 +98,7 @@ Tests on a real PostgreSQL 16: `npm run test:postgres` (throwaway cluster, synth
 - Each request from an address that keeps failing sign-in still costs a signature check and a database write. Put a per-address limit in the proxy in front.
 - There is no expiring download link (threat DL-1): the file comes directly from an authenticated request.
 - A valid token works until it expires, at most one hour.
-- No other route yet: assignments, reports, sign-in, erasure, and listing or changing members and classes have none. The class id for an invitation has to come from the database.
+- No route yet for sign-in, erasure or registering a course outline (so reports show totals as unknown until an outline is put in the database).
 - The draft contract in `docs/api/openapi.json` (INT-05) does not list the export route.
 
 Rollback: stop the server, then `0014.down`. Without the server, nothing calls this code.
