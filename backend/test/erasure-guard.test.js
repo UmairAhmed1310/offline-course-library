@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { freshDb, as, asAdmin, asMember, errorOf, up9Sql, down9Sql, up11Sql, down11Sql } from './helpers.js';
+import { freshDb, as, asAdmin, asMember, errorOf, up9Sql, down9Sql, up11Sql, down11Sql, down15Sql } from './helpers.js';
 
 const status = async (db, id) => (await db.query('select status from app.memberships where id = $1', [id])).rows[0].status;
 const addEvent = (db, t, m, n = 1) => db.query(`insert into app.events (tenant_id, event_id, membership_id, device_id, device_sequence, event_type, course_id, occurred_at, schema_version)
@@ -128,6 +128,7 @@ test('request_role_still_cannot_call_erasure', async () => {
 
 test('erasure_guard_rollback_and_reapply', async () => {
   const { db, t, m } = await freshDb();
+  await db.exec(down15Sql);
   await db.exec(down11Sql); // newer migrations first
   await db.exec(down9Sql);
   await asAdmin(db, 'a', (tx) => tx.query(`update app.memberships set status = 'erased' where id = $1`, [m.a_learner]));

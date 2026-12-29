@@ -8,6 +8,7 @@ const S = doc.components.schemas;
 const events = read('backend/db/migrations/0003_events.up.sql');
 const assign = read('backend/db/migrations/0006_assignments.up.sql');
 const report = read('backend/db/migrations/0007_reporting.up.sql');
+const partner = read('backend/db/migrations/0015_partner_reports.up.sql');
 const ops = Object.entries(doc.paths).flatMap(([path, m]) => Object.entries(m).map(([method, o]) => ({ path, method, ...o })));
 const quoted = (s) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 const same = (a, b) => assert.deepEqual([...a].sort(), [...b].sort());
@@ -65,10 +66,14 @@ test('every operation is versioned, tenant scoped, authenticated and has the com
   }
 });
 
-test('roles: partners have none, writes are admin only, reports are staff only', () => {
+test('roles: partners read reports only, writes are admin only, reports are staff only', () => {
   for (const o of ops) {
-    assert.ok(!o['x-roles'].includes('integration'), o.operationId);
-    if (o.path.includes('/reports/')) same(o['x-roles'], ['org_owner', 'org_admin', 'instructor']);
+    assert.equal(o['x-roles'].includes('integration'), o.path.includes('/reports/'), o.operationId);
+    if (o.path.includes('/reports/')) {
+      same(o['x-roles'], ['org_owner', 'org_admin', 'instructor', 'integration']);
+      assert.equal(o.method, 'get');
+      assert.ok(partner.includes('function ' + o['x-database-partner'] + '('), o.operationId);
+    }
     if (/\/assignments(\/\{assignmentId\}\/cancel)?$/.test(o.path) && o.method === 'post') same(o['x-roles'], ['org_owner', 'org_admin']);
   }
 });
