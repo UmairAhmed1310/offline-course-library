@@ -32,6 +32,10 @@ const ROUTES = [
   { name: 'group', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})$`), memberLimit: 'member_request' },
   { name: 'join', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})/members$`), memberLimit: 'member_request' },
   { name: 'leave', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})/members/(${UUID})/remove$`), memberLimit: 'member_request' },
+  { name: 'assignments', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/assignments$`), memberLimit: 'member_request' },
+  { name: 'assign', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/assignments$`), memberLimit: 'member_request' },
+  { name: 'assignment', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/assignments/(${UUID})$`), memberLimit: 'member_request' },
+  { name: 'myAssignments', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/me/assignments$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -47,6 +51,7 @@ function fromDatabase(e) {
   if (e?.code === 'OL001' || e?.constraint === 'memberships_tenant_id_user_id_key') return new Refusal(409, 'already_member');
   if (e?.code === 'OL003') return new Refusal(409, 'last_owner');
   if (e?.constraint === 'groups_tenant_id_kind_name_key') return new Refusal(409, 'name_taken');
+  if (e?.constraint === 'assignments_group_uidx' || e?.constraint === 'assignments_member_uidx') return new Refusal(409, 'already_assigned');
   if (e?.code === '23514') return new Refusal(400, 'bad_request'); // a value the table does not allow
   if (e?.code === 'OL002') return new Refusal(409, 'too_many');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
@@ -64,6 +69,14 @@ function storable(value) {
   if (!value || typeof value !== 'object') return true;
   return Object.entries(value).every(([k, v]) => storable(k) && storable(v));
 }
+
+// An assigned release, in the formats of the signed statement (ADR-0004). The number is read as a
+// float so that every driver returns a number; the table keeps it within the exact range.
+const ASSIGNMENT = 'id, course_id, course_version, release_sequence::float8 as release_sequence, package_hash, group_id, membership_id, due_at, status, created_at';
+const RELEASE = { course_id: /^[a-z0-9][a-z0-9-]{0,62}$/, course_version: /^[0-9]{1,4}\.[0-9]{1,4}$/, package_hash: /^sha256:[0-9a-f]{64}$/ };
+// A time with its zone, in the years 2000 to 2999 so that it comes back in the same form. The
+// database refuses dates that do not exist.
+const isTime = (v) => typeof v === 'string' && /^2\d{3}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/.test(v);
 
 const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -288,6 +301,60 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       const rows = await rowsAs(userId, tenantId, 'delete from app.group_members where group_id = $1 and membership_id = $2 returning group_id', [params[1], params[2]]);
       if (!rows.length) throw new Refusal(404, 'not_found');
       send(res, 200, { removed: true }, cors);
+    },
+
+    // Admins see all; an instructor their classes and those classes' members (row security). 500 at a time.
+    async assignments(req, res, { userId, tenantId, role, cors }) {
+      onlyStaff(role);
+      const after = new URL(req.url, 'http://x').searchParams.get('after');
+      if (after !== null && !isId(after)) throw new Refusal(400, 'bad_request');
+      const rows = await rowsAs(userId, tenantId, `select ${ASSIGNMENT} from app.assignments where $1::uuid is null or id > $1 order by id limit 501`, [after]);
+      const assignments = rows.slice(0, 500);
+      send(res, 200, { assignments, next: rows.length > 500 ? assignments.at(-1).id : null }, cors);
+    },
+
+    async assign(req, res, { userId, tenantId, role, cors }) {
+      onlyAdmins(role);
+      const body = await readObject(req, [...Object.keys(RELEASE), 'release_sequence', 'group_id', 'membership_id', 'due_at']);
+      const { group_id: group = null, membership_id: member = null, due_at: due = null, release_sequence: sequence } = body;
+      if (Object.entries(RELEASE).some(([k, re]) => typeof body[k] !== 'string' || !re.test(body[k]))
+        || !Number.isSafeInteger(sequence) || sequence < 1
+        || (group === null) === (member === null) || !isId(group ?? member)
+        || (due !== null && !isTime(due))) throw new Refusal(400, 'bad_request');
+      const row = await asRequest(userId, tenantId, async (tx) => {
+        const target = group === null
+          ? await tx.query(`select 1 from app.memberships where id = $1 and status in ('invited', 'active') and role <> 'integration'`, [member])
+          : await tx.query(`select 1 from app.groups where id = $1 and status = 'active'`, [group]);
+        if (!target.rows.length) throw new Refusal(404, 'not_found');
+        return (await tx.query(
+          `insert into app.assignments (tenant_id, course_id, course_version, release_sequence, package_hash, group_id, membership_id, due_at)
+           values (app.current_tenant(), $1, $2, $3, $4, $5, $6, $7) returning ${ASSIGNMENT}`,
+          [body.course_id, body.course_version, sequence, body.package_hash, group, member, due])).rows[0];
+      });
+      send(res, 201, row, cors);
+    },
+
+    // Only the due date and cancelling. A new version is a cancel and a new assignment.
+    async assignment(req, res, { userId, tenantId, role, params, cors }) {
+      onlyAdmins(role);
+      const body = await readObject(req, ['due_at', 'status']);
+      const setDue = 'due_at' in body;
+      const { due_at: due = null, status = null } = body;
+      if ((!setDue && status === null) || (status !== null && status !== 'cancelled') || (due !== null && !isTime(due))) throw new Refusal(400, 'bad_request');
+      const row = await asRequest(userId, tenantId, async (tx) => {
+        const changed = (await tx.query(
+          `update app.assignments set due_at = case when $2 then $3::timestamptz else due_at end, status = coalesce($4, status)
+            where id = $1 and status = 'active' returning ${ASSIGNMENT}`, [params[1], setDue, due, status])).rows[0];
+        if (changed) return changed;
+        const seen = (await tx.query('select 1 from app.assignments where id = $1', [params[1]])).rows.length;
+        throw seen ? new Refusal(409, 'cancelled') : new Refusal(404, 'not_found');
+      });
+      send(res, 200, row, cors);
+    },
+
+    // What the caller has to study, directly or through an active class. Any member.
+    async myAssignments(req, res, { userId, tenantId, cors }) {
+      send(res, 200, { assignments: await rowsAs(userId, tenantId, `select ${ASSIGNMENT} from app.my_assignments() limit 1000`) }, cors);
     },
 
     async invite(req, res, { userId, tenantId, cors }) {
