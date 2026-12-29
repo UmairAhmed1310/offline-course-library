@@ -36,6 +36,10 @@ const ROUTES = [
   { name: 'assign', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/assignments$`), memberLimit: 'member_request' },
   { name: 'assignment', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/assignments/(${UUID})$`), memberLimit: 'member_request' },
   { name: 'myAssignments', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/me/assignments$`), memberLimit: 'member_request' },
+  { name: 'completion', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/completion$`), memberLimit: 'member_request' },
+  { name: 'moduleProgress', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/modules$`), memberLimit: 'member_request' },
+  { name: 'assessment', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/assessment$`), memberLimit: 'member_request' },
+  { name: 'syncHealth', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/sync-health$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -218,6 +222,15 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
   const onlyAdmins = (role) => { if (role !== 'org_owner' && role !== 'org_admin') throw new Refusal(403, 'forbidden'); };
   // What the rows show is decided by row security: an instructor sees only their own classes.
   const onlyStaff = (role) => { if (role !== 'instructor') onlyAdmins(role); };
+  // Report pages. A report is computed again for each page, so rows can move between pages while
+  // learners sync.
+  const PAGE = 500;
+  const offsetOf = (req) => {
+    const v = new URL(req.url, 'http://x').searchParams.get('offset') ?? '0';
+    if (!/^\d{1,7}$/.test(v)) throw new Refusal(400, 'bad_request');
+    return Number(v);
+  };
+  const page = (rows, offset) => ({ rows: rows.slice(0, PAGE), next: rows.length > PAGE ? offset + PAGE : null });
   const isName = (v) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 200 && storable(v);
   const isId = (v) => typeof v === 'string' && new RegExp(`^${UUID}$`).test(v);
   const rowsAs = (userId, tenantId, sql, params) => asRequest(userId, tenantId, async (tx) => (await tx.query(sql, params)).rows);
@@ -355,6 +368,48 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
     // What the caller has to study, directly or through an active class. Any member.
     async myAssignments(req, res, { userId, tenantId, cors }) {
       send(res, 200, { assignments: await rowsAs(userId, tenantId, `select ${ASSIGNMENT} from app.my_assignments() limit 1000`) }, cors);
+    },
+
+    // Staff reports (API-08). The database functions decide what each caller sees: admins the whole
+    // organisation, instructors their own classes. Figures come from device events, so they are
+    // practice evidence and not official grades.
+    completion: async (req, res, { userId, tenantId, role, cors }) => {
+      onlyStaff(role);
+      const assignment = new URL(req.url, 'http://x').searchParams.get('assignment');
+      if (assignment !== null && !isId(assignment)) throw new Refusal(400, 'bad_request');
+      const offset = offsetOf(req);
+      const rows = await rowsAs(userId, tenantId, `select * from app.report_completion($1) limit ${PAGE + 1} offset $2`, [assignment, offset]);
+      send(res, 200, page(rows, offset), cors);
+    },
+    moduleProgress: async (req, res, { userId, tenantId, role, params, cors }) => {
+      onlyStaff(role);
+      const offset = offsetOf(req);
+      const result = await asRequest(userId, tenantId, async (tx) => {
+        // Without a registered course outline there are no modules to count: say so, do not show "none".
+        const found = (await tx.query(`select exists (select 1 from app.release_outlines o where o.package_hash = a.package_hash and o.course_id = a.course_id) as outline
+          from app.assignments a where a.id = $1`, [params[1]])).rows[0];
+        if (!found) throw new Refusal(404, 'not_found');
+        const { rows } = await tx.query(`select * from app.report_module_progress($1) limit ${PAGE + 1} offset $2`, [params[1], offset]);
+        return { outline: found.outline, ...page(rows, offset) };
+      });
+      send(res, 200, result, cors);
+    },
+    assessment: async (req, res, { userId, tenantId, role, params, cors }) => {
+      onlyStaff(role);
+      const offset = offsetOf(req);
+      const result = await asRequest(userId, tenantId, async (tx) => {
+        if ((await tx.query('select 1 from app.assignments where id = $1', [params[1]])).rows.length === 0) throw new Refusal(404, 'not_found');
+        const { rows } = await tx.query(`select * from app.report_assessment($1) limit ${PAGE + 1} offset $2`, [params[1], offset]);
+        return page(rows, offset);
+      });
+      send(res, 200, result, cors);
+    },
+    syncHealth: async (req, res, { userId, tenantId, role, cors }) => {
+      onlyStaff(role);
+      const offset = offsetOf(req);
+      const rows = await rowsAs(userId, tenantId, `select membership_id, last_synced_at, events_7d, devices_7d, max_delay_seconds_7d::float8 as max_delay_seconds_7d
+        from app.report_sync_health() limit ${PAGE + 1} offset $1`, [offset]);
+      send(res, 200, page(rows, offset), cors);
     },
 
     async invite(req, res, { userId, tenantId, cors }) {
