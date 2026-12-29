@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- BASE-03.N02: record Chromium live-baseline attempt as blocked because the execution runner could not resolve the production host; no live QA pass is claimed.
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
