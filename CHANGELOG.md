@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Service worker kill switch (T1.13c): `tools/sw-kill.js` can be deployed as `sw.js` to remove the saved app files and unregister the worker; courses and progress are not touched. Steps in `docs/SERVICE-WORKER-ROLLBACK.md`. Nothing changes until someone deploys it.
 - API-03: invitations. An admin makes a single-use, expiring code (only its hash is stored, no email or name); a signed-in person redeems it to join the organisation, optionally in one class. Migration 0016, four HTTP routes. High tier: needs owner and security review. Nothing is deployed.
 - Partner report access (INT-05, third slice; database only, nothing runs it): migration `0015_partner_reports` lets a partner system account (role `integration`) read the four staff reports of its own tenant and nothing else. Four new `SECURITY DEFINER` functions; rollback in `0015.down`. High tier, not yet reviewed.
 - Task, template, media and reflection activities from a saved package can now be read and done on `#packages` (PKG-07a): steps and checklists to tick, a rubric, a transcript, an https link and a safe template download. Nothing is marked, run or stored, and no migration is needed. Rollback: revert the commit, including the script hash in `vercel.json`.
