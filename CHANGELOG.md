@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Offline notice (T1.13b): when the browser reports no connection, the header says so and screen readers are told. It uses the browser's own report, which can miss a network with no internet. No stored data changes. Rollback: revert the commit.
 - `docs/FINDINGS-STATUS.md` (BASE-04): where findings F-01 to F-20 stand on main, with the evidence for each. Documentation only; not a live-site or device retest.
 - Browser test for finding F-02: a module with no scored questions keeps the next one locked until it is marked as done. Test only.
 - Service worker kill switch (T1.13c): `tools/sw-kill.js` can be deployed as `sw.js` to remove the saved app files and unregister the worker; courses and progress are not touched. Steps in `docs/SERVICE-WORKER-ROLLBACK.md`. Nothing changes until someone deploys it.
