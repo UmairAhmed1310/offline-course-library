@@ -22,6 +22,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-env-registry/1` | Deployment configuration |
 | `olib-tenant-config/1` | Tenant configuration |
 | `olib-hosted-tenants/1` | Which host belongs to which tenant |
+| `olib-review/1` | Private log of the weekly productisation review |
 | `olib-tenant-history/1` | Private change history of a tenant configuration |
 | `olib-tenant-policy/1` | Tenant feature switches and course rules (not read by the app) |
 | `olib-ip-register/1` | Ownership register for custom work (not used by the app) |
