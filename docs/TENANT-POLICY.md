@@ -11,12 +11,14 @@ Files: `config/tenant/policy.schema.json`, `policy.example.json`, `tenant-policy
 | `course.modulesInOrder` | on or off | on |
 
 - Unknown settings are refused. Backup, restore, deletion and accessibility have no switch.
-- A missing, invalid or other tenant's policy gives the standard behaviour and an error. **So a broken file turns switched-off features back on.** The hookup must decide whether to keep the last good copy instead.
+- **A broken file keeps the last working settings.** A missing, invalid, other tenant's or older-revision file uses the last accepted one (the caller passes it in and stores it). With none, the standard behaviour applies.
+- To remove all settings on purpose, publish an empty policy with a higher revision. Deleting the file does not do it.
 - A switch hides a feature. It is **not** access control, and it must never delete saved data.
 
 ```js
 import { effectivePolicy } from './config/tenant/tenant-policy.mjs';
-const policy = effectivePolicy(JSON.parse(text), schema, tenantId);
+// lastGood: the file kept from the last time source was 'current'
+const policy = effectivePolicy(JSON.parse(text), schema, tenantId, lastGood);
 ```
 
 ## Still to do

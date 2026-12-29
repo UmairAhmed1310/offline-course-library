@@ -1,0 +1,4 @@
+certification_id,course_id,name,category,hours,field_id,field_confidence,modules,templated_modules,mode,status
+CERT-001,cert-python-programming,Certificate in Python Programming,Computing and Digital Skills,60,software-computing,rule,3,3,standard,todo
+CERT-002,cert-data-analytics,Certificate in Data Analytics,Computing and Digital Skills,60,data-analytics,rule,3,3,standard,todo
+CERT-003,cert-hotel-and-front-office-operations,Certificate in Hotel and Front Office Operations,"Services, Hospitality and Applied Skills",40,tourism,rule,3,3,standard,todo

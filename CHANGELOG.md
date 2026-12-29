@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Weekly productisation review (CFG-10, proposed): `docs/PRODUCTISATION-REVIEW.md` and `tools/review-check.mjs` for a private request log.
+- Integration adapter framework (CFG-06, proposed, no real connector): `config/integrations/adapter.mjs` and `docs/INTEGRATION-ADAPTERS.md`.
+- Tenant policy keeps the last working settings when a new file is missing, broken, foreign or older (CFG-03b; the app still does not read the policy).
+- Tests (PKG-20e): the generator skill's category and roadmap output, made from its made-up test workbook, is now imported by the app's importer in CI. No app change. Rollback: remove the test and `test/fixtures/catalog/`.
 - Empty screens (T2.8): History and Achievements with nothing to show say how to fill them and have one button to get there. No stored data changes. Rollback: revert the commit.
 - Lesson reading aids (T2.5, first part): each section shows an estimated reading time (200 words a minute) and has Previous and Next buttons; locked sections are not offered. No change to how course text is rendered and no stored data. Rollback: revert the commit.
 - Offline notice (T1.13b): when the browser reports no connection, the header says so and screen readers are told. It uses the browser's own report, which can miss a network with no internet. No stored data changes. Rollback: revert the commit.

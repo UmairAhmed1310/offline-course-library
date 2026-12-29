@@ -11,15 +11,29 @@ export function standardPolicy(schema) {
   return fields(schema);
 }
 
-/**
- * The policy to apply for one tenant. A missing, invalid or other tenant's file changes nothing:
- * the result is the standard behaviour, with ok: false and the reason in errors.
- */
-export function effectivePolicy(policy, schema, tenantId) {
+// One checked policy of this tenant, or the reasons it cannot be used.
+function read(policy, schema, tenantId) {
   const r = resolve(policy, schema);
   const errors = r.ok && r.config.tenantId !== tenantId
     ? [{ path: '$.tenantId', code: 'wrong_tenant', message: 'belongs to another tenant' }] : r.errors;
-  if (errors.length) return { ok: false, errors, revision: null, ...standardPolicy(schema) };
+  if (errors.length) return { errors };
   const { features, course, revision } = r.config;
-  return { ok: true, errors, revision, features, course };
+  return { errors, revision, features, course };
+}
+
+/**
+ * The policy to apply for one tenant. lastGood is the last FILE that was accepted (as published), if any.
+ * A missing, invalid, foreign or older file keeps the last good one. With no usable last good file the
+ * result is the standard behaviour. source says which was used: 'current', 'last-good' or 'standard';
+ * ok is true only for 'current'.
+ */
+export function effectivePolicy(policy, schema, tenantId, lastGood) {
+  const now = read(policy, schema, tenantId);
+  const before = lastGood === undefined ? null : read(lastGood, schema, tenantId);
+  const usable = before && !before.errors.length ? before : null;
+  const stale = !now.errors.length && usable && now.revision < usable.revision;
+  if (!now.errors.length && !stale) return { ok: true, source: 'current', ...now };
+  const errors = stale ? [{ path: '$.revision', code: 'older_revision', message: 'is older than the last accepted one' }] : now.errors;
+  if (usable) return { ...usable, ok: false, source: 'last-good', errors };
+  return { ok: false, source: 'standard', errors, revision: null, ...standardPolicy(schema) };
 }
