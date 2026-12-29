@@ -2332,9 +2332,17 @@ function continueHTML(){
 function modFoot(c,s,cp){
   const p=pool(c,s),r=cp.rec[s.id],m=mods(c),nx=m[m.indexOf(s)+1],ok=recOK(c,s)||!S.cfg.lock;
   return'<hr>'+(p.length?`<p>${r?`Best recap score: <b>${r.best}%</b> ${'★'.repeat(stars(r.best))} · `:''}<button class='pri' data-a='recap' data-id='${esc(s.id)}' data-help='recap'>Take the recap test (${Math.min(p.length,10)} questions)</button></p>`:`<p><button data-a='done' data-id='${esc(s.id)}'>${cp.done[s.id]?'Mark as not done':'Mark as done'}</button></p>`)+(ok&&nx?`<p><button class='pri' data-a='sec' data-id='${esc(nx.id)}'>Next module →</button></p>`:p.length?`<p class='mut'>The next module opens when you score 80% or more on this recap test.</p>`:`<p class='mut'>Mark this module as done to unlock the next one.</p>`)}
+// T2.5a: an estimate at 200 words a minute; Previous and Next between sections.
+const readMins=t=>{const n=(String(t).match(/[\p{L}\p{N}]+/gu)||[]).length;return n?Math.ceil(n/200):0};
+function secSteps(c,s){
+  const i=c.secs.indexOf(s),a=c.secs[i-1],b=c.secs[i+1],
+    btn=(x,label,word)=>x&&unl(c,x)?`<button data-a='sec' data-id='${esc(x.id)}' aria-label='${word} section: ${esc(x.title)}'>${label}</button>`:'',
+    // a module followed by a module already has "Next module" from modFoot
+    h=btn(a,'← Previous','Previous')+(s.kind==='module'&&b&&b.kind==='module'?'':btn(b,'Next →','Next'));
+  return h?`<div class='row steps'>${h}</div>`:''}
 function readNew(c){
   const f=V.f,cp=CP(c.id),ss=c.secs,s=cur(c);V.tot=ss.filter(x=>unl(c,x)).reduce((a,x)=>a+cnt(x,f),0);
-  const body=unl(c,s)?readBtn(c)+`<div id='mdc'><h2>${esc(s.title)}</h2>${md(lessonOf(s).md)}</div>`+lessonFoot(c,s)+(s.kind==='module'?modFoot(c,s,cp):''):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
+  const mins=readMins(lessonOf(s).md),body=unl(c,s)?(mins?`<p class='mut rt'>About ${mins} min read</p>`:'')+readBtn(c)+`<div id='mdc'><h2>${esc(s.title)}</h2>${md(lessonOf(s).md)}</div>`+lessonFoot(c,s)+(s.kind==='module'?modFoot(c,s,cp):'')+secSteps(c,s):`<p class='toast w'>🔒 This module is locked. Pass the recap test of the previous module with 80% or more to open it.</p>`;
   return`<div class='row'><input id='f' placeholder='Find in this course' aria-label='Find in this course' value='${esc(f)}'><button data-a='fp' aria-label='Previous match'>▲</button><button data-a='fn' aria-label='Next match'>▼</button><span class='mut' id='fc'></span></div><div class='split'><nav>${ss.map(x=>`<button class='nav${x===s?' on':''}${unl(c,x)?'':' lk'}' data-a='sec' data-id='${esc(x.id)}'>${unl(c,x)?(cp.done[x.id]?'✔ ':''):'🔒 '}${esc(x.title)}${f&&unl(c,x)&&cnt(x,f)?`<span class='cnt'>${cnt(x,f)}</span>`:''}</button>`).join('')}</nav><article>${body}</article></div>`}
 // T1.5: typing in "Find in this course" updates only the nav, the article and the counter, after a short pause.
 // The find row, the input element, the caret and the page scroll are left alone.
