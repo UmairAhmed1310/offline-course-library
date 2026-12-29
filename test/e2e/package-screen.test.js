@@ -337,3 +337,27 @@ test.describe('Python exercise', () => {
     expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id))).toEqual([]);
   });
 });
+
+// PKG-08
+test.describe('resources of a saved package', () => {
+  test('lists them with safe links, returns to the list, fits 320 px and passes axe', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    const card = page.locator('#app [data-a="pkres"]');
+    await expect(card).toContainText('(3)');
+    await card.click();
+    await expect(page.getByRole('heading', { name: /: resources$/ })).toBeFocused();
+    await expect(page.locator('#app .res')).toHaveCount(3);
+    const link = page.getByRole('link', { name: /How phishing works/ });
+    await expect(link).toHaveAttribute('href', 'https://example.org/phishing-video');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+    expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id))).toEqual([]);
+    await page.getByRole('button', { name: 'Back to the activity list' }).click();
+    await expect(card).toBeVisible();
+    await page.getByRole('button', { name: 'Back to packages' }).click();
+    await expect(page.getByRole('heading', { name: 'Course packages' })).toBeFocused();
+  });
+});

@@ -52,7 +52,7 @@ fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;margin:.8rem
 legend{font-weight:600;padding:0 .3rem;max-width:100%}
 label{display:block;padding:.3rem 0}
 .ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}
-.qz-flow li{margin:4px 0;overflow-wrap:anywhere}button[data-a="pksim"]:disabled{opacity:.5}.simframe{width:100%;height:420px;border:2px dashed var(--line);border-radius:8px;background:#fff}.qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.qz-pic{position:relative;line-height:0}.qz-pic img{width:100%;height:auto}.qz-mark{position:absolute;transform:translate(-50%,-50%);min-width:1.5rem;height:1.5rem;border-radius:1rem;background:var(--ac);color:var(--bg);font:700 .85rem/1.5rem sans-serif;text-align:center}.qz-dl{display:inline-block;padding:.7rem 0}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
+.qz-flow li{margin:4px 0;overflow-wrap:anywhere}button[data-a="pksim"]:disabled{opacity:.5}.simframe{width:100%;height:420px;border:2px dashed var(--line);border-radius:8px;background:#fff}.res{overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:1rem}.qz-chart{overflow-x:auto}.qz-chart table{display:table;margin:0;width:100%;border-collapse:collapse}.qz-chart caption{font-weight:600;text-align:left}.qz-chart th,.qz-chart td{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}.qz-bar{display:block;height:.6rem;background:var(--ac);border-radius:3px;margin-top:.2rem}.qz-pic{position:relative;line-height:0}.qz-pic img{width:100%;height:auto}.qz-mark{position:absolute;transform:translate(-50%,-50%);min-width:1.5rem;height:1.5rem;border-radius:1rem;background:var(--ac);color:var(--bg);font:700 .85rem/1.5rem sans-serif;text-align:center}.qz-dl{display:inline-block;padding:.7rem 0}.act-body select{min-height:44px;width:100%;max-width:100%}.qz-o{display:flex;gap:.6rem;align-items:center;min-height:44px}.qz-o input{flex:none;min-height:0;width:1.2rem;height:1.2rem}.act-body fieldset input[type=text],.act-body textarea{max-width:100%}.act-body textarea{width:100%}.act-body fieldset{margin:.6rem 0;min-width:0}
 .hero{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0}.xp{font-weight:700}.path{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem}.pill{min-width:2.2rem;text-align:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.85rem;background:var(--bg)}.pill.d{background:var(--ok-bg);color:#fff;border-color:var(--ok-bg)}.pill.c{border-color:var(--ac);color:var(--ac);font-weight:700}.toast{background:var(--ok-bg);color:#fff;border-radius:8px;padding:.6rem .9rem;margin:.5rem 0;font-weight:600}.toast.w{background:var(--wn);color:var(--bg)}.toast button{color:var(--fg)}mark{background:#ffd54a;color:#000;border-radius:2px}mark.cur{background:#ff9d2e;outline:2px solid var(--ac)}.nav.lk{opacity:.65}.cnt{float:right;color:var(--mut);font-size:.8rem}details.card{background:var(--card);border:1px solid var(--line);border-radius:6px}summary{cursor:pointer;min-height:44px;padding:.2rem 0}
 .info{min-width:44px;padding:0;font-size:1.25rem;line-height:1}.iw{display:flex;align-items:center;gap:.3rem;max-width:100%}.iw>:not(.info){min-width:0}#pv{display:none}@media print{body.pr>:not(#pv){display:none!important}body.pr #pv{display:block}}
 @media(max-width:720px){.split{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto}.nav{white-space:nowrap}}
@@ -1969,6 +1969,38 @@ function qzSimBody(a){ // inside actFrame, instead of the text version: a start 
   return'<p class="mut">This is a simulation from the package. Starting it runs code written by whoever made the package, in a closed box. Do not type personal information into it. It is practice only: nothing is saved.</p>'
     +'<div class="row"><button class="pri" data-a="pksim">Start the simulation</button></div><p id="simmsg" role="status"></p><div id="simbox"></div>'
     +(text?'<details class="act-hints"><summary>Text version</summary><p>'+esc(text)+'</p></details>':'')}
+/* ---- PKG-08: the package's list of further reading and watching (resources.json, CONTRACTS section 6). Pure.
+   Every claim in it (checked, free, usable offline, licence) is the package's own; the app checks none of them. ---- */
+const RES_KINDS={textbook:'Textbook',video:'Video',course:'Course',article:'Article',tool:'Tool',standard:'Standard',dataset:'Dataset'};
+function pkResources(entries){ // usable entries only; one without a title is left out
+  const file=n=>{const e=Array.isArray(entries)?entries.find(x=>x&&x.path===n&&x.data):null;return e?new TextDecoder().decode(e.data):''};
+  let list;try{list=JSON.parse(file('resources.json'))}catch(x){return[]}
+  const names=new Map();file('course.md').replace(/^\| (mod-[a-z0-9-]+) \| module \| (Module \d+) \|.*\| ([^|\n]*) \|\s*$/gm,(m,id,num,title)=>{const t=actClean(title,ACT_MAX.text);names.set(id,t?num+': '+t:num);return m});
+  const R=[];
+  for(const r of actList(list)){
+    const C=k=>actClean(qzOwn(r,k),ACT_MAX.text),title=C('title');if(!title)continue;
+    const year=qzOwn(r,'year'),status=qzOwn(r,'status'),on=C('checked_on');
+    R.push({title,kind:qzOwn(RES_KINDS,qzOwn(r,'kind'))||'Resource',creator:C('creator'),why:C('why'),
+      about:[C('edition')&&C('edition')+' edition',Number.isInteger(year)&&year>0&&year<10000?String(year):'',C('isbn')&&'ISBN '+C('isbn')].filter(Boolean).join(', '),
+      modules:actList(qzOwn(r,'maps_to')).map(id=>names.get(id)).filter(Boolean),
+      free:qzOwn(r,'free')===true?'Free':qzOwn(r,'free')===false?'Not free':'Cost not stated',
+      licence:C('licence_note'),
+      offline:qzOwn(r,'offline')===true,
+      status:status==='verified'||status==='unreachable'?status:'unverified',
+      on:/^\d{4}-\d{2}-\d{2}$/.test(on)?on:'',
+      link:qzLink(qzOwn(r,'url'))})}
+  return R}
+function qzResources(list){
+  const P=(t,c)=>'<p'+(c?' class="'+c+'"':'')+'>'+t+'</p>';
+  return P('This list comes from the package. The app has not checked any of it.','mut')+list.map(r=>'<section class="res"><h3>'+esc(r.title)+'</h3>'
+    +P(esc([r.kind,r.creator,r.about].filter(Boolean).join(' \u00b7 ')),'mut')
+    +(r.why?P(esc(r.why)):'')
+    +(r.modules.length?P('<b>For:</b> '+esc(r.modules.join('; '))):'')
+    +P(esc(r.free+'. Licence: '+(r.licence||'not stated')+'.'))
+    +P(esc(r.status==='verified'?'The package says this was checked'+(r.on?' on '+r.on:'')+'.':r.status==='unreachable'?'The package says this link could not be reached.':'The package says this has not been checked.'),r.status==='verified'?'':'wn')
+    +P(r.offline?'The package says this can be used without internet. This app has not saved a copy.':'Online only.')
+    +(r.link?P('<a href="'+esc(r.link.href)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc('Open on '+r.link.host+': '+r.title)+'">Open on '+esc(r.link.host)+'</a> (needs internet)'):P('No usable web link.','mut'))
+    +'</section>').join('')}
 function pkActivities(entries){ // the activity files of a stored package, in path order. A file that cannot be read is left out, not guessed
  const R=[];
  for(const e of Array.isArray(entries)?entries:[]){
@@ -2680,7 +2712,8 @@ const pkProblems=a=>`<ul>${a.slice(0,20).map(e=>`<li>${esc(e.msg)}${e.path?' <sp
 // PKG-06a: a saved package opened for practice. V.pkv = {title,ver,acts,i (index or null),resp,res}. Answers live only here: nothing is stored.
 function pkViewHTML(){
   const w=V.pkv,a=w.i===null?null:w.acts[w.i];
-  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':x.pkSim?'Simulation (practice)':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
+  if(w.showRes)return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}: resources</h2>`+qzResources(w.refs);
+  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':x.pkSim?'Simulation (practice)':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>')+(w.refs&&w.refs.length?`<div class="row"><button data-a="pkres">Resources to read or watch (${w.refs.length})</button></div>`:'');
   const quiz=qzPlay(a);
   return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2>`+actFrame(a,{level:3,body:quiz?qzBody(a,w.resp,w.res):a.pkSim?qzSimBody(a):qzView(a)})+(quiz?(w.res?`<p class="hero" id="qzsum" tabindex="-1">${esc(qzSummary(a,w.res))}</p><div class="row"><button data-a="pkretry">Try again</button></div>`:`<div class="row"><button class="pri" data-a="pkcheck">Check answers</button></div>`):'')}
 function qzRead(){ // what is on the screen now
@@ -2744,7 +2777,8 @@ async function pkClick(a,id){ // not "pkAct": the validator in CORE has that nam
   if(V.pkbusy)return;
   if(a==='pkcancel'){V.pk=null;V.pkrm=null;V.pkmsg=null;render();return}
   if(a==='pkrm'){V.pkrm=+id;V.pkmsg=null;render();return}
-  if(a==='pkback'){if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else if(V.pkv&&V.pkv.from){pkToLesson(V.pkv.from);return}else V.pkv=null;render();pkTop();return}
+  if(a==='pkres'){if(!V.pkv)return;V.pkv.showRes=true;render();pkTop();return}
+  if(a==='pkback'){if(V.pkv&&V.pkv.showRes){V.pkv.showRes=false}else if(V.pkv&&V.pkv.i!==null){V.pkv.i=null}else if(V.pkv&&V.pkv.from){pkToLesson(V.pkv.from);return}else V.pkv=null;render();pkTop();return}
   if(a==='pklesson'){await pkLesson(id);return}
   if(a==='pkstudy'){await pkStudy();const h=$('#study');if(h)h.focus();return}
   if(a==='pkact'){if(!V.pkv)return;V.pkv.i=+id;V.pkv.resp={};V.pkv.res=null;render();pkTop();return}
@@ -2761,7 +2795,7 @@ async function pkClick(a,id){ // not "pkAct": the validator in CORE has that nam
     else if(a==='pkview'&&r){const x=await pkS().get(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       if(V.n!=='pkg')return; // the learner left while it was being read
-      V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
+      V.pk=null;V.pkv={title:r.title,ver:r.ver,acts:pkActivities(x.entries),refs:pkResources(x.entries),i:null,resp:{},res:null};V.pkbusy=false;render();pkTop();return}
     else if(a==='pklib'&&r){const x=await pkS().get(r.cid,r.ver);
       if(!x.ok){pkDone(false,pkWhy(x.code));return}
       const text=pkCourseText(x.entries);if(text===null){pkDone(false,pkWhy('CORRUPT'));return}
