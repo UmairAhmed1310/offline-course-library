@@ -2821,7 +2821,7 @@ async function pkLesson(sid){
     if(!hit){fail(bad||'The activities come with this course’s package, which is not saved on this device.');return}
     const by=new Map(pkActivities(hit.entries).map(a=>[a.id,a])),acts=ids.map(i=>by.get(i)).filter(Boolean);
     if(!acts.length){fail('The saved package has none of the activities this lesson names.');return}
-    V.n='pkg';V.pk=null;V.pkmsg=null;V.pkrm=null;V.pkv={title:hit.r.title,ver:hit.r.ver,acts,i:null,resp:{},res:null,from:{cid:c.id,sid},differs:!hit.same};render();pkTop();
+    V.n='pkg';V.pk=null;V.pkmsg=null;V.pkrm=null;V.pkv={title:hit.r.title,ver:hit.r.ver,acts,refs:pkResources(hit.entries),i:null,resp:{},res:null,from:{cid:c.id,sid},differs:!hit.same};render();pkTop();
   }catch(e){if(here())fail(pkWhy('FAILED'))}
   finally{V.pkbusy=false}}
 async function pkStudy(){
