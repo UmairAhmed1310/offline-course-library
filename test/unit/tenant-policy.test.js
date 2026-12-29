@@ -15,7 +15,7 @@ const refused = (p, t) => { const r = run(p, t); assert.equal(r.ok, false); asse
 describe('CFG-03: tenant policy', () => {
   it('the standard is today\'s behaviour, and an empty policy gives it', () => {
     assert.deepEqual(standardPolicy(schema), STANDARD);
-    assert.deepEqual(run(make()), { ok: true, errors: [], revision: 1, ...STANDARD });
+    assert.deepEqual(run(make()), { ok: true, source: 'current', errors: [], revision: 1, ...STANDARD });
   });
   it('changes only what is set, without changing the input', () => {
     const before = structuredClone(example), r = run(example);
@@ -43,5 +43,35 @@ describe('CFG-03: tenant policy', () => {
     run(make()).features.flashcards = false;
     assert.equal(run(make()).features.flashcards, true);
     assert.equal(standardPolicy(schema).features.flashcards, true);
+  });
+});
+
+describe('CFG-03b: the last working policy is kept', () => {
+  const good = make({ revision: 3, features: { flashcards: false } });
+  const keep = (p, last = good) => effectivePolicy(p, schema, 'example-centre', last);
+  it('a broken, missing, foreign or older file keeps it', () => {
+    for (const [p, code] of [[null, 'type'], [make({ revision: 4, extra: 1 }), 'unknown_field'], [make({ revision: 4, tenantId: 'other-tenant' }), 'wrong_tenant'], [make({ revision: 2 }), 'older_revision']]) {
+      const r = keep(p);
+      assert.equal(r.source, 'last-good', code);
+      assert.equal(r.ok, false);
+      assert.equal(r.revision, 3);
+      assert.equal(r.features.flashcards, false);
+      assert.ok(r.errors.some(e => e.code === code), code);
+    }
+  });
+  it('a good file of the same or a newer revision replaces it', () => {
+    for (const revision of [3, 4]) {
+      const r = keep(make({ revision }));
+      assert.equal(r.source, 'current');
+      assert.equal(r.features.flashcards, true);
+    }
+  });
+  it('an unusable last file is ignored', () => {
+    for (const last of [null, {}, make({ tenantId: 'other-tenant', features: { flashcards: false } })]) {
+      const r = keep(null, last);
+      assert.equal(r.source, 'standard');
+      assert.equal(r.features.flashcards, true);
+    }
+    assert.equal(keep(make(), { broken: true }).source, 'current');
   });
 });
