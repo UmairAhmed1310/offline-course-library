@@ -1,17 +1,21 @@
-# HTTP layer: sync and export (API-07, API-11)
+# HTTP layer: sync, export and invitations (API-07, API-11, API-03)
 
-`app.js` puts two routes in front of the database functions; `start.js` runs it. **Nothing is deployed, and it has not been run against a real sign-in provider or hosted database.** The tests run it over a local socket with PGlite or a throwaway PostgreSQL behind it.
+`app.js` puts these routes in front of the database functions; `start.js` runs it. **Nothing is deployed, and it has not been run against a real sign-in provider or hosted database.** The tests run it over a local socket with PGlite or a throwaway PostgreSQL behind it.
 
 | Route | Who | Answer |
 |---|---|---|
 | `POST /v1/tenants/{tenantId}/events/batches` | a member (not `integration`) | 200 with one result per event; see `app.ingest_events` |
 | `GET /v1/tenants/{tenantId}/export` | `org_owner`, `org_admin` | the export as JSON Lines; format in `backend/db/README.md` |
+| `POST /v1/tenants/{tenantId}/invitations` | `org_owner`, `org_admin` | body `{"role", "group_id"?, "expires_in_hours"?}`; 201 with `code`, shown only this once |
+| `GET /v1/tenants/{tenantId}/invitations` | `org_owner`, `org_admin` | 1000 at most, open ones first, then newest; without codes |
+| `POST /v1/tenants/{tenantId}/invitations/{id}/revoke` | `org_owner`, `org_admin` | 200; 404 if used or not there |
+| `POST /v1/invitations/redeem` | anyone with a verified token | body `{"code"}`; 200 with `tenant_id` and `role`; 404 `invalid_code`; 409 `already_member` |
 
-Errors are `{"error": "<code>"}`: 400, 401, 403, 404, 405, 413, 415, 429 (with `Retry-After`), 500, 503.
+Errors are `{"error": "<code>"}`: 400, 401, 403, 404, 405, 409, 413, 415, 429 (with `Retry-After`), 500, 503.
 
 ## Order of checks
 
-1. Verify the token and look up the user. Users are never created here. Only **failures** count against the network address (`address_signin`), so a class behind one address is not slowed by normal use.
+1. Verify the token and look up the user. A user row is made only by redeeming a valid invitation (limits: `identity_invite`, 10 attempts per 15 minutes per signed-in identity; `address_invite`, 100 refused codes per 15 minutes per address). Only **failures** count against the network address (`address_signin`), so a class behind one address is not slowed by normal use.
 2. `user_request` limit (240 a minute, migration 0014), so refused requests are counted too. Then `app.begin_request` with the user id from the token. A tenant the user does not belong to is refused before any of its allowance is used.
 3. Member limit (`member_sync` or `member_request`), then `tenant_request`. A limiter error refuses the request (503).
 4. Export only: role check, one export per tenant and two per process at a time (503), then `tenant_export` (5 per hour per tenant, not measured).
@@ -56,7 +60,7 @@ Tests on a real PostgreSQL 16: `npm run test:postgres` (throwaway cluster, synth
 - Each request from an address that keeps failing sign-in still costs a signature check and a database write. Put a per-address limit in the proxy in front.
 - There is no expiring download link (threat DL-1): the file comes directly from an authenticated request.
 - A valid token works until it expires, at most one hour.
-- No other route yet: assignments, reports, sign-in and erasure have none.
+- No other route yet: assignments, reports, sign-in, erasure, and listing or changing members and classes have none. The class id for an invitation has to come from the database.
 - The draft contract in `docs/api/openapi.json` (INT-05) does not list the export route.
 
 Rollback: stop the server, then `0014.down`. Without the server, nothing calls this code.

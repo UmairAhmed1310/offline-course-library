@@ -29,7 +29,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-host-api/1` | Host interface an extension declares it needs (name only; not defined or built) |
 | `olib-brand/1` | Public brand file of a hosted tenant |
 | `olib-brand/2` | Same, with logo and attribution |
-| Database migrations 0001 to 0015 | Backend tables (not deployed) |
+| Database migrations 0001 to 0016 | Backend tables (not deployed) |
 
 What the app does with course contracts is in `docs/CONTRACTS.md` section 14.
 

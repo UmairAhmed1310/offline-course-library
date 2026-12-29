@@ -4,10 +4,14 @@
 // No email address or name is stored.
 import { AuthError } from './jwt.js';
 
-export async function resolveUser(run, claims, { allowedIssuers, createIfMissing = true } = {}) {
+export function checkClaims(claims, allowedIssuers) {
   if (!Array.isArray(allowedIssuers) || !allowedIssuers.includes(claims?.iss)) throw new AuthError('issuer_not_allowed');
   // The provider says the address is not verified: do not let this identity in.
   if (claims.email_verified === false) throw new AuthError('email_not_verified');
+}
+
+export async function resolveUser(run, claims, { allowedIssuers, createIfMissing = true } = {}) {
+  checkClaims(claims, allowedIssuers);
   const rows = await run('select id, status from app.users where auth_issuer = $1 and auth_subject = $2', [claims.iss, claims.sub]);
   let user = rows[0];
   if (!user && createIfMissing) {

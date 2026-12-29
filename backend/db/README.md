@@ -24,6 +24,7 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0009_erasure_guard.up.sql` / `.down.sql` | (API-11 fix) Only the erasure role can mark a member erased; `app.erase_member` finishes rows that were only marked |
 | `migrations/0008_limits.up.sql` / `.down.sql` | (API-10, first part) Rate limits, job records, usage snapshot; see "Limits, job records and alerts" |
 | `migrations/0014_server_limits.up.sql` / `.down.sql` | (API-10) Two rate limits the HTTP server needs |
+| `migrations/0016_invitations.up.sql` / `.down.sql` | (API-03) Single-use invitation codes, `app.create_invitation`, `app.redeem_invitation`, role `app_inviter`. Rollback destroys invitations; members made by them stay |
 | `../server/` | HTTP routes for sync and export (not deployed) |
 | `../limits/` | Server helpers for API-10 |
 | `migrations/0010_kept_progress.up.sql` / `.down.sql` | (API-08 / API-11) Completion survives the retention purge |
@@ -260,3 +261,16 @@ A partner's server, signed in as an `integration` member, asks for a code for on
 - **Limits:** the code is a bearer secret, so whoever holds it first can use it. Redemption does not check which site is framing the app: the stored `parent_origin` is for the server to use in `frame-ancestors` (INT-02). Issued and redeemed codes are not written to the audit log. No per-learner limit on outstanding codes. Expired rows are cleared only when the same tenant issues again. Tested on PGlite only, not a real Postgres.
 - **Review (high tier):** two new `SECURITY DEFINER` functions and one erasure trigger.
 - **Backup and rollback:** nothing to back up (codes live for minutes). `0013...down.sql` removes it all. Roll 0013 back before 0002.
+
+## Invitations (API-03)
+
+`app.invitations` is how a signed-in person gets into a tenant. No email address or name is stored.
+
+- An admin makes a code (`app.create_invitation`, 1 hour to 14 days, 3 days by default, at most 500 open per tenant). Only the SHA-256 of the code is stored. Only an owner can invite an admin; nobody can invite an owner or an integration.
+- `app.redeem_invitation(issuer, subject, code_hash)` is run as `app_identity` with values from a **verified** token. It is `SECURITY DEFINER`, owned by `app_inviter`, which can add a person, a membership and a class link and nothing else.
+- A code works once. It stops working when it expires or is revoked, when its creator's role or status changes in any way (for good), when the creator is disabled, or when the tenant or class is no longer active. All of these give the same error.
+- It never changes an existing membership: a suspended or removed person gets `already_member`. So does a person erased in this tenant who is still a member elsewhere: they cannot rejoin by code.
+- Deleting a class by direct SQL while its code is being redeemed can deadlock; the database aborts one of the two, and repeating works.
+- **Limit:** whoever holds the code can use it. The admin should give it to the person directly and can see which membership used it.
+- Used and expired rows are kept (ids only). They are not in the tenant export; the audit log, which is, records each one made, revoked and used.
+
