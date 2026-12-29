@@ -322,3 +322,7 @@ Answered with lists and choices. memory-match is practised as matching partners,
 - App to simulation, after its `ready`: `{type:"olib-sim",event:"init",params:{id:default},locale:"en",reduceMotion}`. Only parameter defaults inside their own range are sent. `locale` is always `en` for now.
 - Simulation to app: `ready`; `progress` with `value` 0 to 1; `result` with `score`, `max` (above 0) and `passed`. **A message with any other field, or a value out of range, is ignored.** A result is shown as reported by the simulation and is not stored.
 - The sandbox page's file name carries the first 12 characters of its SHA-256. Changing the page means renaming it and `SIM_PAGE` in `index.html`; a test checks both.
+
+## Reading a Python exercise (PKG-07e, ADR-0006)
+
+- `type: "code"` with `data.language: "python"` shows `data.starter` (at most 20,000 characters) and each `data.tests[].description`. It never shows `solution` or `tests[].assertion`, and runs nothing. Any other language shows the text version.

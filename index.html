@@ -1820,8 +1820,22 @@ const QZ_VIEW=['task','template','media','reflection'];
 function qzLink(v){ // an https address without a user name, password, spaces or control characters; else null
  if(typeof v!=='string'||v.length>500||!/^https:\/\/[^\/\\?#@\s\u0000-\u001f\u007f-\u009f]+([\/?#][^\s\u0000-\u001f\u007f-\u009f]*)?$/i.test(v)||/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(v))return null;
  return{href:v,host:v.slice(8).split(/[\/?#]/)[0]}}
+/* PKG-07e: a Python exercise is shown to read, never run (ADR-0006). The reference solution and the check lines are not shown. */
+const CODE_MAX=20000;
+function qzSource(v){ // program text: line breaks, tabs and spaces kept; other control and direction characters out; length capped
+  if(typeof v!=='string')return'';
+  const s=v.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
+  return s.length>CODE_MAX?s.slice(0,CODE_MAX)+'\n… (cut short here)':s}
+function qzCode(a){
+  const d=qzOwn(a,'data');if(qzOwn(d,'language')!=='python')return'';
+  const start=qzSource(qzOwn(d,'starter')),cases=actList(qzOwn(d,'tests')).map(t=>actClean(qzOwn(t,'description'),ACT_MAX.text)).filter(Boolean);
+  if(!start.trim()&&!cases.length)return'';
+  return'<p class="mut">This app does not run Python. Write your answer in your own editor and check it yourself. Nothing is marked or saved.</p>'
+    +(start.trim()?'<p><b>Starting code:</b></p><pre tabindex="0" role="region" aria-label="Starting code"><code>'+esc(start)+'</code></pre>':'')
+    +(cases.length?'<p><b>Cases to check:</b></p><ul>'+cases.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>':'')}
 function qzView(a){
- const t=a&&a.type;if(QZ_VIEW.indexOf(t)<0)return'';
+ const t=a&&a.type;if(t==='code')return qzCode(a);
+  if(QZ_VIEW.indexOf(t)<0)return'';
  const d=qzOwn(a,'data'),C=(v,n)=>actClean(v,n||ACT_MAX.text);
  const list=v=>actList(v).map(x=>C(x)).filter(Boolean);
  const para=(label,v)=>{const s=C(v,ACT_MAX.out);return s?'<p>'+(label?'<b>'+label+':</b> ':'')+esc(s)+'</p>':''};
@@ -2666,7 +2680,7 @@ const pkProblems=a=>`<ul>${a.slice(0,20).map(e=>`<li>${esc(e.msg)}${e.path?' <sp
 // PKG-06a: a saved package opened for practice. V.pkv = {title,ver,acts,i (index or null),resp,res}. Answers live only here: nothing is stored.
 function pkViewHTML(){
   const w=V.pkv,a=w.i===null?null:w.acts[w.i];
-  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
+  if(!a)return`<div class="row"><button data-a="pkback">${w.from?'Back to the lesson':'Back to packages'}</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2><p class="hero">Practice only. Your answers are not saved and nothing counts towards progress. The content is not reviewed by this app.</p>`+(w.differs?`<p class="wn">These come from version ${esc(w.ver)} of the package, whose lesson text differs from yours.</p>`:'')+(w.acts.length?w.acts.map((x,n)=>`<button class="card" data-a="pkact" data-id="${n}"><b>${esc(actClean(x.title,ACT_MAX.text)||'Activity')}</b><span class="mut">${qzPlay(x)?x.type==='quiz'?'Quiz':'Exercise':x.pkSim?'Simulation (practice)':qzView(x)?'Read and do (not marked)':'Text version only for now'}</span></button>`).join(''):'<p class="mut">This package has no activities that can be read.</p>');
   const quiz=qzPlay(a);
   return`<div class="row"><button data-a="pkback">Back to the activity list</button></div><h2 data-vh tabindex="-1">${esc(w.title)}</h2>`+actFrame(a,{level:3,body:quiz?qzBody(a,w.resp,w.res):a.pkSim?qzSimBody(a):qzView(a)})+(quiz?(w.res?`<p class="hero" id="qzsum" tabindex="-1">${esc(qzSummary(a,w.res))}</p><div class="row"><button data-a="pkretry">Try again</button></div>`:`<div class="row"><button class="pri" data-a="pkcheck">Check answers</button></div>`):'')}
 function qzRead(){ // what is on the screen now

@@ -1,6 +1,6 @@
 # ADR-0006: running code exercises and simulations (PKG-07c)
 
-Status: **design accepted** (approval passed on by the owner, 2026-12-28, including all three recommendations). Built so far: steps 1 and 2 (PKG-07d), not yet reviewed as built. Steps 3 and 4 are not built.
+Status: **design accepted** (approval passed on by the owner, 2026-12-28, including all three recommendations). Built so far: steps 1 and 2 (PKG-07d), not yet reviewed as built. Step 4 (Python read view) is built (PKG-07e). Step 3 (JavaScript exercises) is not built.
 Date: 2026-12-28.
 
 ## Context

@@ -231,6 +231,9 @@ test.describe('quiz practice from a saved package (PKG-06a)', () => {
     await open(page); await save(page);
     await page.getByRole('button', { name: /^Open / }).click();
     await expect(page.locator('#app .card')).toHaveCount(18);
+    await expect(page.locator('#app .card', { hasText: 'Simulation (practice)' })).toContainText('Set the lockout');
+    await expect(page.locator('#app .card', { hasText: 'Text version only' })).toHaveCount(0); // every golden activity has a screen now
+    await page.evaluate(() => { V.pkv.acts[0].data = null; render(); });
     await page.locator('#app .card', { hasText: 'Text version only' }).first().click();
     await expect(page.locator('.act-fallback')).toContainText('cannot be shown here yet');
     await page.getByRole('button', { name: 'Back to the activity list' }).click();
@@ -314,5 +317,23 @@ test.describe('games (PKG-07b)', () => {
     }
     expect(played).toBe(3);
     expect(errors).toEqual([]);
+  });
+});
+
+// PKG-07e
+test.describe('Python exercise', () => {
+  test('can be read, shows no answer, offers no way to run it, and passes axe at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page); await save(page);
+    await page.getByRole('button', { name: /^Open / }).click();
+    await page.locator('[data-a="pkact"]', { hasText: 'Write the loss function' }).click();
+    const app = page.locator('#app');
+    await expect(app.locator('pre')).toHaveText('def ale(sle, aro):\n    pass\n', { useInnerText: true });
+    await expect(app).toContainText('25000 and 2');
+    await expect(app).not.toContainText('sle * aro');
+    await expect(app.locator('[data-a="pkcheck"], [data-a="pksim"], textarea, iframe')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+    expect(await page.evaluate(async () => (await window.axe.run('#app')).violations.map((v) => v.id))).toEqual([]);
   });
 });
