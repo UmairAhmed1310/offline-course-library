@@ -25,6 +25,13 @@ const ROUTES = [
   { name: 'invite', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/invitations$`), memberLimit: 'member_request' },
   { name: 'invitations', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/invitations$`), memberLimit: 'member_request' },
   { name: 'revoke', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/invitations/(${UUID})/revoke$`), memberLimit: 'member_request' },
+  { name: 'members', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/members$`), memberLimit: 'member_request' },
+  { name: 'member', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/members/(${UUID})$`), memberLimit: 'member_request' },
+  { name: 'groups', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/groups$`), memberLimit: 'member_request' },
+  { name: 'newGroup', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups$`), memberLimit: 'member_request' },
+  { name: 'group', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})$`), memberLimit: 'member_request' },
+  { name: 'join', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})/members$`), memberLimit: 'member_request' },
+  { name: 'leave', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/groups/(${UUID})/members/(${UUID})/remove$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -38,6 +45,9 @@ class Refusal extends Error {
 function fromDatabase(e) {
   if (e?.code === '42501') return new Refusal(403, 'forbidden');
   if (e?.code === 'OL001' || e?.constraint === 'memberships_tenant_id_user_id_key') return new Refusal(409, 'already_member');
+  if (e?.code === 'OL003') return new Refusal(409, 'last_owner');
+  if (e?.constraint === 'groups_tenant_id_kind_name_key') return new Refusal(409, 'name_taken');
+  if (e?.code === '23514') return new Refusal(400, 'bad_request'); // a value the table does not allow
   if (e?.code === 'OL002') return new Refusal(409, 'too_many');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
   if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');
@@ -192,7 +202,94 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
     return fn(tx);
   });
 
+  const onlyAdmins = (role) => { if (role !== 'org_owner' && role !== 'org_admin') throw new Refusal(403, 'forbidden'); };
+  // What the rows show is decided by row security: an instructor sees only their own classes.
+  const onlyStaff = (role) => { if (role !== 'instructor') onlyAdmins(role); };
+  const isName = (v) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 200 && storable(v);
+  const isId = (v) => typeof v === 'string' && new RegExp(`^${UUID}$`).test(v);
+  const rowsAs = (userId, tenantId, sql, params) => asRequest(userId, tenantId, async (tx) => (await tx.query(sql, params)).rows);
+
   const actions = {
+    // Ids, roles and status only: the database holds no names. 500 at a time; `after` is the last id seen.
+    async members(req, res, { userId, tenantId, role, cors }) {
+      onlyStaff(role);
+      const after = new URL(req.url, 'http://x').searchParams.get('after');
+      if (after !== null && !isId(after)) throw new Refusal(400, 'bad_request');
+      const rows = await rowsAs(userId, tenantId,
+        `select m.id, m.role, m.status, m.created_at,
+                coalesce(array_agg(g.group_id order by g.group_id) filter (where g.group_id is not null), '{}') as group_ids
+           from app.memberships m
+           left join app.group_members g on g.tenant_id = m.tenant_id and g.membership_id = m.id
+          where $1::uuid is null or m.id > $1
+          group by m.tenant_id, m.id order by m.id limit 501`, [after]);
+      const members = rows.slice(0, 500);
+      send(res, 200, { members, next: rows.length > 500 ? members.at(-1).id : null }, cors);
+    },
+
+    async member(req, res, { userId, tenantId, role, params, cors }) {
+      onlyAdmins(role);
+      const { role: newRole = null, status = null } = await readObject(req, ['role', 'status']);
+      if ((newRole === null && status === null)
+        || (newRole !== null && !['org_owner', 'org_admin', 'instructor', 'learner'].includes(newRole))
+        || (status !== null && !['active', 'suspended', 'removed'].includes(status))) throw new Refusal(400, 'bad_request');
+      const row = await asRequest(userId, tenantId, async (tx) => {
+        const changed = (await tx.query(
+          'update app.memberships set role = coalesce($2, role), status = coalesce($3, status) where id = $1 returning id, role, status', [params[1], newRole, status])).rows[0];
+        if (changed) return changed;
+        // Seen but not changed: row security keeps owners for owners.
+        const seen = (await tx.query('select 1 from app.memberships where id = $1', [params[1]])).rows.length;
+        throw seen ? new Refusal(403, 'forbidden') : new Refusal(404, 'not_found');
+      });
+      send(res, 200, row, cors);
+    },
+
+    async groups(req, res, { userId, tenantId, role, cors }) {
+      onlyStaff(role);
+      send(res, 200, { groups: await rowsAs(userId, tenantId, 'select id, kind, name, status, created_at from app.groups order by kind, name, id limit 2000') }, cors);
+    },
+
+    async newGroup(req, res, { userId, tenantId, role, cors }) {
+      onlyAdmins(role);
+      const { kind, name } = await readObject(req, ['kind', 'name']);
+      if (!['class', 'group'].includes(kind) || !isName(name)) throw new Refusal(400, 'bad_request');
+      const [row] = await rowsAs(userId, tenantId,
+        'insert into app.groups (tenant_id, kind, name) values (app.current_tenant(), $1, $2) returning id, kind, name, status', [kind, name.trim()]);
+      send(res, 201, row, cors);
+    },
+
+    async group(req, res, { userId, tenantId, role, params, cors }) {
+      onlyAdmins(role);
+      const { name = null, status = null } = await readObject(req, ['name', 'status']);
+      if ((name === null && status === null) || (name !== null && !isName(name))
+        || (status !== null && !['active', 'archived'].includes(status))) throw new Refusal(400, 'bad_request');
+      const [row] = await rowsAs(userId, tenantId,
+        'update app.groups set name = coalesce($2, name), status = coalesce($3, status) where id = $1 returning id, kind, name, status', [params[1], name && name.trim(), status]);
+      if (!row) throw new Refusal(404, 'not_found');
+      send(res, 200, row, cors);
+    },
+
+    async join(req, res, { userId, tenantId, role, params, cors }) {
+      onlyAdmins(role);
+      const { membership_id: member } = await readObject(req, ['membership_id']);
+      if (!isId(member)) throw new Refusal(400, 'bad_request');
+      await asRequest(userId, tenantId, async (tx) => {
+        // Only an active class and an active member of this tenant. Adding twice is harmless.
+        const { rows } = await tx.query(
+          `select 1 from app.groups g, app.memberships m
+            where g.id = $1 and g.status = 'active' and m.id = $2 and m.status = 'active' and m.tenant_id = g.tenant_id`, [params[1], member]);
+        if (!rows.length) throw new Refusal(404, 'not_found');
+        await tx.query('insert into app.group_members (tenant_id, group_id, membership_id) values (app.current_tenant(), $1, $2) on conflict do nothing', [params[1], member]);
+      });
+      send(res, 200, { added: true }, cors);
+    },
+
+    async leave(req, res, { userId, tenantId, role, params, cors }) {
+      onlyAdmins(role);
+      const rows = await rowsAs(userId, tenantId, 'delete from app.group_members where group_id = $1 and membership_id = $2 returning group_id', [params[1], params[2]]);
+      if (!rows.length) throw new Refusal(404, 'not_found');
+      send(res, 200, { removed: true }, cors);
+    },
+
     async invite(req, res, { userId, tenantId, cors }) {
       const body = await readObject(req, ['role', 'group_id', 'expires_in_hours']);
       const { role, group_id: group = null, expires_in_hours: hours = 72 } = body;

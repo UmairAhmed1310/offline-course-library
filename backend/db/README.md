@@ -25,6 +25,7 @@ Decision record: `docs/adr/ADR-0001-backend-and-hosting.md`. Threat model: `docs
 | `migrations/0008_limits.up.sql` / `.down.sql` | (API-10, first part) Rate limits, job records, usage snapshot; see "Limits, job records and alerts" |
 | `migrations/0014_server_limits.up.sql` / `.down.sql` | (API-10) Two rate limits the HTTP server needs |
 | `migrations/0016_invitations.up.sql` / `.down.sql` | (API-03) Single-use invitation codes, `app.create_invitation`, `app.redeem_invitation`, role `app_inviter`. Rollback destroys invitations; members made by them stay |
+| `migrations/0017_membership_guards.up.sql` / `.down.sql` | (API-02 / API-04) The last active owner stays (also against erasure); only an owner makes or changes an admin. No data change |
 | `../server/` | HTTP routes for sync and export (not deployed) |
 | `../limits/` | Server helpers for API-10 |
 | `migrations/0010_kept_progress.up.sql` / `.down.sql` | (API-08 / API-11) Completion survives the retention purge |
