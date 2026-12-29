@@ -49,7 +49,7 @@ test('limits_new_tables_have_forced_rls_and_no_definer_function_was_added', asyn
   assert.equal(r.length, 3);
   for (const x of r) assert.ok(x.a && x.b, x.relname);
   const d = (await db.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and prosecdef order by 1`)).rows;
-  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'partner_report_assessment', 'partner_report_completion', 'partner_report_module_progress', 'partner_report_sync_health', 'redeem_embed_launch']);
+  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'partner_report_assessment', 'partner_report_completion', 'partner_report_module_progress', 'partner_report_sync_health', 'redeem_embed_launch', 'redeem_invitation']);
   for (const role of ['app_limiter', 'app_monitor']) {
     const a = (await db.query(`select rolsuper, rolbypassrls, rolcanlogin from pg_roles where rolname = $1`, [role])).rows[0];
     assert.deepEqual([a.rolsuper, a.rolbypassrls, a.rolcanlogin], [false, false, false], role);
@@ -129,7 +129,7 @@ test('rate_limit_fails_closed_on_unknown_name_bad_key_or_future_time', async () 
 test('default_limits_are_the_recorded_starting_values', async () => {
   const { db } = await setup();
   const r = (await db.query(`select name, key_kind, max_hits, window_seconds from app.rate_limits order by name`)).rows.map(Object.values);
-  assert.deepEqual(r, [['address_signin', 'address_hash', 100, 900], ['member_request', 'id', 120, 60], ['member_sync', 'id', 30, 60], ['tenant_export', 'id', 5, 3600], ['tenant_request', 'id', 3000, 60], ['user_request', 'id', 240, 60]]);
+  assert.deepEqual(r, [['address_invite', 'address_hash', 100, 900], ['address_signin', 'address_hash', 100, 900], ['identity_invite', 'address_hash', 10, 900], ['member_request', 'id', 120, 60], ['member_sync', 'id', 30, 60], ['tenant_export', 'id', 5, 3600], ['tenant_request', 'id', 3000, 60], ['user_request', 'id', 240, 60]]);
 });
 
 test('rate_limit_returns_429_with_retry_after (AV-1)', async () => {

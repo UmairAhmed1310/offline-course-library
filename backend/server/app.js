@@ -8,9 +8,11 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { authenticate } from '../auth/identity.js';
+import { createHmac } from 'node:crypto';
+import { authenticate, checkClaims } from '../auth/identity.js';
 import { AuthError } from '../auth/jwt.js';
 import { addressKey, checkLimits, dbTake, tooManyRequests } from '../limits/limits.js';
+import { codeHash, newCode } from './invite-code.js';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 export const MAX_BODY_BYTES = 1048576;
@@ -20,6 +22,11 @@ export const EXPORT_DEFAULTS = { maxBytes: 200 * 1048576, deadlineMs: 300_000, m
 const ROUTES = [
   { name: 'events', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/events/batches$`), memberLimit: 'member_sync' },
   { name: 'export', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/export$`), memberLimit: 'member_request' },
+  { name: 'invite', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/invitations$`), memberLimit: 'member_request' },
+  { name: 'invitations', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/invitations$`), memberLimit: 'member_request' },
+  { name: 'revoke', method: 'POST', path: new RegExp(`^/v1/tenants/(${UUID})/invitations/(${UUID})/revoke$`), memberLimit: 'member_request' },
+  // No tenant in the path: the caller is not a member of one yet.
+  { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
 
 // A refusal with a status and a short code. The code is all the client is told.
@@ -30,6 +37,8 @@ class Refusal extends Error {
 // Database error codes raised on purpose by the SQL functions, and bad input values.
 function fromDatabase(e) {
   if (e?.code === '42501') return new Refusal(403, 'forbidden');
+  if (e?.code === 'OL001' || e?.constraint === 'memberships_tenant_id_user_id_key') return new Refusal(409, 'already_member');
+  if (e?.code === 'OL002') return new Refusal(409, 'too_many');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
   if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');
   // Serialisation failure, deadlock, timeout or lost database: the client may try again.
@@ -53,20 +62,35 @@ function send(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
-async function readBatch(req) {
+// A JSON body of at most `max` bytes, as text.
+async function readText(req, max) {
   if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'json_required');
   const tooLarge = () => new Refusal(413, 'too_large');
-  if (Number(req.headers['content-length']) > MAX_BODY_BYTES) throw tooLarge();
+  if (Number(req.headers['content-length']) > max) throw tooLarge();
   const chunks = [];
   let size = 0;
   // destroyOnReturn false: stopping early must leave the socket usable for the reply.
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw tooLarge();
+    if (size > max) throw tooLarge();
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// A small JSON object with no keys but these.
+async function readObject(req, keys) {
+  const text = await readText(req, 1024);
+  let body;
+  try { body = JSON.parse(text); } catch { throw new Refusal(400, 'bad_request'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !keys.includes(k))) throw new Refusal(400, 'bad_request');
+  return body;
+}
+
+async function readBatch(req) {
+  const text = await readText(req, MAX_BODY_BYTES);
   try {
-    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const body = JSON.parse(text);
     if (!body || Array.isArray(body) || !Array.isArray(body.events) || Object.keys(body).length !== 1) throw new Error('shape');
     // Unstorable events go to the database as null, which it rejects at the same index.
     const bad = new Set();
@@ -117,16 +141,48 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
   // Returns the user id from a verified token. Only failures count against the address, so a class
   // behind one network address is not slowed down by its own normal use. Users are never created
   // here: someone without a user row has no membership anywhere.
-  async function signedInUser(req, address) {
+  async function signedIn(req, address, check) {
     const token = /^Bearer ([^\s]+)$/.exec(req.headers.authorization ?? '')?.[1];
     try {
       if (!token) throw new AuthError('missing_token');
-      return (await authenticate(token, { verify, run: identityRun, allowedIssuers, createIfMissing: false })).userId;
+      return await check(token);
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       await limit([{ name: 'address_signin', key: addressKey(address, addressSecret) }]);
       throw new Refusal(401, 'unauthorized', { 'WWW-Authenticate': 'Bearer' });
     }
+  }
+
+  const signedInUser = (req, address) => signedIn(req, address,
+    async (token) => (await authenticate(token, { verify, run: identityRun, allowedIssuers, createIfMissing: false })).userId);
+  // For redeeming: a verified identity that may not have a user row yet.
+  const signedInIdentity = (req, address) => signedIn(req, address, async (token) => {
+    const { claims } = await verify(token);
+    checkClaims(claims, allowedIssuers);
+    if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 500) throw new AuthError('bad_subject');
+    return claims;
+  });
+
+  // The one way a user row is made over HTTP, and only together with a membership.
+  async function redeem(req, res, { address, cors }) {
+    const claims = await signedInIdentity(req, address);
+    await limit([{ name: 'identity_invite', key: createHmac('sha256', addressSecret).update(JSON.stringify(['invite', claims.iss, claims.sub])).digest('hex') }]);
+    const { code } = await readObject(req, ['code']);
+    // Only refused codes count against the address, so one caller cannot shut out the others.
+    const refused = async () => {
+      await limit([{ name: 'address_invite', key: addressKey(address, addressSecret) }]);
+      return new Refusal(404, 'invalid_code');
+    };
+    const hash = codeHash(code);
+    if (!hash) throw await refused();
+    let result;
+    try {
+      [{ r: result }] = await identityRun('select app.redeem_invitation($1, $2, $3) as r', [claims.iss, claims.sub, hash]);
+    } catch (e) {
+      if (e?.code === 'P0002') throw await refused();
+      throw e;
+    }
+    send(res, 200, { tenant_id: result.tenant_id, role: result.role }, cors);
   }
 
   // One transaction as the request role, inside the context the database derives for this user.
@@ -137,6 +193,32 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
   });
 
   const actions = {
+    async invite(req, res, { userId, tenantId, cors }) {
+      const body = await readObject(req, ['role', 'group_id', 'expires_in_hours']);
+      const { role, group_id: group = null, expires_in_hours: hours = 72 } = body;
+      if (typeof role !== 'string' || (group !== null && !new RegExp(`^${UUID}$`).test(group)) || !Number.isInteger(hours)) throw new Refusal(400, 'bad_request');
+      const code = newCode();
+      const made = await asRequest(userId, tenantId, async (tx) => (await tx.query('select app.create_invitation($1, $2, $3, $4) as r', [codeHash(code), role, group, hours])).rows[0].r);
+      send(res, 201, { ...made, code }, cors); // the only time the code is seen
+    },
+
+    async invitations(req, res, { userId, tenantId, role, cors }) {
+      if (role !== 'org_owner' && role !== 'org_admin') throw new Refusal(403, 'forbidden');
+      const rows = await asRequest(userId, tenantId, async (tx) => (await tx.query(
+        `select id, role, group_id, created_at, expires_at, revoked_at, redeemed_at, redeemed_membership_id
+           from app.invitations
+          order by (redeemed_at is null and revoked_at is null and expires_at > now()) desc, created_at desc, id limit 1000`)).rows);
+      send(res, 200, { invitations: rows }, cors);
+    },
+
+    async revoke(req, res, { userId, tenantId, role, params, cors }) {
+      if (role !== 'org_owner' && role !== 'org_admin') throw new Refusal(403, 'forbidden');
+      const done = await asRequest(userId, tenantId, async (tx) => (await tx.query(
+        'update app.invitations set revoked_at = coalesce(revoked_at, now()) where id = $1 returning id', [params[1]])).rows.length);
+      if (!done) throw new Refusal(404, 'not_found'); // none, another tenant's, or already used
+      send(res, 200, { revoked: true }, cors);
+    },
+
     async events(req, res, { userId, tenantId, cors }) {
       const { json, bad } = await readBatch(req);
       const result = await asRequest(userId, tenantId, async (tx) => (await tx.query('select app.ingest_events($1::jsonb) as r', [json])).rows[0].r);
@@ -210,18 +292,23 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       if (matches.length === 0) throw new Refusal(404, 'not_found');
       if (req.method === 'OPTIONS') {
         if (!cors['Access-Control-Allow-Origin']) throw new Refusal(403, 'forbidden');
-        res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': matches[0].method, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' });
+        res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': matches.map((r) => r.method).join(', '), 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' });
         return res.end();
       }
       route = matches.find((r) => r.method === req.method);
-      if (!route) throw new Refusal(405, 'method_not_allowed', { Allow: matches[0].method });
-      const tenantId = route.path.exec(path)[1];
+      if (!route) throw new Refusal(405, 'method_not_allowed', { Allow: matches.map((r) => r.method).join(', ') });
+      if (route.name === 'redeem') {
+        await redeem(req, res, { address, cors });
+        return;
+      }
+      const params = route.path.exec(path).slice(1);
+      const tenantId = params[0];
       const userId = await signedInUser(req, address);
       await limit([{ name: 'user_request', key: userId }]); // counts requests that are refused below
       // Membership first, so someone outside a tenant cannot use up its allowance.
       const member = await asRequest(userId, tenantId, async (tx) => (await tx.query('select app.current_membership() as id, app.current_member_role() as role')).rows[0]);
       await limit([{ name: route.memberLimit, key: member.id }, { name: 'tenant_request', key: tenantId }]);
-      await actions[route.name](req, res, { userId, tenantId, role: member.role, cors });
+      await actions[route.name](req, res, { userId, tenantId, role: member.role, params, cors });
     } catch (e) {
       const refusal = e instanceof Refusal ? e : fromDatabase(e);
       // Database messages can quote input values, so only the route and the code are logged.

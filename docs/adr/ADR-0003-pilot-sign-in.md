@@ -53,7 +53,7 @@ I recommend **B**. Password-based sign-in (A) is an acceptable fallback if the e
 
 - Built since this record (API-07, `backend/auth/jwks.js`): download and cache of the key set, and a refetch on an unknown key id with a cooldown. Not run against a real provider.
 - The HTTP login, callback and sign-out routes, cookies and CSRF protection.
-- **Invitations:** because we store no email, an admin cannot yet add a person who has not signed in. A short-lived invitation record (for example a hash of the address) is a design task for API-06 or API-09.
+- **Invitations:** built since this record (API-03, migration 0016). We store no email, so instead of a hash of the address the admin gets a single-use code with an expiry and hands it to the person, who signs in and redeems it. Trade-off: whoever holds the code can use it (`backend/db/README.md` "Invitations").
 - Rate limiting of sign-in and codes (the platform has its own; ours is API-10).
 - MFA, SAML, institution OIDC configuration.
 
