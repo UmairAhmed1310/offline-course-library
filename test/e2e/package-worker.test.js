@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, extname, normalize } from 'node:path';
+import { headersFor } from '../helpers/vercel-headers.js';
 
 // RT-06: the real worker in a real browser, served with the headers of vercel.json (the worker script gets them too,
 // which the shared test server and page.route cannot do).
 const golden = 'test/fixtures/package/golden.olib.zip';
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 let server, base, worker; // worker: null serves the real file, false a 404, a string replaces it
 
@@ -14,7 +14,7 @@ test.beforeAll(async () => {
   server = createServer((req, res) => {
     let path = new URL(req.url, 'http://x').pathname;
     const headers = {};
-    for (const rule of vercel.headers) if (rule.source === '/(.*)' || rule.source === path) for (const h of rule.headers) headers[h.key] = h.value;
+    Object.assign(headers, headersFor(path));
     if (path === '/') path = '/index.html';
     const file = join(process.cwd(), normalize(path));
     let body = null;

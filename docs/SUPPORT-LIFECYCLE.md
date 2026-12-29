@@ -19,6 +19,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-diagnostic/1` | Diagnostic map |
 | `olib-release/1` | Signed package release |
 | `olib-embed/1` | Messages between the app and a page that embeds it |
+| `olib-sim/1` | Messages between the app and a simulation from a package |
 | `olib-env-registry/1` | Deployment configuration |
 | `olib-tenant-config/1` | Tenant configuration |
 | `olib-hosted-tenants/1` | Which host belongs to which tenant |

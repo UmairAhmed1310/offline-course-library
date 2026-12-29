@@ -26,7 +26,7 @@ Words used for the app side: **reads** (the code uses the field), **does not rea
 | C4 | Activity file | `schema` = `olib-activity/1` | `package-schema-v2.md` section 4 | `validate_package.py` | Does not read | T7.5 to T7.7 |
 | C5 | Simulation messages | `contract` = `olib-sim/1` | `package-schema-v2.md` section 6 | `validate_package.py` | Does not read | T7.7 |
 | C6 | Diagnostic map | `schema` = `olib-diagnostic/1` | `diagnostic-standards.md` section 7 | `validate_diagnostic.py` | Does not read | T7.9 |
-| C7 | Resource list (`resources.json`) | no version field is defined | `package-schema-v2.md` section 7 | `validate_package.py` | Does not read | T7.8 |
+| C7 | Resource list (`resources.json`) | no version field is defined | `package-schema-v2.md` section 7 | `validate_package.py` | Reads and shows, on the package screen (PKG-08) | T7.8 |
 | C8 | Category pack | `pack_type` = `category`, `schema_version` = `1` | `catalog-and-roadmaps.md` section 2 | `validate_catalog.py` | Reads it (section 9) | T7.12 |
 | C9 | Roadmap pack | `pack_type` = `roadmap`; a `version` per roadmap (semver-style; this is the roadmap's own version, not a schema version) | `catalog-and-roadmaps.md` section 4 | `validate_catalog.py` | Reads it (section 9) | T7.13, T7.14 |
 | C10 | Catalogue files and briefs (`course-catalogue.csv` and others) | none | `catalog-and-roadmaps.md` sections 3 and 4b | `validate_catalog.py` | Generator and people only; the app never imports them | T7.17 |
@@ -305,4 +305,33 @@ A change to one of these versions changes the source, the constant and this tabl
 | media | `source.url` (https only, opened in a new tab), `transcript` |
 | reflection | `prompt`, `criteria`, `scale` |
 
-Template files are offered only as `.csv` (formula-checked), `.md` or `.txt` from `assets/`. Not shown: media stored inside the package (audio, video, captions), `duration_s`, `follow_up`, `feedback_source`. Still text only: code, sim, game.
+Template files are offered only as `.csv` (formula-checked), `.md` or `.txt` from `assets/`. Not shown: media stored inside the package (audio, video, captions), `duration_s`, `follow_up`, `feedback_source`. Still text only: code, sim.
+
+## Game templates (PKG-07b)
+
+| `data.template` | `data` fields read | Key |
+| --- | --- | --- |
+| drag-to-basket | `items[].id/text`, `buckets[].id/label` | `solution.map` (item id to bucket id) |
+| memory-match | `pairs[][2].text` | the pairs themselves (`solution` is null) |
+| tap-correct | `rounds[].prompt`, `rounds[].choices[].id/text` | `solution.correct` (choice ids; a round with none or several is not marked) |
+
+Answered with lists and choices. memory-match is practised as matching partners, not as a memory game. Another template shows the text version.
+
+## Running a simulation (PKG-07d, ADR-0006)
+
+- Used only for `type: "sim"`, `data.contract: "olib-sim/1"`, `data.file` under `sims/` ending `.html`, at most 500,000 bytes. Anything else shows the text version.
+- App to sandbox page: `{type:"olib-sandbox",op:"load",html}`. Sandbox page to app: `{type:"olib-sandbox",event:"ready"}`. These are internal; a simulation does not use them.
+- App to simulation, after its `ready`: `{type:"olib-sim",event:"init",params:{id:default},locale:"en",reduceMotion}`. Only parameter defaults inside their own range are sent. `locale` is always `en` for now.
+- Simulation to app: `ready`; `progress` with `value` 0 to 1; `result` with `score`, `max` (above 0) and `passed`. **A message with any other field, or a value out of range, is ignored.** A result is shown as reported by the simulation and is not stored.
+- The sandbox page's file name carries the first 12 characters of its SHA-256. Changing the page means renaming it and `SIM_PAGE` in `index.html`; a test checks both.
+
+## Reading a Python exercise (PKG-07e, ADR-0006)
+
+- `type: "code"` with `data.language: "python"` shows `data.starter` (at most 20,000 characters) and each `data.tests[].description`. It never shows `solution` or `tests[].assertion`, and runs nothing. Any other language shows the text version.
+
+## Showing the resource list (PKG-08)
+
+- Read from `resources.json` of a saved package. An entry without a `title` is left out; at most the first 200 entries are read.
+- `maps_to` module ids are shown with the names from the course index in `course.md`; an id that is not there is not shown.
+- A link is offered only for a plain `https://` address without a user name or control characters.
+- `status`, `checked_on`, `free`, `offline` and `licence_note` are shown as the package's statements. A missing or unknown value reads as not checked, cost not stated or licence not stated.

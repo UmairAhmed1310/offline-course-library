@@ -334,7 +334,7 @@ describe('INT-02: the defaults agree with T1.16', () => {
 
 describe('INT-02: against the real vercel.json (T1.16)', () => {
   const vj = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
-  const global = vj.headers.find(h => h.source === '/(.*)');
+  const global = vj.headers.find(h => h.source === '/((?!sandbox-).*)');
   const real = global.headers.find(h => h.key === 'Content-Security-Policy').value;
   it('the global rule matches every host and carries both frame headers, as the document says', () => {
     assert.equal(global.has, undefined); assert.equal(global.missing, undefined);

@@ -90,3 +90,15 @@ test.describe('activities from the lesson (PKG-05c)', () => {
     await expect(page.locator('#fc')).toContainText('0 found');
   });
 });
+
+// PKG-08b
+test('the resources list opens from a lesson, and Back returns step by step', async ({ page }) => {
+  await setup(page);
+  await button(page).click();
+  await page.getByRole('button', { name: 'Resources to read or watch (3)' }).click();
+  await expect(page.locator('#app .res')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Back to the activity list' }).click();
+  await expect(page.locator('[data-a="pkact"]')).toHaveCount(8);
+  await page.getByRole('button', { name: 'Back to the lesson' }).click();
+  await expect(button(page)).toBeVisible();
+});
