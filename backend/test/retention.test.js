@@ -1,7 +1,7 @@
 // API-11 tests (database part): retention purge and learner erasure, run as the app_retention role.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql, down6Sql, down7Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up5Sql, down5Sql, down6Sql, down7Sql, down15Sql } from './helpers.js';
 import { randomUUID } from 'node:crypto';
 
 const ret = (db, fn) => db.transaction(async (tx) => { await tx.exec('set local role app_retention'); return fn(tx); });
@@ -226,7 +226,7 @@ test('schema_audit_every_table_that_names_a_person_is_handled_by_erasure', async
 test('definer_list_is_unchanged_by_retention', async () => {
   const { db } = await freshDb();
   const r = (await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.prosecdef order by 1`)).rows;
-  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
+  assert.deepEqual(r.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'partner_report_assessment', 'partner_report_completion', 'partner_report_module_progress', 'partner_report_sync_health', 'redeem_embed_launch']);
   const f = (await db.query(`select proname, prosecdef from pg_proc where pronamespace = 'app'::regnamespace and proname in ('purge_expired_events','erase_member')`)).rows;
   assert.ok(f.every((x) => x.prosecdef === false));
 });
@@ -235,6 +235,7 @@ test('rollback_0005_removes_retention_and_keeps_learning_data', async () => {
   const { db, t, m } = await freshDb();
   await addEvent(db, t['tenant-a'], m.a_learner, 1);
   await ret(db, (tx) => tx.query(`select app.erase_member($1, $2)`, [t['tenant-a'], m.a_learner2]));
+  await db.exec(down15Sql);
   await db.exec(down7Sql);
   await db.exec(down6Sql); // newer migrations first
   await db.exec(down5Sql);

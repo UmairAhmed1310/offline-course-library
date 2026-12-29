@@ -53,7 +53,7 @@ Run the tests: `cd backend && npm install && npm test`. This folder has its own 
 
 1. The API verifies the token (API-03), then in one transaction as `app_request` calls `select app.begin_request(<user id from the token>, <tenant id>)`. It looks up the user's **active** membership in an **active** tenant and sets the tenant, membership and role for that transaction. No membership, a removed or suspended one, a disabled user or a suspended tenant raises `no active membership`. Nothing the client sends decides tenant or role.
 2. Rules (always AND the tenant check): admins (`org_owner`, `org_admin`) read and write everything in their tenant; learners and integrations read only their own membership and the groups they belong to; instructors also read the members of their own groups. Only admins write. Only an `org_owner` may create, change or remove an `org_owner` membership.
-3. The two `SECURITY DEFINER` functions (`begin_request`, `my_group_ids`) are the only ones in the schema. Each is owned by `app_definer`, has an empty `search_path`, and is not executable by PUBLIC. A test pins this list, so adding another fails the audit until it is reviewed.
+3. The two `SECURITY DEFINER` functions added here (`begin_request`, `my_group_ids`) were the first in the schema (later migrations add more). Each is owned by `app_definer`, has an empty `search_path`, and is not executable by PUBLIC. A test pins this list, so adding another fails the audit until it is reviewed.
 4. **Residual risk:** `app.tenant_id`, `app.membership_id` and `app.member_role` are ordinary transaction settings. Code that can run arbitrary SQL as `app_request` (for example through SQL injection) could set them itself. RLS protects against missing filters and mistaken queries in the API, not against a fully compromised API. Prevent injection with parameterised queries only, and never build SQL from request data.
 
 ## Events and sync ingest (API-07, database part)
@@ -123,6 +123,10 @@ A fifth function, `app.report_targets`, is the shared list of who is assigned wh
 - **Trust.** These are results reported by devices: practice evidence, not official grades or certificates.
 - **Retention and reports.** Since 0010 the purge keeps which items each learner had done (see "Kept progress"), so completion and module progress survive it. Assessment attempt counts, sync health (a learner can show as never synced), "activity on another release" are still lost with the events. A course with nothing finished (only opened, or items skipped) goes back to `not_started`, and "last activity" then shows the last finished item, which can be earlier than before.
 - **Not here:** rejected-event counts and retry counts (rejected events are not stored), exports, paging, an HTTP path. Speed on large data is not measured.
+
+## Partner report access (migration 0015)
+
+Requires 0001 to 0012. An `integration` membership may call `app.partner_report_completion`, `partner_report_module_progress`, `partner_report_assessment` and `partner_report_sync_health`, which return what an admin sees for that tenant. It has no other new access. These four are `SECURITY DEFINER` (owner `app_definer`), so the definer list is now eight. A later migration that makes a report read a new table must grant that table to `app_definer`, or the partner report fails. No data changes. Rollback: `0013.down`, before rolling back 0012 or older.
 
 ## Erasure guard (migration 0009)
 

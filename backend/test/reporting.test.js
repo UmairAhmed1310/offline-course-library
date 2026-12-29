@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { freshDb, as, asMember, asAdmin, errorOf, up7Sql, down7Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up7Sql, down7Sql, down15Sql } from './helpers.js';
 
 const HASH = 'sha256:' + 'a'.repeat(64);
 const OLD = 'sha256:' + 'b'.repeat(64);
@@ -318,6 +318,7 @@ test('rollback_0007_keeps_other_data_and_can_be_applied_again', async () => {
   await assign(db, { group_id: g.a_class });
   await outline(db);
   await send(db, u.u2, ALL_DONE);
+  await db.exec(down15Sql);
   await db.exec(down7Sql);
   const count = async (t) => Number((await db.query(`select count(*) c from app.${t}`)).rows[0].c);
   assert.deepEqual([await count('events'), await count('assignments')], [3, 1]);

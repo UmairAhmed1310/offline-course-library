@@ -427,7 +427,8 @@
     "x-roles": [
      "org_owner",
      "org_admin",
-     "instructor"
+     "instructor",
+     "integration"
     ],
     "x-database": "app.report_completion",
     "parameters": [
@@ -520,7 +521,8 @@
        }
       }
      }
-    }
+    },
+    "x-database-partner": "app.partner_report_completion"
    }
   },
   "/v1/tenants/{tenantId}/reports/assignments/{assignmentId}/modules": {
@@ -530,7 +532,8 @@
     "x-roles": [
      "org_owner",
      "org_admin",
-     "instructor"
+     "instructor",
+     "integration"
     ],
     "x-database": "app.report_module_progress",
     "parameters": [
@@ -623,7 +626,8 @@
        }
       }
      }
-    }
+    },
+    "x-database-partner": "app.partner_report_module_progress"
    }
   },
   "/v1/tenants/{tenantId}/reports/assignments/{assignmentId}/assessment": {
@@ -633,7 +637,8 @@
     "x-roles": [
      "org_owner",
      "org_admin",
-     "instructor"
+     "instructor",
+     "integration"
     ],
     "x-database": "app.report_assessment",
     "parameters": [
@@ -726,7 +731,8 @@
        }
       }
      }
-    }
+    },
+    "x-database-partner": "app.partner_report_assessment"
    }
   },
   "/v1/tenants/{tenantId}/reports/sync-health": {
@@ -736,7 +742,8 @@
     "x-roles": [
      "org_owner",
      "org_admin",
-     "instructor"
+     "instructor",
+     "integration"
     ],
     "x-database": "app.report_sync_health",
     "parameters": [
@@ -820,7 +827,8 @@
        }
       }
      }
-    }
+    },
+    "x-database-partner": "app.partner_report_sync_health"
    }
   }
  },

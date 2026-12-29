@@ -1,7 +1,7 @@
 // API-06 tests: course assignments to groups, classes and learners. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, as, asMember, asAdmin, errorOf, up6Sql, down6Sql, down7Sql } from './helpers.js';
+import { freshDb, as, asMember, asAdmin, errorOf, up6Sql, down6Sql, down7Sql, down15Sql } from './helpers.js';
 
 const HASH = 'sha256:' + 'a'.repeat(64);
 const HASH2 = 'sha256:' + 'b'.repeat(64);
@@ -193,7 +193,7 @@ test('erasure_removes_direct_assignments_of_that_person_only', async () => {
 test('definer_list_unchanged_and_new_functions_are_not_public', async () => {
   const { db } = await freshDb();
   const d = (await db.query(`select proname from pg_proc where pronamespace = 'app'::regnamespace and prosecdef order by 1`)).rows;
-  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'redeem_embed_launch']);
+  assert.deepEqual(d.map((x) => x.proname), ['audit_event', 'audit_row', 'begin_request', 'create_embed_launch', 'my_group_ids', 'partner_report_assessment', 'partner_report_completion', 'partner_report_module_progress', 'partner_report_sync_health', 'redeem_embed_launch']);
   const p = (await db.query(`select has_function_privilege('public', 'app.my_assignments()', 'execute') p, has_function_privilege('app_identity', 'app.my_assignments()', 'execute') i`)).rows[0];
   assert.deepEqual(p, { p: false, i: false });
 });
@@ -201,6 +201,7 @@ test('definer_list_unchanged_and_new_functions_are_not_public', async () => {
 test('rollback_0006_keeps_other_data_restores_erasure_and_can_be_applied_again', async () => {
   const { db, t, m, g } = await freshDb();
   await admin(db, { group_id: g.a_class });
+  await db.exec(down15Sql);
   await db.exec(down7Sql);
   await db.exec(down6Sql);
   assert.equal(Number((await db.query(`select count(*) c from pg_tables where schemaname='app' and tablename='assignments'`)).rows[0].c), 0);
