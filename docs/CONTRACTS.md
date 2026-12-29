@@ -173,6 +173,8 @@ These are generator-side and people-side files. The app never imports them.
 
 The skill says the same about the percentage: it counts only courses that are in the library, so a roadmap can look more complete than it is (T1.1b added a count line for this).
 
+**Fixtures in CI (PKG-20e).** `test/fixtures/catalog/` holds a category pack and four roadmap files made by the skill's own `workbook_to_packs.py` from the made-up workbook in its tests, accepted by `validate_catalog.py` (one warning: the pilot roadmap and its school roadmap share an ID, and the app treats them as one). `test/unit/catalog-fixtures.test.js` imports them with the app's importer. To regenerate: run the converter on that workbook, run the validator, replace the files and update the pinned SHA-256. The fixtures show what the skill wrote on 2026-12-28; a later change in the skill is noticed only when they are regenerated.
+
 ## 10. Findings: where the two sides disagree today
 
 These are statements of fact from reading, not decisions. None of them is fixed by this document. Each names who decides.
@@ -186,7 +188,7 @@ These are statements of fact from reading, not decisions. None of them is fixed 
 | F5 | No schema version is checked on import. A category pack states `schema_version` 1; the roadmap pack has `pack_type` and a roadmap `version` but no schema version. | `parseCats`, `parseRoads` | T7.20b, every future schema change | The owner and the skill's owner (proposal 2 in section 11). |
 | F6 | The app ignores a roadmap level named `Sources...`. Required values other than `y`, `yes`, `true`, `required` are read as `no`. The skill defines only `yes` and `no`. | `parseRoads` | T7.13 | Lane A. Low risk. |
 | F7 | The skill adds `-2`, `-3` to colliding course IDs in the catalogue. The app's `slug` does not, so two titles that slug the same would collide in the app. | `slug`, catalogue rules | T1.22, T7.18 | T1.22 worker and the owner. |
-| F8 | The app cannot import a package (since PKG-03a it can validate a list of entries and since PKG-03b it can read a ZIP in code, but no screen uses it yet), so the skill's golden packages are tested through the validator only. | No zip or manifest handling in `index.html` | T7.20b | Waits for T7.3. |
+| F8 | **Closed.** Was: the app could not import a package. The Course packages screen now reads and saves them; the golden package is checked in CI, and the catalogue packs since PKG-20e. | `#packages` screen | PKG-03c, PKG-20e | Done. |
 
 ## 11. Version rule and who declares what
 
