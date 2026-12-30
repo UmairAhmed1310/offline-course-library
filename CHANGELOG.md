@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Event log restore rules (RT-05a): pure functions that check a saved learner event log and restore it (replace or merge) without reusing sequence numbers, counting an event twice or mixing accounts. Not connected to any screen or storage; no stored data changes. Rollback: revert.
 
 ### Fixed
+- BASE-02: the `Notify` CI gate now waits for and checks unit, browser, backend and placeholder lint jobs; previously backend test failures were not included in the aggregate result. See `docs/BRANCH-PREVIEW-WORKFLOW.md`. GitHub branch rules and Vercel integration still require owner-side verification.
 - fix (security): a text file containing a zero byte is now refused when a course package is checked; the check could never run before. Packages already saved are not re-checked. Rollback: revert.
 - fix: switching or adding a profile no longer carries the previous profile's test, answers, result or flashcard session across (they could be saved to the wrong profile, or show a private course). It asks first if a test is half finished, then opens the library (T2.7). No stored-data change; results already saved to a wrong profile are not moved. Rollback: revert.
 - Test only: the course-provenance browser test now waits for the app to start before adding its courses. Rollback: revert.
