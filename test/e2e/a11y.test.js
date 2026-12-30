@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { reveal } from './header.js';
 
 // BASE-09 (T1.18 to T1.21): automated accessibility checks of the main learner screens.
 // axe-core finds only part of WCAG; passing is not a conformance claim. Screen readers, real zoom,
@@ -11,7 +12,7 @@ test.skip(({ browserName }) => browserName !== 'chromium', 'not yet run on this 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 const $ = (page, a, id) => page.locator(`[data-a="${a}"]` + (id === undefined ? '' : `[data-id="${id}"]`));
-const nav = async (page, id) => { await $(page, 'nav', id).first().click(); };
+const nav = async (page, id) => { await reveal(page, id); await $(page, 'nav', id).first().click(); };
 
 // Each step leaves the app on the screen named. The order is one learner's path.
 const SCREENS = [

@@ -19,6 +19,7 @@
 // It does not depend on button wording or on help text.
 import { test, expect } from '@playwright/test';
 import { seedOld, readStored } from './helpers/storage.js';
+import { reveal } from './header.js';
 
 const COURSE_A_TITLE = 'Migration Course A';
 const COURSE_B_TITLE = 'Migration Course B';
@@ -103,7 +104,7 @@ async function boot(page) {
 }
 
 async function importCourse(page, fileName, markdown, title) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles({ name: fileName, mimeType: 'text/markdown', buffer: Buffer.from(markdown, 'utf8') });
   await expect(page.locator('#app')).toContainText('3 modules');
   await page.click('[data-a="commit"]');
@@ -123,8 +124,8 @@ async function setup(page) {
   await boot(page);
   await importCourse(page, 'migration-a.md', COURSE_A, COURSE_A_TITLE);
   await importCourse(page, 'migration-b.md', COURSE_B, COURSE_B_TITLE);
-  await page.fill('#np', 'Sam');
-  await page.click('[data-a="addp"]');
+  await reveal(page, 'np'); await page.fill('#np', 'Sam');
+  await reveal(page, 'addp'); await page.click('[data-a="addp"]');
   await expect.poll(async () => (await readState(page))?.profiles?.length).toBe(2);
   const s = await readState(page);
   const [p1, p2] = s.profiles.map(p => p.id);
@@ -202,7 +203,7 @@ test.describe('T1.2b migration, end to end', () => {
     await expect(navButton(page, 2)).toContainText('✔');
 
     // the other profile (it was not active at startup) was repaired too
-    await page.selectOption('#pf', p2);
+    await reveal(page, 'pf'); await page.selectOption('#pf', p2);
     await openCourse(page, COURSE_A_TITLE);
     await expect(navButton(page, 1)).toContainText('✔');
     await expect(navButton(page, 2)).toContainText('✔');

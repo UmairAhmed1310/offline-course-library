@@ -1,5 +1,6 @@
 // T1.13b: the header says when the device is offline.
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 const TEXT = 'You are offline. Courses saved on this device still work.';
 
@@ -12,7 +13,7 @@ test('the notice appears when offline and goes when the connection is back', asy
   await expect(page.locator('#net')).toHaveText(TEXT);
   await expect(page.locator('#live')).toContainText(TEXT);
   // it stays while the learner moves around
-  await page.click('[data-a="nav"][data-id="help"]');
+  await reveal(page, 'help'); await page.click('[data-a="nav"][data-id="help"]');
   await expect(page.locator('#net')).toBeVisible();
   await context.setOffline(false);
   await expect(page.locator('#net')).toBeHidden();

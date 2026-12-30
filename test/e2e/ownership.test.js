@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.6b: course ownership on import. Only the owner can replace or reset a course; another profile importing the same ID gets its
 // own course with a derived ID; the library list and the course page show the ID and the owner's name.
@@ -16,7 +17,7 @@ async function boot(page) {
   await expect(page.locator('#app')).toContainText('library is empty');
 }
 async function importAs(page, text) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles(file(text));
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
 }

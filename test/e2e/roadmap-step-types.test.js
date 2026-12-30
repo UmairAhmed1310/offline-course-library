@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // PKG-13: a roadmap with typed steps, imported through the import screen.
 const ROAD = ['# Roadmap: Security Path', '', '## Start', '', '| Step | Course ID | Required | Covers | Note | Type |', '|---|---|---|---|---|---|',
@@ -8,7 +9,7 @@ test('typed steps are shown, not counted as missing courses, and survive a reloa
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.locator('#app')).toContainText('library is empty');
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#ik').selectOption('road');
   await page.locator('#file').setInputFiles({ name: 'r.md', mimeType: 'text/markdown', buffer: Buffer.from(ROAD) });
   await expect(page.locator('#app')).toContainText('course basics is not in the library');

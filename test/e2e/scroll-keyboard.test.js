@@ -1,5 +1,6 @@
 // RT-09 (WCAG 2.1.1 keyboard, 1.4.10 reflow) on a narrow phone screen.
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 test.use({ viewport: { width: 320, height: 640 } });
 
@@ -7,7 +8,7 @@ const state = page => page.$$eval('#app pre,#app table', els => els.map(e => ({
   overflows: e.scrollWidth > e.clientWidth, stop: e.getAttribute('tabindex'),
 })));
 const pageOverflow = page => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const nav = (page, id) => page.locator(`[data-a="nav"][data-id="${id}"]`).first().click();
+const nav = async (page, id) => { await reveal(page, id); await page.locator(`[data-a="nav"][data-id="${id}"]`).first().click(); };
 
 test('every block that scrolls is a tab stop, the others are not', async ({ page }) => {
   await page.goto('/');

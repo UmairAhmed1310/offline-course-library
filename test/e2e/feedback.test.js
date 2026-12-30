@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 // T2.6 (first slice): after a recap or practice test the learner sees each missed question with a button to its
 // lesson, and can open the explanations for the answers they got right.
@@ -11,7 +12,7 @@ const $ = (page, a, id) => page.locator(`[data-a="${a}"]` + (id === undefined ? 
 
 async function open(page, md = sample) {
   await page.goto('/');
-  await $(page, 'nav', 'imp').click();
+  await reveal(page, 'imp'); await $(page, 'nav', 'imp').click();
   await page.locator('#file').setInputFiles({ name: 'c.md', mimeType: 'text/markdown', buffer: Buffer.from(md) });
   await $(page, 'commit').click();
   await $(page, 'open').click();

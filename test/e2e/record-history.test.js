@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // RT-03b: studying adds events to the profile's log on this device. Nothing is marked to be sent.
 const app = (page) => page.locator('#app');
@@ -7,7 +8,7 @@ const events = async (page) => ((await log(page))?.tail || []).map((e) => [e.eve
 async function openSample(page) {
   await page.goto('/');
   await expect(app(page)).toContainText('library is empty');
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await page.click('[data-a="commit"]');
   await page.click('[data-a="open"]');

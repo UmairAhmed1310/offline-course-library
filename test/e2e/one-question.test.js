@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T2.7 (first slice): an optional view that shows one question at a time in a recap or practice test.
 
@@ -12,7 +13,7 @@ const prev = page => page.getByRole('button', { name: 'Previous' });
 
 async function recap(page) {
   await page.goto('/');
-  await $(page, 'nav', 'imp').click();
+  await reveal(page, 'imp'); await $(page, 'nav', 'imp').click();
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await $(page, 'commit').click();
   await $(page, 'open').click();

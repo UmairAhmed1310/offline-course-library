@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.17: a bad file never leaves a blank screen and never changes the library;
 // an unexpected error shows a small banner instead of failing silently.
@@ -10,7 +11,7 @@ const PARSER = { course: 'parseCourse', cats: 'checkCats', road: 'checkRoads', b
 const SAMPLE = readFileSync('examples/sample-course.md', 'utf8');
 
 async function chooseFile(page, kind, name, content) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.selectOption('#ik', kind);
   await page.locator('#file').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content, 'utf8') });
 }
@@ -24,7 +25,7 @@ test.describe('Import errors and the error banner (T1.17)', () => {
 
   test('a file that cannot be read shows a message and leaves the library untouched', async ({ page }) => {
     // One course in the library first
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -122,7 +123,7 @@ test.describe('Import errors and the error banner (T1.17)', () => {
     await expect(page.locator('#err [data-a="reload"]')).toBeVisible();
 
     // The app keeps working while the banner is up
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await expect(page.locator('#app')).toContainText('Import');
     await expect(page.locator('#err')).toBeVisible();
 

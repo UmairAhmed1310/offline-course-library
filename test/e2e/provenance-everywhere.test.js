@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // PKG-15: programme status and review state where courses appear.
 const setup = async (page, status) => {
@@ -35,7 +36,7 @@ test.describe('provenance everywhere (PKG-15)', () => {
     await setup(page, 'x');
     await page.evaluate(() => { V.n = 'course'; V.cid = 'a'; V.tab = 'read'; V.sid = 'm1'; render(); });
     await page.locator('[data-a="sec"][data-id="m1"]').first().click();
-    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'My learning', exact: true }).click();
     await expect(page.locator('.hero', { hasText: 'Continue where you left off' })).toContainText('AI-generated, Not reviewed');
   });
 

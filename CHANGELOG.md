@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Simpler header (T2.3, first part): My learning, Achievements, Profile and Manage. The profile picker, new profile and History open under Profile; Import, Export, Backup and Help open under Manage. "Library" is now "My learning". No stored data changes. Rollback: revert the commit.
 - Roadmaps at scale (PKG-14): the roadmap import preview says how many are new, updated or unchanged, shows version and step changes, and warns about an older version or a repeated ID; from five roadmaps on there is a search, and roadmaps are grouped by school when the files name one. Replacing by ID works as before. No stored-data change. Rollback: revert with the `vercel.json` hash.
 - Course review records (PKG-19, proposed): `tools/course-review.mjs` (`olib-course-review/1`) records the checklist, review state and rejection reason, ties them to the course version and a hash of its files, and writes the review fields into a copy of `course.md`; `docs/REVIEW-WORKFLOW.md` section 10. No reviewer is named and the app is unchanged. No stored data change. Rollback: revert.
 - The Resources button also shows when a lesson's practice activities are opened from the library (PKG-08b). It lists the whole course's resources, not only that lesson's. No stored data or migration. Rollback: revert the commit, including the script hash in `vercel.json`.

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { v2 } from './helpers/storage.js';
 import fs from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.12a: the course keeps its Markdown source; "Course file (.md)" downloads it unchanged; a backup carries it.
 // NOTE: written in a sandbox without a browser. The same logic is covered by unit tests (test/unit/source-retention.test.js);
@@ -14,7 +15,7 @@ async function boot(page) {
   await expect(page.locator('#app')).toContainText('library is empty');
 }
 async function importSample(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles(SAMPLE);
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
   await page.click('[data-a="commit"]');
@@ -39,7 +40,7 @@ test.describe('Course source (T1.12a)', () => {
   test('a full backup carries the source and the parser version', async ({ page }) => {
     await boot(page);
     await importSample(page);
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-a="bkmake"]')]);
     const j = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
     expect(j.state.courses[0].src).toBe(fs.readFileSync(SAMPLE, 'utf8'));
