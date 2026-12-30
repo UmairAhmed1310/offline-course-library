@@ -71,13 +71,13 @@ jobs:
 
   notify:
     name: Notify
-    needs: [unit-tests, e2e-tests, lint]
+    needs: [unit-tests, e2e-tests, backend-tests, lint]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check status
         run: |
-          if [[ "${{ needs.unit-tests.result }}" != "success" ]] || [[ "${{ needs.e2e-tests.result }}" != "success" ]]; then
+          if [[ "${{ needs.unit-tests.result }}" != "success" ]] || [[ "${{ needs.e2e-tests.result }}" != "success" ]] || [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.lint.result }}" != "success" ]]; then
             echo "Some checks failed"
             exit 1
           fi
