@@ -27,6 +27,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-tenant-history/1` | Private change history of a tenant configuration |
 | `olib-tenant-policy/1` | Tenant feature switches and course rules (not read by the app) |
 | `olib-ip-register/1` | Ownership register for custom work (not used by the app) |
+| `olib-course-review/1` | Course review record (not read by the app) |
 | `olib-extension/1` | Extension manifest (proposed; nothing loads extensions) |
 | `olib-connection/1` | Settings of one tenant connection (no connector exists yet) |
 | `olib-host-api/1` | Host interface an extension declares it needs (name only; not defined or built) |
