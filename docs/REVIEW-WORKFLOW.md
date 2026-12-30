@@ -130,3 +130,34 @@ Answered by the skill's schema (2026-11-17): what `--fresh` checks (section 5).
 ## 9. Related tasks
 
 T1.15 (provenance fields and labels), T7.15 (status shown in the app), T7.16 and T7.18 (pilot and waves), T7.17 (catalogue data), T7.20a (contracts), D18 (who reviews). This list is advisory. The plan's Depends column is authoritative.
+
+## 10. Review records and the checking tool (PKG-19, proposed)
+
+`tools/course-review.mjs` keeps one record per course (contract `olib-course-review/1`). It does not change the app or the course format. A person runs it.
+
+```
+node tools/course-review.mjs new    <course> record.json
+node tools/course-review.mjs move   record.json <course> in-review --role coordinator
+node tools/course-review.mjs set    record.json <course> accuracy pass
+node tools/course-review.mjs set    record.json <course> sources fail "Two links are dead"
+node tools/course-review.mjs move   record.json <course> reviewed --role reviewer --reviewer "<name>"
+node tools/course-review.mjs move   record.json <course> rejected --role reviewer --reason "<why>"
+node tools/course-review.mjs check  record.json <course>
+node tools/course-review.mjs stamp  record.json <course> course.stamped.md
+node tools/course-review.mjs status *.json
+```
+
+`<course>` is a `course.md` file or a whole package folder. The five areas are those in section 4: `accuracy`, `sources`, `item-quality`, `accessibility`, `safety`.
+
+**What the record ties a review to.** It holds `course_id`, `course_version` and a SHA-256 of the course as reviewed. For a package folder every file counts (lessons, answer keys, diagnostic, activities, assets, simulations, manifest). The three review fields, `signature` and `content_hash` are left out of the hash, so stamping is not a change. This answers open question 7 without adding a field to the course: the record keeps the link.
+
+**Rules the tool enforces.** The states and moves in section 3. `reviewed` needs every area `pass` or `na`, a reviewer name and a date. `rejected` needs a failed area with a note, and a reason. A change to the files during a review stops approval. A change after approval needs a new `course_version` and a new round with an empty checklist.
+
+**Proposed defaults, for the owner to confirm.** `accuracy` and `safety` can never be `na`. Any change after approval, typos included, needs a new round (stricter than section 6, which lets the reviewer confirm typos without a full re-run; open question 5).
+
+**Using the stamped file.** `stamp` writes a new file and never overwrites. Keep the old `course.md`, replace it with the stamped one, then validate the package again. Stamp **before** the package is signed. To roll back, restore the old `course.md`. `move` and `set` keep the previous record as `record.json.bak` (one step only).
+
+**Where records live.** A record holds the reviewer's name, so keep records outside the public repository and outside course packages.
+
+**Limits.** The role is what the person running the command types: the tool does not identify anyone, and it cannot tell whether a reviewer is an expert. A record can be written by hand; the tool checks that it is consistent, not that it is true. It is not a signature. The app still shows review state only as the course file states it, and says it cannot verify it. It does not yet do the 10% wave sampling (section 7).
+
