@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 test.describe('Offline Course Library E2E', () => {
   test.beforeEach(async ({ page }) => {
@@ -39,7 +40,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('imports sample course', async ({ page }) => {
     // Navigate to Import
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await expect(page.locator('#app')).toContainText('What are you importing');
 
     // Upload sample course
@@ -61,7 +62,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('opens course and reads module', async ({ page }) => {
     // Import first
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -85,7 +86,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('module 2 locked until recap passed', async ({ page }) => {
     // Import and open
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -126,7 +127,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('practice test runs', async ({ page }) => {
     // Import and open
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -152,7 +153,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('diagnostic runs', async ({ page }) => {
     // Import and open
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -181,7 +182,7 @@ test.describe('Offline Course Library E2E', () => {
 
   test('flashcards work', async ({ page }) => {
     // Import and open
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -217,7 +218,7 @@ test.describe('Offline Course Library E2E', () => {
 
   // --- T1.5 Find in course ---------------------------------------------------
   async function openSampleCourse(page, md) {
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles(
       md ? { name: 'long.md', mimeType: 'text/markdown', buffer: Buffer.from(md) } : 'examples/sample-course.md');
     await page.waitForTimeout(300);
@@ -308,7 +309,7 @@ test.describe('Offline Course Library E2E', () => {
 
   // --- T1.8 Safer submission -------------------------------------------------
   async function startModule1Recap(page) {
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -381,7 +382,7 @@ test.describe('Offline Course Library E2E', () => {
     await expect(page.locator('.hb')).toHaveCount(0);
 
     // An open course shows more topics
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');

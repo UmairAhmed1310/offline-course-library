@@ -1,6 +1,7 @@
 // RT-09: startup budgets on a processor slowed 4 times and a slow connection (Chromium only). docs/BUDGETS.md.
 import { test, expect } from '@playwright/test';
 import { seedOld, readStored } from './helpers/storage.js';
+import { reveal } from './header.js';
 
 test.use({ viewport: { width: 360, height: 740 } });
 const LIMIT = { pageBytes: 130_000, firstMs: 5000, repeatMs: 3000, largeMs: 8000, heapMB: 25 };
@@ -26,7 +27,7 @@ test('startup, download size and memory stay within budget', async ({ page, cont
   expect(await start(() => page.reload()), 'repeat visit').toBeLessThan(LIMIT.repeatMs);
   await network(false);
 
-  await page.locator('[data-a="nav"][data-id="imp"]').click();
+  await reveal(page, 'imp'); await page.locator('[data-a="nav"][data-id="imp"]').click();
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await page.locator('[data-a="commit"]').click();
   await expect(page.locator('[data-a="open"]').first()).toBeVisible();

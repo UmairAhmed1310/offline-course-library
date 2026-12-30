@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 // RT-05b on the real Backup screen. Nothing in the app records history yet, so the test adds it through the store.
 const app = (page) => page.locator('#app');
-const openBackup = async (page) => { await page.goto('/'); await page.getByRole('button', { name: /Backup/ }).first().click(); await expect(app(page)).toContainText('Back up everything'); };
+const openBackup = async (page) => { await page.goto('/'); await reveal(page, 'bk'); await page.getByRole('button', { name: /Backup/ }).first().click(); await expect(app(page)).toContainText('Back up everything'); };
 const make = async (page) => {
   const wait = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Back up everything' }).click();

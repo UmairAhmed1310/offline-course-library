@@ -1,5 +1,6 @@
 // T2.8: empty History and Achievements screens offer one way forward.
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 const app = page => page.locator('#app');
 const toLibrary = page => app(page).getByRole('button', { name: 'Go to the library' });
@@ -12,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const [view, text] of [['hist', 'No practice tests yet'], ['ach', 'No completed courses yet']]) {
   test(`${view}: the empty screen leads back to the library, once`, async ({ page }) => {
-    await page.click(`[data-a="nav"][data-id="${view}"]`);
+    await reveal(page, view); await page.click(`[data-a="nav"][data-id="${view}"]`);
     await expect(app(page)).toContainText(text);
     await expect(toLibrary(page)).toHaveCount(1);
     await toLibrary(page).click();

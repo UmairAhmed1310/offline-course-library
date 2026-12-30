@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { headersFor } from '../helpers/vercel-headers.js';
+import { reveal } from './header.js';
 
 // BASE-05 (T0.6): a learner studies with no network, on the real page and the real service worker.
 // Each test runs its own small server so the network can really be taken away (the server is stopped, and the
@@ -73,7 +74,7 @@ async function cutNetwork(page, context) {
   expect(await page.evaluate(() => fetch('/not-saved.txt').then(() => 'reached', () => 'failed'))).toBe('failed');
 }
 async function importSample(page) {
-  await $(page, 'nav', 'imp').click();
+  await reveal(page, 'imp'); await $(page, 'nav', 'imp').click();
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await expect(page.locator('#app')).toContainText('2 modules, 5 questions');
   await $(page, 'commit').click();
@@ -163,7 +164,7 @@ test('a full backup made with no network holds the progress and passes the resto
   await cutNetwork(page, context);
   await passModule1(page);
 
-  await $(page, 'nav', 'bk').click();
+  await reveal(page, 'bk'); await $(page, 'nav', 'bk').click();
   const text = await download(page, () => $(page, 'bkmake').click());
   const backup = JSON.parse(text);
   expect(backup.format).toBe('olib-backup');

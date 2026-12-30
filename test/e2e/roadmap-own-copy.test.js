@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.22c: a roadmap step opens, and counts progress on, the active profile's own copy of a course.
 // NOTE: written in a sandbox without a browser. The same steps were run against the real page in jsdom (not committed); this file
@@ -11,7 +12,7 @@ const ROAD = fs.readFileSync('examples/sample-roadmap.md', 'utf8');
 const file = text => ({ name: 'sample-course.md', mimeType: 'text/markdown', buffer: Buffer.from(text, 'utf8') });
 
 async function importCourse(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles(file(SAMPLE));
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
   await page.click('[data-a="commit"]');

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { headersFor } from '../helpers/vercel-headers.js';
+import { reveal } from './header.js';
 
 // T1.16: run the app under the exact headers of vercel.json (the local test server does not send them, so the
 // test adds them to every response) and fail on any Content-Security-Policy violation while using the main features.
@@ -54,7 +55,7 @@ test.describe('Content-Security-Policy (T1.16)', () => {
   });
 
   test('import, read, recap, practice test, history, help, backup, exports all work with no violation', async ({ page }) => {
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await page.waitForTimeout(300);
     await page.click('[data-a="commit"]');
@@ -75,7 +76,7 @@ test.describe('Content-Security-Policy (T1.16)', () => {
     const dl = page.waitForEvent('download');
     await page.click('[data-a="doc"]');
     expect((await dl).suggestedFilename()).toMatch(/\.doc$/);
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     await expect(page.locator('#app')).toContainText(/backup/i);
     await page.click('[data-a="nav"][data-id="lib"]');
     await expect(page.locator('#app')).toContainText('Bits, Bytes');

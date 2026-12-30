@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 // PKG-03c: the course packages screen, reached only at #packages.
 const golden = 'test/fixtures/package/golden.olib.zip';
@@ -17,7 +18,7 @@ test.describe('course packages screen (PKG-03c)', () => {
     await page.evaluate(() => { location.hash = 'packages'; });
     await expect(page.getByRole('heading', { name: 'Course packages' })).toBeFocused();
     expect(new URL(page.url()).hash).toBe('');
-    await page.getByRole('button', { name: 'Library' }).click();
+    await page.getByRole('button', { name: 'My learning' }).click();
     await expect(page.locator('#app')).toContainText('library is empty');
   });
 

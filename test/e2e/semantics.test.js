@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T1.21: roles, names and states for assistive technology (progress bars, current page,
 // locked modules, path pills, skip link, named navigations).
 
 async function openSample(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await page.waitForTimeout(300);
   await page.click('[data-a="commit"]');
@@ -54,7 +55,7 @@ test.describe('Semantics (T1.21)', () => {
 
   test('a roadmap progress bar is named and has a text value', async ({ page }) => {
     await openSample(page);
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.selectOption('#ik', 'road');
     await page.locator('#file').setInputFiles('examples/sample-roadmap.md');
     await expect(page.locator('#app')).toContainText('Check result for sample-roadmap.md');
@@ -71,9 +72,9 @@ test.describe('Semantics (T1.21)', () => {
     await expect(page.locator('#bar')).toHaveAttribute('role', 'navigation');
     await expect(page.locator('#bar')).toHaveAttribute('aria-label', 'Main');
     await expect(page.locator('#bar [aria-current="page"]')).toHaveCount(1);
-    await expect(page.locator('#bar [aria-current="page"]')).toContainText('Library');
+    await expect(page.locator('#bar [aria-current="page"]')).toContainText('My learning');
 
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await expect(page.locator('#bar [aria-current="page"]')).toHaveCount(1);
     await expect(page.locator('#bar [aria-current="page"]')).toContainText('Import');
     await expect(page.locator('[data-a="nav"][data-id="lib"]')).not.toHaveAttribute('aria-current', 'page');

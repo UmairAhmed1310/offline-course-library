@@ -2,11 +2,12 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { seedOld, readStored, v2 } from './helpers/storage.js';
+import { reveal } from './header.js';
 
 const state = name => ({ profiles: [{ id: 'p1', name }], active: 'p1', courses: [], prog: {}, cats: [], roads: [], gone: {}, unl: {}, cfg: { lock: true }, migEmptyPool2: { t: 1, marked: [] } });
 const ready = page => expect(page.locator('#sq')).toBeVisible();
 const oldName = page => page.evaluate(() => new Promise(r => { const q = indexedDB.open('olib', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('s'); g.onsuccess = () => { q.result.close(); r(g.result.profiles[0].name); }; }; }));
-const addProfile = async (page, name) => { await page.fill('#np', name); await page.click('[data-a="addp"]'); await expect(page.locator('#pf')).toContainText(name); };
+const addProfile = async (page, name) => { await reveal(page, 'np'); await page.fill('#np', name); await reveal(page, 'addp'); await page.click('[data-a="addp"]'); await expect(page.locator('#pf')).toContainText(name); };
 const fresh = async page => { await page.goto('/'); await ready(page); };
 
 test('moves existing data, saves to the new database and leaves the old one alone', async ({ page }) => {
@@ -19,7 +20,7 @@ test('moves existing data, saves to the new database and leaves the old one alon
   await expect(page.locator('#pf')).toContainText('After');
   expect((await readStored(page)).profiles.map(p => p.name)).toEqual(['Before', 'After']);
   expect(await oldName(page)).toBe('Before');
-  await page.click('[data-a="nav"][data-id="bk"]');
+  await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
   await expect(page.locator('#app')).toContainText('from before the storage change is still kept');
   await expect(page.locator('[data-a="oldmerge"]')).toHaveCount(0);
 });
@@ -52,14 +53,14 @@ test('offers data written by an older copy, merges only on request, with a safet
   await seedOld(page, changed, { keepNew: true });
   await page.reload();
   await expect(page.locator('#pf')).not.toContainText('FromOld');
-  await page.click('[data-a="nav"][data-id="bk"]');
+  await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
   await page.click('[data-a="oldmerge"]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-a="commit"]')]);
   expect(dl.suggestedFilename()).toMatch(/^olib-safety-copy-/);
   expect(JSON.parse(readFileSync(await dl.path(), 'utf8')).state.profiles).toHaveLength(1);
   await expect(page.locator('#pf')).toContainText('FromOld');
   await page.reload(); await ready(page);
-  await page.click('[data-a="nav"][data-id="bk"]');
+  await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
   await expect(page.locator('[data-a="oldmerge"]')).toHaveCount(0);
 });
 

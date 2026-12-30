@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.6 (finding F-06): re-importing a course that is already in the library.
 // NOTE: written in a sandbox without a browser. The same steps were run against the real page in jsdom (not committed);
@@ -18,7 +19,7 @@ async function boot(page) {
 }
 const file = (text, name = 'sample-course.md') => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(text, 'utf8') });
 async function preview(page, text) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles(file(text));
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
 }

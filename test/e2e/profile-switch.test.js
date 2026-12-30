@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T2.7: nothing a profile has on screen (test, answers, result, cards) follows a switch to another profile.
 
@@ -12,13 +13,13 @@ async function course(page) {
   asked = 0; reply = true;
   page.on('dialog', d => { asked++; return reply ? d.accept() : d.dismiss(); });
   await page.goto('/');
-  await $(page, 'nav', 'imp').click();
+  await reveal(page, 'imp'); await $(page, 'nav', 'imp').click();
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await $(page, 'commit').click();
   await $(page, 'open').click();
   await page.locator('nav .nav', { hasText: 'Module 1' }).click();
 }
-const add = async (page, name) => { await page.locator('#np').fill(name); await $(page, 'addp').click(); };
+const add = async (page, name) => { await reveal(page, 'np'); await page.locator('#np').fill(name); await reveal(page, 'addp'); await $(page, 'addp').click(); };
 // The library shows the course card; a course page has tabs and no card. (The Library button is lit on both.)
 const inLibrary = async page => {
   await expect($(page, 'open')).toHaveCount(1);
@@ -57,12 +58,12 @@ test('choosing another profile mid-test asks, and staying keeps the choice and a
   await q1(page).check();
   const other = await page.locator('#pf').inputValue();
   reply = false;
-  await page.locator('#pf').selectOption({ label: 'Me' });
+  await reveal(page, 'pf'); await page.locator('#pf').selectOption({ label: 'Me' });
   await expect.poll(() => asked).toBe(1);
   await expect(page.locator('#pf')).toHaveValue(other);
   await expect(q1(page)).toBeChecked();
   reply = true;
-  await page.locator('#pf').selectOption({ label: 'Me' });
+  await reveal(page, 'pf'); await page.locator('#pf').selectOption({ label: 'Me' });
   await inLibrary(page);
 });
 
@@ -84,7 +85,7 @@ test('a result and a card session do not follow either', async ({ page }) => {
   await page.locator('nav .nav', { hasText: 'Module 1' }).click();
   await $(page, 'tab', 'rev').click();
   await $(page, 'fcs').filter({ hasText: 'Study' }).first().click();
-  await page.locator('#pf').selectOption({ label: 'Me' });
+  await reveal(page, 'pf'); await page.locator('#pf').selectOption({ label: 'Me' });
   await inLibrary(page);
   await $(page, 'open').click();
   await $(page, 'tab', 'rev').click();
@@ -94,7 +95,7 @@ test('a result and a card session do not follow either', async ({ page }) => {
 
 test('other screens stay where they are when the profile changes', async ({ page }) => {
   await course(page);
-  await $(page, 'nav', 'bk').click();
+  await reveal(page, 'bk'); await $(page, 'nav', 'bk').click();
   await add(page, 'Other');
   await expect(profiles(page)).toHaveCount(2);
   await expect($(page, 'bkmake')).toBeVisible();

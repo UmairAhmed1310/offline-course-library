@@ -1,5 +1,6 @@
 // T2.8: one tap adds the sample course to an empty library.
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 const button = page => page.getByRole('button', { name: 'Try the sample course' });
 const card = page => page.locator('[data-a="open"]:has-text("Bits, Bytes and Colour")');
@@ -64,7 +65,7 @@ test.describe('sample course (T2.8)', () => {
     const held = new Promise(f => { release = f; });
     await page.route('**/examples/sample-course.md', async r => { await held; await r.continue(); });
     await button(page).click();
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles({ name: 'own.md', mimeType: 'text/markdown', buffer: Buffer.from('# My own course\n\n## Module 1\n\nText.\n') });
     await page.click('[data-a="commit"]');
     await expect(page.locator('[data-a="open"]')).toHaveCount(1);

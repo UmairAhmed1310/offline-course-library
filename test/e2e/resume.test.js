@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T2.1: resume learning. Choose a section, leave, come back through the "Continue where you left off" card.
 // NOTE: written in a sandbox without a browser. The same steps were run against the real page in jsdom (not committed);
@@ -11,7 +12,7 @@ async function boot(page) {
   await expect(page.locator('#app')).toContainText('library is empty');
 }
 async function importSample(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
   await page.click('[data-a="commit"]');

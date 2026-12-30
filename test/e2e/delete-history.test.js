@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // RT-03c: the study history can be seen and deleted per profile on the Backup screen.
 const app = (page) => page.locator('#app');
@@ -8,7 +9,7 @@ const add = (page, profile) => page.evaluate(async (p) => {
 const ids = (page) => page.evaluate(async () => (await evStore(indexedDB).profiles()).profiles.sort());
 const goBackup = async (page) => {
   await page.click('[data-a="nav"][data-id="lib"]');
-  await page.getByRole('button', { name: /Backup/ }).first().click();
+  await reveal(page, 'bk'); await page.getByRole('button', { name: /Backup/ }).first().click();
   await expect(app(page)).toContainText('Study history');
 };
 async function setup(page) {
@@ -68,7 +69,7 @@ test('loading or changing the history list does not redraw the rest of the scree
 
 test('the course History tab still lists past attempts', async ({ page }) => {
   await page.goto('/');
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await page.click('[data-a="commit"]');
   await page.click('[data-a="open"]');

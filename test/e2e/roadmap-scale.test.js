@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // PKG-14: many roadmaps: import summary, search and school groups.
 const block = (n, school, version = '1.0.0', extra = []) => ['# Roadmap: Path ' + n, '', '| Field | Value |', '|---|---|', `| id | path-${n} |`, `| version | ${version} |`, ...(school ? [`| school | ${school} |`] : []), '',
   '## L', '', '| Step | Course ID | Required | Covers | Note |', '|---|---|---|---|---|', '| 1 | a | yes | all | |', ...extra, ''].join('\n');
 const FIVE = [block('one', 'Zed'), block('two', 'Art'), block('three', 'Zed'), block('four', 'Art'), block('five', '<img src=x>')].join('\n');
 const preview = async (page, text) => {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#ik').selectOption('road');
   await page.locator('#file').setInputFiles({ name: 'r.md', mimeType: 'text/markdown', buffer: Buffer.from(text) });
 };

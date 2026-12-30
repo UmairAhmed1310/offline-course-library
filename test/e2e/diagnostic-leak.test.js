@@ -12,6 +12,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { reveal } from './header.js';
 
 const SAMPLE = fs.readFileSync(fileURLToPath(new URL('../../examples/sample-course.md', import.meta.url)), 'utf8');
 
@@ -115,7 +116,7 @@ async function boot(page) {
 }
 
 async function importCourse(page, name, text) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles({ name, mimeType: 'text/markdown', buffer: Buffer.from(text, 'utf8') });
   await expect(page.locator('[data-a="commit"]')).toBeVisible();
   await page.click('[data-a="commit"]');
@@ -130,7 +131,7 @@ async function openCourse(page, title) {
 // The learning-path lock hides later modules from the reader and from find.
 // A leak test with the lock on could pass only because the module is locked.
 async function lockOff(page) {
-  await page.click('[data-a="nav"][data-id="help"]');
+  await reveal(page, 'help'); await page.click('[data-a="nav"][data-id="help"]');
   await page.locator('#lk').uncheck();
   await page.click('[data-a="nav"][data-id="lib"]');
 }
@@ -225,7 +226,7 @@ test.describe('T1.4c: diagnostic answers stay out of the reader, find and export
         await page.click('[data-a="dsub"]');
         await expect(page.locator('#app')).toContainText('Diagnostic: 3 / 3');
 
-        await page.click('[data-a="nav"][data-id="exp"]');
+        await reveal(page, 'exp'); await page.click('[data-a="nav"][data-id="exp"]');
         const ids = await page.locator('[data-a="exp"]:not([disabled])').evaluateAll(els => els.map(e => e.dataset.id));
         for (const must of ['prog', 'lib', 'backup']) expect(ids, 'export button missing or disabled').toContain(must);
         for (const id of ids) {

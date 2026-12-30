@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { reveal } from './header.js';
 
 // T1.9b: the Backup screen. Back up, then restore into a fresh browser context (a "new device"), by Merge and by Replace.
 // NOTE: written in a sandbox without a browser. The same steps were run against the real page in jsdom (not committed);
@@ -13,7 +14,7 @@ async function boot(page) {
   await expect(page.locator('#app')).toContainText('library is empty');
 }
 async function importSample(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles(SAMPLE);
   await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
   await page.click('[data-a="commit"]');
@@ -33,7 +34,7 @@ test.describe('Backup and restore screens (T1.9b)', () => {
     await boot(page);
     await importSample(page);
 
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     await expect(page.locator('#app')).toContainText('Last backup: never');
     const f = await download(page, () => page.click('[data-a="bkmake"]'));
     expect(f.name).toMatch(/^olib-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
@@ -48,14 +49,14 @@ test.describe('Backup and restore screens (T1.9b)', () => {
     const p2 = await ctx.newPage();
     p2.on('pageerror', e => errors.push(e.message));
     await boot(p2);
-    await p2.click('[data-a="nav"][data-id="bk"]');
+    await reveal(p2, 'bk'); await p2.click('[data-a="nav"][data-id="bk"]');
     await chooseBackup(p2, 'backup.json', f.text);
     await expect(p2.locator('#app')).toContainText('A full backup');
     await expect(p2.locator('[name="bkm"][value="merge"]')).toBeChecked();
     // Nothing changes before the button is pressed
     await p2.click('[data-a="nav"][data-id="lib"]');
     await expect(p2.locator('#app')).toContainText('library is empty');
-    await p2.click('[data-a="nav"][data-id="bk"]');
+    await reveal(p2, 'bk'); await p2.click('[data-a="nav"][data-id="bk"]');
     await chooseBackup(p2, 'backup.json', f.text);
     await p2.click('[data-a="commit"]');
     await expect(p2.locator('#app')).toContainText('Restore finished');
@@ -70,15 +71,15 @@ test.describe('Backup and restore screens (T1.9b)', () => {
   test('replace needs the confirmation and prepares a safety copy first', async ({ page, browser }) => {
     await boot(page);
     await importSample(page);
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     const f = await download(page, () => page.click('[data-a="bkmake"]'));
 
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();
     await boot(p2);
-    await p2.fill('#np', 'Local only');
-    await p2.click('[data-a="addp"]');
-    await p2.click('[data-a="nav"][data-id="bk"]');
+    await reveal(p2, 'np'); await p2.fill('#np', 'Local only');
+    await reveal(p2, 'addp'); await p2.click('[data-a="addp"]');
+    await reveal(p2, 'bk'); await p2.click('[data-a="nav"][data-id="bk"]');
     await chooseBackup(p2, 'backup.json', f.text);
     await p2.check('[name="bkm"][value="replace"]');
     await expect(p2.locator('#app')).toContainText('Everything on this device is replaced');
@@ -102,7 +103,7 @@ test.describe('Backup and restore screens (T1.9b)', () => {
     });
     await boot(page);
     await page.evaluate(() => { window.__hold = new Promise((r) => { window.__go = r; }); });
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     const picker = await page.$('#bkfile');
     await page.evaluate(() => window.__go());
     await expect(page.locator('#app')).toContainText('About 1000 B used');
@@ -113,7 +114,7 @@ test.describe('Backup and restore screens (T1.9b)', () => {
 
   test('a file that is not a backup is refused and nothing changes', async ({ page }) => {
     await boot(page);
-    await page.click('[data-a="nav"][data-id="bk"]');
+    await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]');
     await chooseBackup(page, 'x.json', '{"hello":1}');
     await expect(page.locator('#app')).toContainText('not an Offline Course Library backup');
     await expect(page.locator('#app')).toContainText('Nothing was changed on this device');

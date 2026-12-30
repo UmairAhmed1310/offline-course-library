@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T1.10: storage section of the Backup screen (usage, "kept by the browser", the ask button) and the 7-day reminder.
 // NOTE: written in a sandbox without a browser. The helpers behind it are unit-tested (test/unit/storage.test.js);
@@ -24,7 +25,7 @@ async function boot(page) {
   await page.waitForSelector('#app');
   await expect(page.locator('#app')).toContainText('library is empty');
 }
-const openBackup = page => page.click('[data-a="nav"][data-id="bk"]');
+const openBackup = async page => { await reveal(page, 'bk'); await page.click('[data-a="nav"][data-id="bk"]'); };
 const MB = 1024 * 1024;
 
 test.describe('Storage section (T1.10)', () => {
@@ -115,7 +116,7 @@ test.describe('Storage section (T1.10)', () => {
 
 test.describe('Backup reminder and persistence (T1.10)', () => {
   async function importAndAge(page, days) {
-    await page.click('[data-a="nav"][data-id="imp"]');
+    await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
     await page.locator('#file').setInputFiles('examples/sample-course.md');
     await expect(page.locator('#app')).toContainText('Check result for sample-course.md');
     await page.click('[data-a="commit"]');

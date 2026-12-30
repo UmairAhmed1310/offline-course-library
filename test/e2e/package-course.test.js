@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { reveal } from './header.js';
 
 // PKG-03e: a saved package's course can be added to the library through the normal import preview.
 const golden = 'test/fixtures/package/golden.olib.zip';
@@ -46,7 +47,7 @@ test.describe('add a saved package to the library (PKG-03e)', () => {
     await save(page);
     await add(page);
     await expect(page.getByRole('heading', { name: /^Check result for / })).toBeVisible();
-    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'My learning', exact: true }).click();
     await expect(page.locator('#app')).toContainText('library is empty');
     await page.reload();
     expect(await courses(page)).toEqual([]);

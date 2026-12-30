@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { reveal } from './header.js';
 
 // T1.3b: self-check questions (not scored by rules) appear in recaps and practice tests, never affect the score.
 
 async function openSample(page) {
-  await page.click('[data-a="nav"][data-id="imp"]');
+  await reveal(page, 'imp'); await page.click('[data-a="nav"][data-id="imp"]');
   await page.locator('#file').setInputFiles('examples/sample-course.md');
   await page.waitForTimeout(300);
   await page.click('[data-a="commit"]');
