@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Event log restore rules (RT-05a): pure functions that check a saved learner event log and restore it (replace or merge) without reusing sequence numbers, counting an event twice or mixing accounts. Not connected to any screen or storage; no stored data changes. Rollback: revert.
 
 ### Fixed
+- fix (security, PKG-11 F3): SVG pictures in course packages are now checked against a list of allowed elements and local-only links, instead of a few patterns that could be passed. Stricter: an SVG from a drawing editor (own namespaces, DOCTYPE) must be saved as plain SVG, also in saved package copies being restored. No stored data change. Rollback: revert together with `pk-worker.js` and the `vercel.json` hash.
 - fix (security): a text file containing a zero byte is now refused when a course package is checked; the check could never run before. Packages already saved are not re-checked. Rollback: revert.
 - fix: switching or adding a profile no longer carries the previous profile's test, answers, result or flashcard session across (they could be saved to the wrong profile, or show a private course). It asks first if a test is half finished, then opens the library (T2.7). No stored-data change; results already saved to a wrong profile are not moved. Rollback: revert.
 - Test only: the course-provenance browser test now waits for the app to start before adding its courses. Rollback: revert.

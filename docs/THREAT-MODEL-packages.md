@@ -30,7 +30,7 @@ Someone who gives a learner a package file or a saved copy, or edits one on the 
 ## Open findings
 | ID | Severity (my estimate) | Finding | Suggested fix |
 |---|---|---|---|
-| F3 | Low today | The SVG scan is a list of patterns and can be passed: handler after `/`, namespaced script, encoded `javascript:`, outside style or image links. | The merged renderer shows pictures only through `<img>`, where scripts and outside links do not run. Keep that rule: never inline or as its own page. |
+| F3 | Fixed, awaiting security review | Was: the SVG scan was a list of patterns and could be passed. Now: an allow-list of drawing elements, links and `url()` only to `#ids` in the same file, and markup the check cannot read is refused. It is still a hand-written reader, not a browser’s XML parser. | Keep showing pictures only through `<img>`: never inline or as its own page. |
 | F4 | High before simulations run, none today | The simulation scan can be passed. No screen runs simulations. | PKG-07 must rely on a sandboxed frame without same-origin access plus a strict content policy, not on the scan. A frame can still navigate itself: test that. |
 
 The scans are a warning layer. They must not be described as making a package safe.
