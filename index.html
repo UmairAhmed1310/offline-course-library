@@ -597,7 +597,61 @@ const PK={schema:'olib-package/2',act:'olib-activity/1',diag:'olib-diagnostic/1'
  mfKeys:['package_schema','course_id','course_version','title','language','audience','mode','generated_on','generator','course_file','budget_mb','activities','assets'],
  actReq:['schema','id','type','module','bloom','title','instructions','est_minutes','scored','points','hints','feedback','a11y','fallback_text','data','solution'],actOpt:['outcome','task_ref'],
  simBad:[[/https?:\/\//i,'an http(s) address'],[/\bfetch\s*\(/,'fetch'],[/XMLHttpRequest/,'XMLHttpRequest'],[/\bWebSocket\b/,'WebSocket'],[/importScripts/,'importScripts'],[/\beval\s*\(/,'eval'],[/new\s+Function\s*\(/,'new Function'],[/\blocalStorage\b/,'localStorage'],[/\bsessionStorage\b/,'sessionStorage'],[/\bindexedDB\b/,'indexedDB'],[/document\.cookie/,'document.cookie'],[/window\.top\b/,'window.top'],[/parent\.document/,'parent.document'],[/<iframe/i,'an iframe'],[/<script[^>]+\bsrc\s*=/i,'an external script']],
- svgBad:[[/<script/i,'<script>'],[/\son[a-z]+\s*=/i,'an event attribute'],[/<foreignObject/i,'<foreignObject>'],[/javascript:/i,'javascript:'],[/(?:href|src)\s*=\s*["']\s*https?:\/\//i,'an external link']]};
+ svgTags:['svg','g','defs','title','desc','metadata','rect','circle','ellipse','line','polyline','polygon','path','text','tspan','textPath','use','symbol','marker','linearGradient','radialGradient','stop','clipPath','mask','pattern','style','a','switch','filter','feGaussianBlur','feOffset','feMerge','feMergeNode','feDropShadow','feFlood','feComposite','feColorMatrix','feBlend']};
+/* PKG-11 F3: SVG check. An allow-list read strictly: what it cannot read is refused. Pictures must still only ever be shown through <img>. */
+function pkSvgText(s){let ok=true;const out=s.replace(/&([^&;]*;)?/g,(m,e)=>{const n=e&&e.slice(0,-1),h=n&&/^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(n);
+  if(h){const c=h[1]?parseInt(h[1],16):+h[2];if(c<=0x10ffff)return String.fromCodePoint(c)}
+  else if(n&&Object.hasOwn({amp:1,lt:1,gt:1,quot:1,apos:1},n))return{amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}[n];
+  ok=false;return m});return ok?out:null}
+function pkSvgCss(v){ // '' when a style text or value loads nothing from outside the file
+  if(v.indexOf('\\')>-1)return'a CSS escape';
+  if(/@import|image-set\s*\(|\bsrc\s*\(|url\s*\(\s*(?!["']?#)/i.test(v))return'an external link';
+  return''}
+function pkSvgBad(t){
+  const bad=new Set(),stack=[];let i=t.charCodeAt(0)===0xfeff?1:0,roots=0,css=null;
+  const at=re=>{re.lastIndex=i;const m=re.exec(t);if(m)i=re.lastIndex;return m};
+  const unread=()=>{bad.add('markup that cannot be checked');return[...bad]};
+  const upTo=end=>{const j=t.indexOf(end,i);if(j<0)return null;const x=t.slice(i,j);i=j+end.length;return x};
+  const script=v=>{if(v.replace(/[\u0000-\u0020]/g,'').toLowerCase().indexOf('javascript:')>-1)bad.add('javascript:')};
+  const head=at(/<\?xml\s[^<>]*\?>/y);
+  if(head){const enc=/encoding\s*=\s*["']([^"']*)/.exec(head[0]);if(enc&&!/^utf-8$/i.test(enc[1]))return unread()}
+  while(i<t.length){
+    if(t[i]!=='<'){const x=at(/[^<]+/y)[0];
+      if(css!==null){const d=pkSvgText(x);if(d===null)return unread();css+=d}
+      else if(!stack.length&&x.trim())return unread();
+      continue}
+    if(t.startsWith('<!--',i)){i+=4;if(upTo('-->')===null)return unread();continue}
+    if(t.startsWith('<![CDATA[',i)){i+=9;const x=upTo(']]>');if(x===null||!stack.length)return unread();if(css!==null)css+=x;continue}
+    const close=at(/<\/([A-Za-z][\w.-]*)\s*>/y);
+    if(close){if(stack.pop()!==close[1])return unread();
+      if(close[1]==='style'){const w=pkSvgCss(css);if(w)bad.add(w);script(css);css=null}
+      continue}
+    const open=at(/<([A-Za-z][\w.:-]*)/y);
+    if(!open){if(t[i+1]==='!')bad.add('a DOCTYPE or other declaration');else if(t[i+1]==='?')bad.add('a processing instruction');return unread()}
+    const tag=open[1],local=tag.slice(tag.indexOf(':')+1);
+    if(local==='script')bad.add('<script>');
+    else if(local==='foreignObject')bad.add('<foreignObject>');
+    else if(PK.svgTags.indexOf(tag)<0)bad.add('an element that is not allowed');
+    if(css!==null)return unread();
+    if(!stack.length&&(roots++||tag!=='svg'))return unread();
+    let a;
+    while((a=at(/\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y))){
+      const k=a[1],v=pkSvgText(a[2]!==undefined?a[2]:a[3]);
+      if(v===null)return unread();
+      const name=k.slice(k.indexOf(':')+1);
+      if(/^on/i.test(name))bad.add('an event attribute');
+      if(k==='xmlns'){if(v!=='http://www.w3.org/2000/svg')bad.add('another namespace')}
+      else if(k==='xmlns:xlink'){if(v!=='http://www.w3.org/1999/xlink')bad.add('another namespace')}
+      else{
+        if(k.indexOf(':')>-1&&['xlink:href','xlink:title','xml:space','xml:lang'].indexOf(k)<0)bad.add('an attribute that is not allowed');
+        if(name==='href'||name==='src'){if(!/^#[\w.:-]*$/.test(v))bad.add('an external link')}
+        if(k==='style'||v.indexOf('(')>-1){const w=pkSvgCss(v);if(w)bad.add(w)}
+        script(v)}}
+    const end=at(/\s*(\/?)>/y);
+    if(!end)return unread();
+    if(!end[1]){stack.push(tag);if(tag==='style')css=''}}
+  if(stack.length||!roots)return unread();
+  return[...bad]}
 function pkPath(p){ // '' when the path is safe, else a stable error code
  if(typeof p!=='string'||!p)return'PATH_EMPTY';
  if(p.length>PK.maxPath)return'PATH_TOO_LONG';
@@ -727,7 +781,7 @@ function pkValidate(entries){
   if(x==='svg'||x==='html'||x==='vtt'||x==='csv'||x==='md'||x==='txt'){
    const t=pkText(u);
    if(t===null)add('ASSET_TEXT',p,'The file is not valid UTF-8 text.');
-   else if(x==='svg'){if(!/<svg[\s>]/i.test(t))add('ASSET_SIGNATURE',p,'The file does not contain an <svg> element.');for(const [r,w] of PK.svgBad)if(r.test(t))add('SVG_UNSAFE',p,'The SVG contains '+w+'.')}
+   else if(x==='svg'){if(!/<svg[\s>]/i.test(t))add('ASSET_SIGNATURE',p,'The file does not contain an <svg> element.');for(const w of pkSvgBad(t))add('SVG_UNSAFE',p,'The SVG contains '+w+'.')}
    else if(x==='html'){for(const [r,w] of PK.simBad)if(r.test(t))add('SIM_UNSAFE',p,'The simulation contains '+w+'.');if(t.indexOf('olib-sim')<0||t.indexOf('postMessage')<0)add('SIM_PROTOCOL',p,'A simulation must use the olib-sim postMessage protocol.')}
    else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
    else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
@@ -1575,7 +1629,7 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
    local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
    nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
    not then tried on the page. */
-const PKJ_V='22479a484ab06713'; // set by tools/pk-worker.mjs
+const PKJ_V='4016533832f3f078'; // set by tools/pk-worker.mjs
 const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
 function pkJob(make,local,msg,transfer,opts){
   const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;

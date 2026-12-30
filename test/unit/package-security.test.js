@@ -152,7 +152,7 @@ describe('open findings', () => {
     'image from another site': '<svg ><image href="//example.test/a.png"/></svg>',
   };
   for (const [name, text] of Object.entries(svg)) {
-    it('F3: SVG with ' + name + ' is refused', { todo: 'PKG-11 F3' }, async () => {
+    it('F3: SVG with ' + name + ' is refused', async () => {
       assert.ok(codes(pkValidate(await withAsset('assets/evil.svg', enc(text)))).includes('SVG_UNSAFE'));
     });
   }
