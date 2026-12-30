@@ -2418,7 +2418,7 @@ function bar(){
     mb=(m,label,ids)=>`<button data-a="menu" data-id="${m}" aria-expanded="${V.mm===m}" aria-controls="m-${m}" class="${ids.includes(V.n)?'has':''}">${label} ▾</button>`;
   $('#bar').innerHTML=nb('lib','My learning')+nb('ach','Achievements'," data-help='achievements'")+mb('prof','Profile',['hist'])+mb('man','Manage',['imp','exp','bk','help'])+
     `<div class="menu" id="m-prof"${V.mm==='prof'?'':' hidden'}><label class="mut">Profile <select id="pf">${S.profiles.map(p=>`<option value="${esc(p.id)}"${p.id===S.active?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
-  <input id="np" placeholder="New profile name" aria-label="New profile name" size="14"><button data-a="addp">Add profile</button>${nb('hist','History'," data-help='history'")}</div><div class="menu" id="m-man"${V.mm==='man'?'':' hidden'}>${nb('imp','Import')}${nb('exp','Export')}${nb('bk','Backup')}${nb('help','Help')}</div>`;
+  <input id="np" placeholder="New profile name" aria-label="New profile name" size="14"><button data-a="addp">Add profile</button><input id="rn" aria-label="Name of this profile" maxlength="40" size="14" value="${esc((S.profiles.find(p=>p.id===S.active)||{}).name||'')}"><button data-a="renp">Rename</button>${nb('hist','History'," data-help='history'")}</div><div class="menu" id="m-man"${V.mm==='man'?'':' hidden'}>${nb('imp','Import')}${nb('exp','Export')}${nb('bk','Backup')}${nb('help','Help')}</div>`;
 }
 function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;return m.length?Math.round(100*m.filter(s=>d[s.id]).length/m.length):0}
 // T2.4: where a card stands. sid = where "Continue" opens; null keeps the usual start.
@@ -3045,6 +3045,14 @@ function say(t){const l=$('#live');if(!l||!t)return;sayFlip=!sayFlip;l.textConte
 // opening a panel changes only the header, so a test in progress is not redrawn
 function setMenu(m){V.mm=m;document.querySelectorAll('#bar [data-a=menu]').forEach(x=>{const on=x.dataset.id===m;x.setAttribute('aria-expanded',on);const p=$('#m-'+x.dataset.id);if(p)p.hidden=!on})}
 addEventListener('keydown',e=>{if(e.key==='Escape'&&V.mm){const m=V.mm;setMenu('');const t=$('#bar [data-a=menu][data-id='+m+']');if(t)t.focus()}});
+// T2.3b: only the name changes; progress, history and backups go by the profile id.
+async function renameProfile(){
+  const p=S.profiles.find(x=>x.id===S.active),box=$('#rn'),n=box.value.trim().slice(0,40);if(!p)return;
+  if(!n){box.value=p.name;say('Type a name first.');return}
+  if(n===p.name){box.value=n;return}
+  p.name=n;await save();
+  bar();if(!V.run)render(); // a test in progress is left as it is
+  const b=$('#bar [data-a=renp]');if(b)b.focus();say('Profile renamed.')}
 function netState(){
   const off=navigator.onLine===false,el=$('#net'),t=off?'You are offline. Courses saved on this device still work.':'';
   if(!el||el.hidden===!off)return;el.hidden=!off;el.textContent=t;say(t||'You are online again.')}
@@ -3150,6 +3158,7 @@ document.addEventListener('click',async e=>{
   else if(a==='info'){V.n='help';V.hp=id;render()}
   else if(a==='sec'){V.sid=id;V.tab='read';V.fi=0;const c1=C(),s1=c1&&c1.secs.find(x=>x.id===id);if(s1&&unl(c1,s1)){markPos(V.cid,id);save()}render();window.scrollTo(0,0)}
   else if(a==='done'){const cp=CP(V.cid),d=cp.done;d[id]?delete d[id]:(d[id]=1,cp.dt[id]??=Date.now());markPos(V.cid,id);await save();render()}
+  else if(a==='renp'){await renameProfile()}
   else if(a==='addp'){const n=$('#np').value.trim();if(n&&mayLeave()){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);switchProfile(p.id);await save();render()}}
   else if(a==='commit'&&V.imp.kind==='cats'){V.imp.r.cats.forEach(x=>{const i=S.cats.findIndex(y=>y.id===x.id);i>=0?S.cats[i]=x:S.cats.push(x)});await save();V.imp=null;V.n='lib';render()}
   else if(a==='commit'&&V.imp.kind==='road'){V.imp.r.roads.forEach(x=>{const i=S.roads.findIndex(y=>y.id===x.id);i>=0?S.roads[i]=x:S.roads.push(x)});await save();V.imp=null;V.n='lib';render()}
