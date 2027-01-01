@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Offline Course Library · prototype</title>
-<meta name="description" content="A private, offline-first course library: import Markdown courses, read them, take recap and practice tests, and track progress. All data stays on your device.">
+<meta name="description" content="A local-first course library: import Markdown courses, read locally stored content offline once the app shell and course are available, and track progress. No application backend or accounts; local data is not encrypted.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12161c" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Offline Course Library">
-<meta property="og:description" content="Import Markdown courses, read them offline, take recap and practice tests. Nothing leaves the device.">
+<meta property="og:description" content="Import Markdown courses, read locally stored content offline and track progress. The static app has no application backend or accounts; local data is not encrypted.">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -75,7 +75,7 @@ label:has(>#fcat){max-width:100%}
 </header>
 <main id="app"></main>
 <div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
-<footer class="mut">All data stays on this device. This prototype reads course files in the legacy and Schema v1 formats and is not encrypted, and profiles have no passwords. Help explains what is stored and how to delete it. <span id="st" role="status"></span></footer>
+<footer class="mut">Course content and progress are stored in this browser on this device. The app does not transmit them to an application backend; exported files can be saved or shared by you. Data is not encrypted, and profiles have no passwords. Help explains what is stored and how to delete it. <span id="st" role="status"></span></footer>
 <script>
 // T1.17: an unexpected error shows a small banner instead of failing silently.
 // Kept outside CORE, free of app state, and built with textContent so it still works if the app itself is broken.
