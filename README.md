@@ -1,6 +1,6 @@
 # Offline Course Library
 
-A single-page, offline-first course library. Import a Markdown course file, read it, take module recaps and practice tests, and keep progress per profile — all stored in the browser. No server, no accounts, no build step.
+A single-page, offline-first course library. Import a Markdown course file, then read the locally stored content and practise offline once the app shell and course are available on the device. Progress is kept per browser profile. The hosted app is static: it has no application backend or accounts. Local browser data is not encrypted.
 
 Live: **https://offline-course-library.vercel.app**
 
@@ -12,7 +12,7 @@ Live: **https://offline-course-library.vercel.app**
 - **Module recaps** — 10 questions per module; 80% passes the module, earns stars (80/90/100) and unlocks the next module.
 - **Diagnostic** — optional pre-course check that flags domains with repeated misses.
 - **Flashcards** — a module's Recall check becomes cards with a 1/3/7/14/30-day review schedule.
-- **Profiles** — separate progress per person on the same device, plus public/private course visibility (a password lock, not encryption).
+- **Profiles** — separate progress per person on the same device, plus public/hidden course visibility (a password lock, not encryption).
 - **Import/export** — courses, category packs and roadmaps in Markdown; progress report, library index, PDF and Word export.
 - **Achievements and history** — completions and every practice attempt, per profile.
 
@@ -66,6 +66,8 @@ docs/DATA-CLASSIFICATION.md  data classification and privacy inventory: what is 
 
 State is kept in IndexedDB (`olib-v2`: one record per course and per progress entry), with an in-memory fallback when storage is blocked. Devices that used an earlier version also keep the old copy (`olib` → `kv` → key `s`), which is no longer updated (docs/STORAGE-V2.md). Clearing site data deletes the library, so use the **Backup** screen to save a full backup file and to restore it (merge or replace). **Export** only saves progress reports, categories, roadmaps and a progress-only file.
 
+The app does not transmit course content or progress to an application backend. If you export a backup or report, you choose where to save or share that file. Browser storage and exported files are not encrypted.
+
 ## Course file format (short version)
 
 Start from [`examples/sample-course.md`](examples/sample-course.md) — it parses with no errors and covers every question type.
@@ -108,18 +110,18 @@ Rules the parser enforces:
 - The question stem **and its options must be on one line** — the Practice Lab and diagnostic are read line by line. Options on the next line are silently read as "no options", so the question is shown but never scored.
 - `A.`–`E.` options, `·` separators optional; at least four are needed for a choice question.
 - Question types: `mcq`, `select two`, `numeric` (`32 ± 0` for a tolerance), `short answer`, `rubric`, `code` — the last three are self-check and are never scored.
-- `## Library Data` (Schema v1) supplies stable question IDs, module links and Bloom levels; without it, difficulty levels are unavailable and modules are matched by question domain.
+- `## Library Data` (Schema v1) supplies stable question IDs, module links and Bloom level; without it, difficulty levels are unavailable and modules are matched by question domain.
 - The hours estimate is only read when written as `(about N hours)`.
 
-A misread key never fails silently: the import report lists it as a warning and excludes the question from scoring.
+A misread key is reported as a warning and the affected question is excluded from scoring.
 
 ## Limitations
 
 - Progress is per browser profile and per device; there is no sync.
-- Password visibility uses a fast non-cryptographic hash. It is a lock against casual access, not encryption.
+- Hidden-course visibility uses a fast non-cryptographic hash. It is a visibility lock, not encryption.
 - Data is not encrypted at rest.
-- No sync conflicts, no multi-user accounts, no server-side backup.
+- No sync conflicts, no multi-user accounts, no application backend or server-side backup.
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License — see [`LICENSE`](LICENSE) for details.

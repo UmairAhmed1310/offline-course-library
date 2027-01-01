@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- BASE-13.N01: public claims register; the page description, footer and README now state what the app does and does not do with data. Wording only.
 - API-06/API-05: a new assignment must name a published, current release of a course the organisation has been granted (`409 release_not_available`). Migration `0019_assignment_release_check`. Not deployed.
 - API-05 (part): package registry. Migration `0018_package_registry`, operator command `backend/ops/registry.js` (publish a signed release after verifying it, grant and revoke a course per tenant) and two routes for members to list and fetch releases. No asset storage, no real keys, not deployed; needs owner and security review.
 - API-11: an operator command to preview and run learner erasure and the retention purge (`backend/ops/`, own database login, not reachable over HTTP, no migration). Tested locally; not deployed, not scheduled.
