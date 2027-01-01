@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- PKG-19.N01: add a role-based reviewer roster contract, governance policy and structural validation tests. Institution-specific appointments remain unpopulated pending Owner action.
+
 ### Changed
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
