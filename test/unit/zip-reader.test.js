@@ -225,7 +225,7 @@ describe('unpacking (zipExtract) and the output cap', () => {
   });
 
   it('rejects case-variant duplicate paths, not only byte-identical duplicates', async () => {
-    const r = await open(zip([...goldFiles(), { name: 'COURSE.md', data: enc('second course file') }]));
+    const r = await open(zip([...goldFiles(), { name: 'assets/Risk-Template.csv', data: enc('second file') }]));
     assert.equal(r.ok, false);
     assert.ok(codes(r).includes('ENTRY_DUPLICATE'), codes(r));
   });
