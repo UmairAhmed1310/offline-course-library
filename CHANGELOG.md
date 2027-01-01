@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PKG-19.N01: add a role-based reviewer roster contract, governance policy and structural validation tests. Institution-specific appointments remain unpopulated pending Owner action.
 
 ### Changed
+- PKG-23.N01: validate language/direction, explicit accessibility review state, media transcript/caption metadata, meaningful/decorative image alt text and keyboard declarations. Checks do not establish human accessibility or WCAG conformance.
+- PKG-22.N01: package validation rejects blank/placeholder asset attribution and missing/invalid course review state; completed review decisions require reviewer and date. Rights and reviewer claims remain unverified.
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
