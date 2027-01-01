@@ -215,6 +215,21 @@ describe('unpacking (zipExtract) and the output cap', () => {
   });
 });
 
+
+  it('rejects valid UTF-8 Unicode paths at the package-schema boundary (while the ZIP directory decodes them)', async () => {
+    const u = zip([...goldFiles(), { name: 'assets/café.txt', data: enc('synthetic unicode path') }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(zipScan(u).errors)), []);
+    const r = await open(u);
+    assert.equal(r.ok, false);
+    assert.ok(codes(r).includes('PATH_NAME'), codes(r));
+  });
+
+  it('rejects case-variant duplicate paths, not only byte-identical duplicates', async () => {
+    const r = await open(zip([...goldFiles(), { name: 'COURSE.md', data: enc('second course file') }]));
+    assert.equal(r.ok, false);
+    assert.ok(codes(r).includes('ENTRY_DUPLICATE'), codes(r));
+  });
+
 describe('hostile input never throws and never passes', () => {
   it('every prefix of a small archive is rejected, none throws', async () => {
     const u = zip(goldFiles().slice(0, 3).map((f) => ({ ...f, method: 0 })));
