@@ -40,6 +40,7 @@ const ROUTES = [
   { name: 'moduleProgress', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/modules$`), memberLimit: 'member_request' },
   { name: 'assessment', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/assessment$`), memberLimit: 'member_request' },
   { name: 'syncHealth', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/sync-health$`), memberLimit: 'member_request' },
+  { name: 'audit', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/audit$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -410,6 +411,22 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       const rows = await rowsAs(userId, tenantId, `select membership_id, last_synced_at, events_7d, devices_7d, max_delay_seconds_7d::float8 as max_delay_seconds_7d
         from app.report_sync_health() limit ${PAGE + 1} offset $1`, [offset]);
       send(res, 200, page(rows, offset), cors);
+    },
+
+    // Newest first, 500 at a time; `before` is the last id seen. The internal user id is left out of
+    // `detail`: no other route shows it, and it is the same across organisations.
+    async audit(req, res, { userId, tenantId, role, cors }) {
+      onlyAdmins(role);
+      const before = new URL(req.url, 'http://x').searchParams.get('before');
+      if (before !== null && !/^[1-9]\d{0,17}$/.test(before)) throw new Refusal(400, 'bad_request');
+      const rows = await rowsAs(userId, tenantId,
+        `select id::text as id, occurred_at, actor_membership_id, actor_role, action, entity_type, entity_id,
+                detail #- '{old,user_id}' #- '{new,user_id}' #- '{user_id}' as detail
+           from app.audit_log a
+          where $1::bigint is null or (a.occurred_at, a.id) < (select b.occurred_at, b.id from app.audit_log b where b.id = $1)
+          order by a.occurred_at desc, a.id desc limit 501`, [before]);
+      const entries = rows.slice(0, 500);
+      send(res, 200, { entries, next: rows.length > 500 ? entries.at(-1).id : null }, cors);
     },
 
     async invite(req, res, { userId, tenantId, cors }) {

@@ -1,4 +1,4 @@
-# HTTP layer: sync, export, invitations, members, classes, assignments and reports (API-02 to API-04, API-06 to API-08, API-11)
+# HTTP layer: sync, export, invitations, members, classes, assignments, reports and audit log (API-02 to API-04, API-06 to API-09, API-11)
 
 `app.js` puts these routes in front of the database functions; `start.js` runs it. **Nothing is deployed, and it has not been run against a real sign-in provider or hosted database.** The tests run it over a local socket with PGlite or a throwaway PostgreSQL behind it.
 
@@ -21,6 +21,7 @@
 | `POST /v1/tenants/{tenantId}/assignments` | `org_owner`, `org_admin` | body `{"course_id", "course_version", "release_sequence", "package_hash", "group_id" or "membership_id", "due_at"?}`; 201; 409 `already_assigned` |
 | `POST /v1/tenants/{tenantId}/assignments/{id}` | `org_owner`, `org_admin` | body `{"due_at"?, "status": "cancelled"?}`; `due_at` null clears it; 409 `cancelled` |
 | `GET /v1/tenants/{tenantId}/me/assignments` | any member | the caller's own active assignments, direct and through active classes (1000 at most) |
+| `GET /v1/tenants/{tenantId}/audit` | `org_owner`, `org_admin` | the organisation's audit log, newest first, 500 at a time, then `?before={next}`; see below |
 
 Errors are `{"error": "<code>"}`: 400, 401, 403, 404, 405, 409, 413, 415, 429 (with `Retry-After`), 500, 503.
 
@@ -37,6 +38,14 @@ erasure, to be run again.
 
 An assignment records what was assigned. Nothing checks that the release exists or is signed (there is
 no package registry yet, API-05), and no course is downloaded through these routes.
+
+## Audit log
+
+Each entry has `id`, `occurred_at`, `actor_membership_id` (null for jobs run outside a request),
+`actor_role`, `action`, `entity_type`, `entity_id` and `detail`. The internal user id stored in some
+details is left out of the answer. An unknown `before`, or one whose entry was purged, gives an empty
+page. Reading the log is not itself logged. No filters or search. There is no support-operator access,
+and package publishing is not logged (there is no package registry yet, API-05).
 
 ## Order of checks
 

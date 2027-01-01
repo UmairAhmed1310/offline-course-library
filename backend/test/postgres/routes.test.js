@@ -55,4 +55,8 @@ test('classes_members_assignments_and_reports_over_http', async (t) => {
   assert.deepEqual([scores.status, scores.json], [200, { rows: [], next: null }]);
   const last = await call('boss', `/members/${member.boss}`, { role: 'learner' });
   assert.deepEqual([last.status, last.json.error], [409, 'last_owner']);
+  const log = (await call('boss', '/audit')).json.entries;
+  assert.ok(log.length > 1 && log.every((e) => typeof e.id === 'string' && !JSON.stringify(e.detail).includes('user_id')));
+  const older = await call('boss', `/audit?before=${log[0].id}`);
+  assert.deepEqual(older.json.entries.map((e) => e.id), log.slice(1).map((e) => e.id));
 });

@@ -71,7 +71,7 @@ export async function runTransaction(pool, fn) {
 
 // An allow-list: a login may be a member of its ONE server role and nothing else, and may own or have
 // been granted nothing in this database. So no login can act as two roles.
-async function checkLogin(pool, role) {
+export async function checkLogin(pool, role) {
   const sql = `select r.rolsuper or r.rolbypassrls or r.rolcreaterole or r.rolcreatedb or r.rolreplication as powerful,
       session_user <> current_user as switched,
       exists (select 1 from pg_roles o where o.rolname <> current_user and o.rolname <> $1

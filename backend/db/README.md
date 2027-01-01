@@ -92,7 +92,9 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 
 **Backups and restores (a hosting rule, not code).** Erased data stays in older backup files until they expire. Keep dump files for a fixed, short time (proposal: 35 days) and say so in the customer terms. After any restore, run erasure again for every person erased since that backup. The list of erased membership ids must therefore be kept **outside** the database (for example the `member.erased` audit rows exported with each backup), because a restore to an earlier point also brings back an earlier audit log. Do this in the restore drill.
 
-**Not built:** the scheduler, the operator or HTTP path that calls erasure or export (the export function is in migration 0012), tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
+The operator command in `backend/ops/` calls erasure and the purge; export has an HTTP route (`backend/server/`).
+
+**Not built:** a scheduler, an HTTP path for erasure, tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
 
 ## Course assignments (API-06, database part)
 
