@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createApiServer } from '../server/app.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { makeKey, jwksOf, signJwt, ISS, AUD } from './auth-helpers.js';
+import { HASH, publish, grant } from './release-fixtures.js';
 
 const dir = new URL('../db/migrations/', import.meta.url);
 const read = (f) => readFileSync(new URL(f, dir), 'utf8');
@@ -63,12 +64,15 @@ async function setup(t) {
 }
 
 const status = (r) => [r.status, r.json?.error];
-const HASH = 'sha256:' + 'a'.repeat(64);
 const release = (course = 'algebra', over = {}) => ({ course_id: course, course_version: '1.0', release_sequence: 1, package_hash: HASH, ...over });
 
 async function school(t) {
   const s = await setup(t);
-  const { fx, post } = s;
+  const { db, fx, post } = s;
+  const query = (sql, p) => db.query(sql, p);
+  for (const [sequence, version] of [[1, '1.0'], [2, '2.0'], [9007199254740991, '1.0']]) await publish(query, 'algebra', { sequence, version });
+  for (const course of ['secret-course', 'physics']) await publish(query, course);
+  for (const course of ['algebra', 'secret-course', 'physics']) await grant(query, fx.tenant.a, course);
   await post('admin', `/groups/${fx.group.a}/members`, { membership_id: fx.member.learner });
   const give = (target, over = {}, who = 'admin', course = 'algebra') => post(who, '/assignments', { ...release(course), ...target, ...over });
   const mine = async (who, tenant) => (await s.get(who, '/me/assignments', tenant)).json.assignments;
@@ -161,4 +165,41 @@ test('the_list_is_given_500_at_a_time', async (t) => {
   const rest = (await get('admin', `/assignments?after=${first.next}`)).json;
   assert.deepEqual([rest.assignments.length, rest.next], [1, null]);
   assert.equal((await get('admin', '/assignments?after=x')).status, 400);
+});
+
+test('only_a_current_release_of_a_granted_course_can_be_assigned', async (t) => {
+  const { fx, db, give, post } = await school(t);
+  const query = (sql, p) => db.query(sql, p);
+  const g = { group_id: fx.group.a };
+  const no = [409, 'release_not_available'];
+  await publish(query, 'geometry');
+  assert.deepEqual(status(await give(g, {}, 'admin', 'geometry')), no); // published, not granted
+  await grant(query, fx.tenant.a, 'geometry');
+  for (const over of [{ release_sequence: 2 }, { course_version: '1.1' }, { package_hash: 'sha256:' + 'c'.repeat(64) }]) {
+    assert.deepEqual(status(await give(g, over, 'admin', 'geometry')), no, JSON.stringify(over));
+  }
+  assert.deepEqual(status(await give(g, {}, 'admin', 'history')), no); // never published
+  const made = await give(g, {}, 'admin', 'geometry');
+  assert.equal(made.status, 201, made.text);
+
+  await publish(query, 'geometry', { sequence: 2, status: 'withdrawn' });
+  const direct = { membership_id: fx.member.learner };
+  for (const release_sequence of [1, 2]) assert.deepEqual(status(await give(direct, { release_sequence }, 'admin', 'geometry')), no, String(release_sequence));
+  await publish(query, 'geometry', { sequence: 3 });
+  assert.equal((await give(direct, { release_sequence: 3 }, 'admin', 'geometry')).status, 201);
+
+  await db.query(`update app.course_entitlements set revoked_at = now() where course_id = 'geometry'`);
+  assert.deepEqual(status(await give({ membership_id: fx.member.admin }, { release_sequence: 3 }, 'admin', 'geometry')), no);
+  // What was assigned before can still be changed and cancelled.
+  assert.equal((await post('admin', `/assignments/${made.json.id}`, { status: 'cancelled' })).json.status, 'cancelled');
+});
+
+test('the_owner_can_restore_old_assignments_and_the_check_rolls_back', async (t) => {
+  const { fx, db, give } = await school(t);
+  const old = `insert into app.assignments (tenant_id, course_id, course_version, release_sequence, package_hash, group_id) values ($1, 'gone', '1.0', 7, $2, $3)`;
+  await db.query(old, [fx.tenant.a, HASH, fx.group.a]);
+  await db.exec(read('0019_assignment_release_check.down.sql'));
+  assert.equal((await give({ group_id: fx.group.a }, {}, 'admin', 'history')).status, 201);
+  await db.exec(read('0019_assignment_release_check.up.sql'));
+  assert.equal((await give({ membership_id: fx.member.learner }, {}, 'admin', 'history')).status, 409);
 });

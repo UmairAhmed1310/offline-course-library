@@ -60,6 +60,7 @@ function fromDatabase(e) {
   if (e?.constraint === 'groups_tenant_id_kind_name_key') return new Refusal(409, 'name_taken');
   if (e?.constraint === 'assignments_group_uidx' || e?.constraint === 'assignments_member_uidx') return new Refusal(409, 'already_assigned');
   if (e?.code === '23514') return new Refusal(400, 'bad_request'); // a value the table does not allow
+  if (e?.code === 'OL005') return new Refusal(409, 'release_not_available');
   if (e?.code === 'OL002') return new Refusal(409, 'too_many');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
   if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');

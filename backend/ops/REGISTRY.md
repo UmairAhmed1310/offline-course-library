@@ -28,5 +28,5 @@ Exit codes: 0 done, 1 refused (nothing changed), 2 it did not happen.
   signed, so every client must verify signature and hashes itself.
 - The keyring is whatever file the operator passes. Use the reviewed one.
 - Only the signed statement and the manifest are stored. Asset files and object storage are not built.
-- Assigning a course (API-06) does not yet check the registry or the entitlement.
+- A course can be assigned only when its release is published, current and granted (migration 0019). Withdrawing or revoking does not remove assignments already made.
 - `course_entitlements` is not part of the tenant export yet.

@@ -105,7 +105,8 @@ The operator command in `backend/ops/` calls erasure and the purge; export has a
 - **No edits of what was assigned:** only `due_at` and `status` can change. To move to a new version, cancel and assign again. A cancelled row stays cancelled. Nothing can be deleted by the request role.
 - **Targets:** the group must be active; the person must be active or invited and not an integration account. A group or membership that has any assignment cannot be deleted (archive the group or remove the member instead).
 - **Audit:** every create and change writes an `assignment.*` row. Erasure deletes the person's direct assignments; audit rows keep the membership id and course release.
-- **Not checked:** that the release exists, is signed or is current (an assignment does not check the package registry yet), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
+- **Release:** since 0019 a new assignment made through the request role must name a published, current release of a granted course. Later withdrawal or revoking does not change assignments already made.
+- **Not checked:** signatures (the publisher command does that), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
 
 ## Staff reports (API-08, database part)
 

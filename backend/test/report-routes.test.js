@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createApiServer } from '../server/app.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { makeKey, jwksOf, signJwt, ISS, AUD } from './auth-helpers.js';
+import { HASH, publish, grant } from './release-fixtures.js';
 
 const dir = new URL('../db/migrations/', import.meta.url);
 const read = (f) => readFileSync(new URL(f, dir), 'utf8');
@@ -63,12 +64,15 @@ async function setup(t) {
 }
 
 const status = (r) => [r.status, r.json?.error];
-const HASH = 'sha256:' + 'a'.repeat(64);
 const release = (course = 'algebra', over = {}) => ({ course_id: course, course_version: '1.0', release_sequence: 1, package_hash: HASH, ...over });
 
 async function school(t) {
   const s = await setup(t);
-  const { fx, post } = s;
+  const { db, fx, post } = s;
+  const query = (sql, p) => db.query(sql, p);
+  for (const [sequence, version] of [[1, '1.0'], [2, '2.0'], [9007199254740991, '1.0']]) await publish(query, 'algebra', { sequence, version });
+  await publish(query, 'secret-course');
+  for (const course of ['algebra', 'secret-course']) await grant(query, fx.tenant.a, course);
   await post('admin', `/groups/${fx.group.a}/members`, { membership_id: fx.member.learner });
   const give = (target, over = {}, who = 'admin', course = 'algebra') => post(who, '/assignments', { ...release(course), ...target, ...over });
   const mine = async (who, tenant) => (await s.get(who, '/me/assignments', tenant)).json.assignments;
