@@ -154,5 +154,6 @@
       "licence": "original",
       "source": "Synthetic fixture asset; original work by the fixture author."
     }
-  ]
+  ],
+  "direction": "ltr"
 }
