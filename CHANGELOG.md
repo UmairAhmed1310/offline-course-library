@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- PKG-22.N01: package validation rejects blank/placeholder asset attribution and missing/invalid course review state; completed review decisions require reviewer and date. Rights and reviewer claims remain unverified.
+
+### Changed
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
