@@ -229,9 +229,20 @@ describe('assets and simulations', () => {
     m((a) => { a.bytes = 1; }, 'ASSET_BYTES');
     m((a) => { a.extra = 1; }, 'ASSET_FIELD');
     m((a) => { a.licence = 'all-rights-reserved'; }, 'ASSET_LICENCE');
-    m((a) => { a.licence = 'cc-by'; a.source = ''; }, 'ASSET_SOURCE');
+    for (const value of ['', 'unknown', 'TBD', 'n/a', '—']) m((a) => { a.source = value; }, 'ASSET_SOURCE');
     m((a) => { a.sha256 = 'ABC'; }, 'ASSET_HASH');
     m((a) => { a.alt = ''; }, 'ASSET_ALT');
+  });
+  it('requires an explicit course review state and reviewer evidence for completed decisions', () => {
+    const c = text(golden(), 'course.md');
+    const putCourse = (from, to) => put(golden(), 'course.md', c.replace(from, to));
+    has(putCourse('| review_status | not-reviewed |', '| review_status | pending |'), 'REVIEW_STATUS');
+    has(putCourse('| review_status | not-reviewed |', '| review_status | in-review |'), 'REVIEWER_REQUIRED');
+    has(putCourse('| review_status | not-reviewed |', '| review_status | reviewed |'), 'REVIEW_EVIDENCE');
+    const reviewed = c.replace('| review_status | not-reviewed |', '| review_status | reviewed |')
+      .replace('| reviewed_by |  |', '| reviewed_by | Subject Reviewer |')
+      .replace('| reviewed_on |  |', '| reviewed_on | 2026-11-20 |');
+    assert.equal(pkValidate(put(golden(), 'course.md', reviewed)).ok, true);
   });
   it('rejects a file that does not start like its extension', () => {
     const es = put(golden(), 'assets/pic.png', 'not a png at all');
