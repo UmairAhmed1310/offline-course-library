@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://offline-course-library.invalid/schemas/course-review-roster-1.json",
+  "title": "Offline Course Library reviewer roster",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "roster_id",
+    "version",
+    "status",
+    "coordinator",
+    "appointments"
+  ],
+  "properties": {
+    "contract": {
+      "const": "olib-review-roster/1"
+    },
+    "roster_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*\\.[0-9]+$"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "active",
+        "suspended"
+      ]
+    },
+    "coordinator": {
+      "$ref": "#/$defs/coordinator"
+    },
+    "appointments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/appointment"
+      }
+    },
+    "effective_from": {
+      "type": "string",
+      "format": "date"
+    },
+    "change_reason": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "active"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coordinator": {
+            "properties": {
+              "active": {
+                "const": true
+              }
+            }
+          },
+          "appointments": {
+            "contains": {
+              "properties": {
+                "role": {
+                  "const": "subject-reviewer"
+                },
+                "active": {
+                  "const": true
+                }
+              },
+              "required": [
+                "role",
+                "active"
+              ]
+            },
+            "minContains": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "coordinator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "person_ref",
+        "appointment_ref",
+        "active"
+      ],
+      "properties": {
+        "person_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "appointment_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "appointment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "person_ref",
+        "role",
+        "appointment_ref",
+        "active",
+        "conflict_status"
+      ],
+      "properties": {
+        "person_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "role": {
+          "enum": [
+            "subject-reviewer",
+            "independent-reviewer",
+            "publisher"
+          ]
+        },
+        "subject_areas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "uniqueItems": true
+        },
+        "appointment_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "credential_evidence_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "conflict_status": {
+          "enum": [
+            "cleared",
+            "declared",
+            "not-assessed"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "subject-reviewer",
+                  "independent-reviewer"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [
+              "subject_areas",
+              "credential_evidence_ref"
+            ],
+            "properties": {
+              "subject_areas": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
