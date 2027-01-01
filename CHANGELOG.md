@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- API-06/API-05: a new assignment must name a published, current release of a course the organisation has been granted (`409 release_not_available`). Migration `0019_assignment_release_check`. Not deployed.
+- API-05 (part): package registry. Migration `0018_package_registry`, operator command `backend/ops/registry.js` (publish a signed release after verifying it, grant and revoke a course per tenant) and two routes for members to list and fetch releases. No asset storage, no real keys, not deployed; needs owner and security review.
+- API-11: an operator command to preview and run learner erasure and the retention purge (`backend/ops/`, own database login, not reachable over HTTP, no migration). Tested locally; not deployed, not scheduled.
+- API-09: a route for owners and admins to read their organisation's audit log, newest first (`GET /v1/tenants/{tenantId}/audit`). The internal user id is left out of the answer. No migration, no data change; rollback is removing the route.
+- API-10: an operator command that shows usage figures and alerts and records backup, restore-drill and purge runs (`backend/ops/monitor.js`, own database login, see `backend/ops/MONITOR.md`). Nothing is sent and nothing schedules it. No migration; rollback is removing the files and the login.
 - Keyboard focus regression checks (T1.18 / BASE-09): static tests protect the skip-link target and visibility, visible focus styling on form controls, the dedicated polite status region, and the forced-colours current-page cue. These checks do not replace browser or screen-reader testing. See `docs/QA-KEYBOARD-FOCUS.md`.
 - Decision records for embedding (ADR-0007) and deployment levels (ADR-0008), both proposed, and an index of decision records (STR-04). Documents and one test only; the app is unchanged. Rollback: delete the three files and the test.
 - How changes reach the product (`docs/GOVERNANCE.md`) and a decision log (`docs/DECISIONS.md`) (STR-07). Documents and one test only; no setting or gate file changed. Rollback: delete the two documents and the test.

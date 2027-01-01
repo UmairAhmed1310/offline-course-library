@@ -40,6 +40,9 @@ const ROUTES = [
   { name: 'moduleProgress', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/modules$`), memberLimit: 'member_request' },
   { name: 'assessment', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/assessment$`), memberLimit: 'member_request' },
   { name: 'syncHealth', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/sync-health$`), memberLimit: 'member_request' },
+  { name: 'audit', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/audit$`), memberLimit: 'member_request' },
+  { name: 'releases', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/releases$`), memberLimit: 'member_request' },
+  { name: 'release', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/releases/([a-z0-9][a-z0-9-]{0,62})/([1-9][0-9]{0,14})$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -57,6 +60,7 @@ function fromDatabase(e) {
   if (e?.constraint === 'groups_tenant_id_kind_name_key') return new Refusal(409, 'name_taken');
   if (e?.constraint === 'assignments_group_uidx' || e?.constraint === 'assignments_member_uidx') return new Refusal(409, 'already_assigned');
   if (e?.code === '23514') return new Refusal(400, 'bad_request'); // a value the table does not allow
+  if (e?.code === 'OL005') return new Refusal(409, 'release_not_available');
   if (e?.code === 'OL002') return new Refusal(409, 'too_many');
   if (e?.code === '54000') return new Refusal(413, 'too_large');
   if (typeof e?.code === 'string' && e.code.startsWith('22')) return new Refusal(400, 'bad_request');
@@ -410,6 +414,43 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
       const rows = await rowsAs(userId, tenantId, `select membership_id, last_synced_at, events_7d, devices_7d, max_delay_seconds_7d::float8 as max_delay_seconds_7d
         from app.report_sync_health() limit ${PAGE + 1} offset $1`, [offset]);
       send(res, 200, page(rows, offset), cors);
+    },
+
+    // Newest first, 500 at a time; `before` is the last id seen. The internal user id is left out of
+    // `detail`: no other route shows it, and it is the same across organisations.
+    // Package registry (API-05). Row security gives only the courses the tenant may use. Each course
+    // is listed by its newest signed statement, which may say that it is withdrawn.
+    async releases(req, res, { userId, tenantId, cors }) {
+      const releases = await rowsAs(userId, tenantId,
+        `select distinct on (course_id) course_id, course_version, sequence::float8 as sequence, status, min_runtime, package_hash, issued_at
+           from app.releases order by course_id, sequence desc limit 500`);
+      send(res, 200, { releases }, cors);
+    },
+
+    // The signed statement and the manifest bytes. The client verifies both (ADR-0004).
+    async release(req, res, { userId, tenantId, params, cors }) {
+      const [row] = await rowsAs(userId, tenantId,
+        `select r.envelope, r.manifest, exists (select 1 from app.releases w
+                  where w.course_id = r.course_id and w.status = 'withdrawn' and w.sequence > r.sequence) as withdrawn
+           from app.releases r where r.course_id = $1 and r.sequence = $2`, [params[1], params[2]]);
+      // Not published and not entitled look the same.
+      if (!row) throw new Refusal(404, 'not_found');
+      if (row.withdrawn) throw new Refusal(410, 'withdrawn');
+      send(res, 200, { envelope: row.envelope, manifest: Buffer.from(row.manifest).toString('base64') }, cors);
+    },
+
+    async audit(req, res, { userId, tenantId, role, cors }) {
+      onlyAdmins(role);
+      const before = new URL(req.url, 'http://x').searchParams.get('before');
+      if (before !== null && !/^[1-9]\d{0,17}$/.test(before)) throw new Refusal(400, 'bad_request');
+      const rows = await rowsAs(userId, tenantId,
+        `select id::text as id, occurred_at, actor_membership_id, actor_role, action, entity_type, entity_id,
+                detail #- '{old,user_id}' #- '{new,user_id}' #- '{user_id}' as detail
+           from app.audit_log a
+          where $1::bigint is null or (a.occurred_at, a.id) < (select b.occurred_at, b.id from app.audit_log b where b.id = $1)
+          order by a.occurred_at desc, a.id desc limit 501`, [before]);
+      const entries = rows.slice(0, 500);
+      send(res, 200, { entries, next: rows.length > 500 ? entries.at(-1).id : null }, cors);
     },
 
     async invite(req, res, { userId, tenantId, cors }) {

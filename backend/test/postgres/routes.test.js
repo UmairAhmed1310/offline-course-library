@@ -8,6 +8,7 @@ import { openDatabase } from '../../server/pg.js';
 import { createApiServer } from '../../server/app.js';
 import { verifyJwt } from '../../auth/jwt.js';
 import { makeKey, jwksOf, signJwt, ISS, AUD } from '../auth-helpers.js';
+import { HASH, publish, grant } from '../release-fixtures.js';
 
 const host = process.env.OLIB_PG_HOST;
 const owner = new pg.Pool({ host, database: 'postgres', user: 'postgres' });
@@ -36,14 +37,20 @@ test('classes_members_assignments_and_reports_over_http', async (t) => {
     });
     return { status: res.status, json: await res.json() };
   };
+  // The release to be assigned, put in the registry by the database owner.
+  const query = (sql, p) => owner.query(sql, p);
+  await publish(query, 'algebra', { sequence: 9007199254740991 });
+  await grant(query, tenant, 'algebra');
   // Few calls on purpose: another test file lowers the per-member limit while this one runs.
   const made = await call('boss', '/groups', { kind: 'class', name: 'One' });
   assert.equal(made.status, 201);
   assert.equal((await call('boss', `/groups/${made.json.id}/members`, { membership_id: member.pupil })).status, 200);
-  const release = { course_id: 'algebra', course_version: '1.0', release_sequence: 9007199254740991, package_hash: 'sha256:' + 'b'.repeat(64), group_id: made.json.id, due_at: '2027-01-31T17:00:00+05:00' };
+  const release = { course_id: 'algebra', course_version: '1.0', release_sequence: 9007199254740991, package_hash: HASH, group_id: made.json.id, due_at: '2027-01-31T17:00:00+05:00' };
   const given = await call('boss', '/assignments', release);
   assert.deepEqual([given.status, given.json.release_sequence, given.json.due_at], [201, 9007199254740991, '2027-01-31T12:00:00.000Z']);
   const again = await call('boss', '/assignments', release);
+  const unpublished = await call('boss', '/assignments', { ...release, course_id: 'history' });
+  assert.deepEqual([unpublished.status, unpublished.json.error], [409, 'release_not_available']);
   assert.deepEqual([again.status, again.json.error], [409, 'already_assigned']);
   const mine = await call('pupil', '/me/assignments');
   assert.deepEqual(mine.json.assignments.map((a) => [a.course_id, a.release_sequence]), [['algebra', 9007199254740991]]);
@@ -55,4 +62,13 @@ test('classes_members_assignments_and_reports_over_http', async (t) => {
   assert.deepEqual([scores.status, scores.json], [200, { rows: [], next: null }]);
   const last = await call('boss', `/members/${member.boss}`, { role: 'learner' });
   assert.deepEqual([last.status, last.json.error], [409, 'last_owner']);
+  // Package registry (API-05): the real request login may read the two tables; algebra is granted above.
+  const releases = await call('boss', '/releases');
+  assert.deepEqual([releases.status, releases.json.releases.map((r) => [r.course_id, r.sequence])], [200, [['algebra', 9007199254740991]]]);
+  const none = await call('pupil', '/releases/algebra/1');
+  assert.deepEqual([none.status, none.json.error], [404, 'not_found']);
+  const log = (await call('boss', '/audit')).json.entries;
+  assert.ok(log.length > 1 && log.every((e) => typeof e.id === 'string' && !JSON.stringify(e.detail).includes('user_id')));
+  const older = await call('boss', `/audit?before=${log[0].id}`);
+  assert.deepEqual(older.json.entries.map((e) => e.id), log.slice(1).map((e) => e.id));
 });

@@ -92,7 +92,9 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 
 **Backups and restores (a hosting rule, not code).** Erased data stays in older backup files until they expire. Keep dump files for a fixed, short time (proposal: 35 days) and say so in the customer terms. After any restore, run erasure again for every person erased since that backup. The list of erased membership ids must therefore be kept **outside** the database (for example the `member.erased` audit rows exported with each backup), because a restore to an earlier point also brings back an earlier audit log. Do this in the restore drill.
 
-**Not built:** the scheduler, the operator or HTTP path that calls erasure or export (the export function is in migration 0012), tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
+The operator command in `backend/ops/` calls erasure and the purge; export has an HTTP route (`backend/server/`).
+
+**Not built:** a scheduler, an HTTP path for erasure, tenant closure, stored reporting snapshots, the legal basis for each retention period. The retention periods are a customer and legal decision, not a technical one.
 
 ## Course assignments (API-06, database part)
 
@@ -103,7 +105,8 @@ The API calls `select app.ingest_events('{"events":[...]}')` in a request starte
 - **No edits of what was assigned:** only `due_at` and `status` can change. To move to a new version, cancel and assign again. A cancelled row stays cancelled. Nothing can be deleted by the request role.
 - **Targets:** the group must be active; the person must be active or invited and not an integration account. A group or membership that has any assignment cannot be deleted (archive the group or remove the member instead).
 - **Audit:** every create and change writes an `assignment.*` row. Erasure deletes the person's direct assignments; audit rows keep the membership id and course release.
-- **Not checked:** that the release exists, is signed or is current (there is no package registry yet, API-05), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
+- **Release:** since 0019 a new assignment made through the request role must name a published, current release of a granted course. Later withdrawal or revoking does not change assignments already made.
+- **Not checked:** signatures (the publisher command does that), and events are not rejected for lack of an assignment. `package_hash` is assumed to be the same value as `events.package_hash`; the sync client must follow that.
 
 ## Staff reports (API-08, database part)
 
@@ -228,6 +231,14 @@ A file without the `end` record is incomplete. Timestamps are in UTC. A reader s
 - Data erased or purged before the export is not in it. A copy already downloaded is not changed by a later erasure.
 - **Not built:** the HTTP path, download links that expire (threat DL-1), rate limiting, import. A suspended or closed tenant cannot start a request, so it cannot export: export before closing. Speed and memory on large tenants are not measured.
 - A new table in schema `app` fails the test suite until it is added to the export or listed as not tenant data.
+
+## Package registry (API-05, migration 0018)
+
+`app.releases` holds signed release statements and their manifests; it is platform data, append-only, and a course's `sequence` only goes up. `app.course_entitlements` says which tenant may download which course. Writing is only for the role `app_publisher` (`ops/registry.js`); members read through row security. Grant and revoke write `course_entitlement.granted` and `course_entitlement.revoked` to the tenant's audit log.
+
+- **Not checked by the database:** signatures.
+- **Not in the tenant export:** `course_entitlements`.
+- **Rollback:** `0018_package_registry.down.sql` destroys releases and entitlements; publish and grant again. Take a backup first.
 
 ## Deploying to a real Postgres (not done yet)
 
