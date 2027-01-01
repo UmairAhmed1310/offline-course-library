@@ -1,0 +1,63 @@
+# Copy this file per release run. Replace nulls; never invent results.
+schema_version: 1
+run_id: null # e.g. REL-2027-01-01-preview-a1b2c3d
+release:
+  product: offline-course-library
+  product_version: "0.1.0"
+  source_commit: null # full Git commit SHA
+  build_or_deployment_id: null
+  deployed_at: null # ISO 8601 with timezone, if supplied by host
+  environment: null # local | preview | staging | production
+  deployment_url: null
+run:
+  status: not_run # pass | fail | not_run | blocked | not_applicable
+  started_at: null # ISO 8601 with timezone
+  completed_at: null # ISO 8601 with timezone
+  tester: null
+  test_method: null # manual | automated | mixed
+  automation_run_url: null
+  browser:
+    name: null
+    version: null
+    engine: null
+    project: null # e.g. chromium; null for manual runs when not relevant
+    emulated: null # true | false; do not label emulation as physical device
+  device:
+    model: null
+    operating_system: null
+    os_version: null
+    viewport: null # e.g. 1440x900
+  network:
+    mode: null # online | offline | constrained | not_applicable
+checks: []
+# Example shape for each checks[] entry:
+# - check_id: null
+#   area: null # startup | import | learning | persistence | offline | accessibility | security | recovery
+#   description: null
+#   expected: null
+#   observed: null
+#   status: not_run # pass | fail | not_run | blocked | not_applicable
+#   executed_at: null # ISO 8601 with timezone
+#   evidence_links: []
+#   finding_ids: []
+#   limitation_or_blocker: null
+summary:
+  required_checks: 0
+  passed: 0
+  failed: 0
+  not_run: 0
+  blocked: 0
+  not_applicable: 0
+  overall_notes: null
+evidence:
+  links: [] # sanitized screenshots, traces, logs, CI URLs or deployment records
+  ledger_ids: [] # actual EV-YYYY-NNNN IDs only; leave empty until ledger record exists
+  findings: []
+  known_limitations: []
+  data_sanitization_confirmed: false
+review:
+  owner: owner
+  reviewer: security reviewer
+  reviewed_at: null # ISO 8601 with timezone
+  decision: pending # pending | approved | changes_requested | not_applicable
+  comments: null
