@@ -168,6 +168,37 @@ describe('manifest', () => {
     assert.ok(codes(pkValidate(put(golden(), 'manifest.json', '[]'))).includes('MANIFEST_SHAPE'));
     assert.ok(codes(pkValidate(put(golden(), 'manifest.json', new Uint8Array([0xff, 0xfe, 0x00])))).includes('MANIFEST_JSON'));
   });
+  it('validates language, text direction and explicit accessibility review state', () => {
+    const setCourse = (from, to) => put(golden(), 'course.md', text(golden(), 'course.md').replace(from, to));
+    assert.ok(codes(setCourse('| language | en |', '| language | english |')).includes('A11Y_LANGUAGE'));
+    assert.ok(codes(setCourse('| direction | ltr |', '| direction | sideways |')).includes('A11Y_DIRECTION'));
+    assert.ok(codes(setCourse('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | pending |')).includes('A11Y_REVIEW_STATUS'));
+    assert.ok(codes(setCourse('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | in-review |')).includes('A11Y_REVIEWER_REQUIRED'));
+    assert.ok(codes(setCourse('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | reviewed |')).includes('A11Y_REVIEW_EVIDENCE'));
+    const reviewed = text(golden(), 'course.md')
+      .replace('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | reviewed |')
+      .replace('| accessibility_reviewed_by |  |', '| accessibility_reviewed_by | Accessibility Reviewer |')
+      .replace('| accessibility_reviewed_on |  |', '| accessibility_reviewed_on | 2026-11-20 |');
+    assert.equal(pkValidate(put(golden(), 'course.md', reviewed)).ok, true);
+  });
+  it('requires transcripts or VTT captions for audio/video media activities', () => {
+    const mediaPath = 'activities/act-media-video.json';
+    const media = JSON.parse(text(golden(), mediaPath));
+    media.data.transcript = '';
+    media.data.captions = '';
+    assert.ok(codes(pkValidate(put(golden(), mediaPath, JSON.stringify(media)))).includes('ACT_MEDIA_TEXT'));
+    media.data.transcript = 'A transcript with enough detail to provide the complete spoken content.';
+    assert.equal(pkValidate(put(golden(), mediaPath, JSON.stringify(media))).ok, true);
+  });
+  it('requires meaningful alt text unless an image is explicitly decorative', () => {
+    const p = 'manifest.json';
+    const noAlt = edit(golden(), p, (m) => { m.assets[0].alt = 'image'; });
+    assert.ok(codes(pkValidate(noAlt)).includes('ASSET_ALT'));
+    const decorative = edit(golden(), p, (m) => { m.assets[0].decorative = true; m.assets[0].alt = ''; });
+    assert.equal(pkValidate(decorative).ok, true);
+    const badDecorative = edit(golden(), p, (m) => { m.assets[0].decorative = true; m.assets[0].alt = 'not empty'; });
+    assert.ok(codes(pkValidate(badDecorative)).includes('ASSET_ALT'));
+  });
   it('rejects course.md metadata that differs from the manifest', () => {
     const es = edit(golden(), 'manifest.json', (m) => { m.title = 'Another title'; });
     assert.ok(codes(pkValidate(es)).includes('META_MISMATCH'));
