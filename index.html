@@ -760,9 +760,9 @@ function pkValidate(entries){
   if(reviewStates.indexOf(meta.review_status)<0)add('REVIEW_STATUS','course.md','review_status must be not-reviewed, in-review, reviewed or rejected.');
   const reviewer=typeof meta.reviewed_by==='string'?meta.reviewed_by.trim():'';
   const reviewedOn=typeof meta.reviewed_on==='string'?meta.reviewed_on.trim():'';
-  const placeholder=v=>!v||/^(unknown|tbd|n\\/?a|none|—|-)$/i.test(v);
+  const placeholder=v=>!v||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(v);
   if(meta.review_status==='in-review'&&placeholder(reviewer))add('REVIEWER_REQUIRED','course.md','An in-review course needs an assigned reviewer.');
-  if((meta.review_status==='reviewed'||meta.review_status==='rejected')&&(placeholder(reviewer)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(reviewedOn)||Number.isNaN(Date.parse(reviewedOn))))add('REVIEW_EVIDENCE','course.md','A reviewed or rejected course needs a reviewer and a valid YYYY-MM-DD review date.');
+  if((meta.review_status==='reviewed'||meta.review_status==='rejected')&&(placeholder(reviewer)||!/^\d{4}-\d{2}-\d{2}$/.test(reviewedOn)||Number.isNaN(Date.parse(reviewedOn))))add('REVIEW_EVIDENCE','course.md','A reviewed or rejected course needs a reviewer and a valid YYYY-MM-DD review date.');
   for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
   // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
   if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
