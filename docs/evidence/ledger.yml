@@ -1,0 +1,30 @@
+# Evidence ledger — schema v1
+# This file records evidence, not task completion. Add one immutable, uniquely
+# identified record per evidence item. Do not invent results or acceptance.
+schema_version: 1
+id_pattern: "EV-YYYY-NNNN"
+
+# Allowed maturity: D (Designed), I (Fixture-Implemented), V (Verified),
+# A (Accepted), O (Outcome-Evidenced).
+# Framework status vocabulary is defined in Blueprint v1.6.
+required_fields:
+  - evidence_id
+  - claim_id
+  - task_id
+  - dimension
+  - maturity
+  - framework_status
+  - product_version
+  - commit
+  - environment
+  - test_method
+  - result
+  - date
+  - owner
+  - reviewer
+  - customer_acceptance
+  - limitations
+  - evidence_link
+
+# Append evidence records below. Keep evidence IDs stable; never recycle an ID.
+records: []
