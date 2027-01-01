@@ -5,8 +5,7 @@ playwright-report/
 test-results/
 
 # Local environment files (keep example templates reviewable)
-.env
-.env.*
+.env*
 !.env.example
 !.env.*.example
 
