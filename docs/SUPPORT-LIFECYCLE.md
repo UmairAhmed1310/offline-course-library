@@ -29,6 +29,7 @@ A change that an older reader cannot handle gets a new version number, a migrati
 | `olib-ip-register/1` | Ownership register for custom work (not used by the app) |
 | `olib-usability-sessions/1` | Usability session records (not read by the app) |
 | `olib-course-review/1` | Course review record (not read by the app) |
+| `olib-outcome-skill-mapping/1` | Outcome-skill mapping bundle (not read by the app) |
 | `olib-review-sample/1` | Review sample of a course wave (not read by the app) |
 | `olib-extension/1` | Extension manifest (proposed; nothing loads extensions) |
 | `olib-connection/1` | Settings of one tenant connection (no connector exists yet) |

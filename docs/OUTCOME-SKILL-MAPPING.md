@@ -9,8 +9,8 @@ No actual UG-001 outcomes, skills or learner records are supplied. Fixture ident
 
 ## Files
 - `outcome-skill-mapping.schema.json` — JSON Schema Draft 2020-12.
-- `validate-bundle.mjs` — semantic checks JSON Schema cannot express (cross-record references, endpoint types, supported relationship pairs, version pinning, stale/deprecated concepts and approval/rights conditions).
-- `test/validate-bundle.test.mjs` — Node built-in tests.
+- `tools/outcome-skill-mapping/validate-bundle.mjs` — semantic checks JSON Schema cannot express (cross-record references, endpoint types, supported relationship pairs, version pinning, stale/deprecated concepts and approval/rights conditions).
+- `test/unit/outcome-skill-mapping.test.js` — Node built-in tests.
 
 ## Contract summary
 A bundle pins one taxonomy ID/version and source snapshots. Concepts have immutable typed IDs, labels, lifecycle status and source references. Mapping records connect typed endpoints and record relationship, rationale, evidence reference, source provenance, author, reviewer decision and dates.
