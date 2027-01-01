@@ -1,0 +1,40 @@
+{
+ "format": "olib-sync-reasons/1",
+ "event_statuses": ["accepted", "duplicate", "rejected"],
+ "events": [
+  {"code": "not_an_object", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "An item in the batch was not an event object."},
+  {"code": "unknown_field", "retry_after_update": true, "learner": "The app and the server are on different versions. This record is still on this device.", "admin": "The event had a field the server does not accept."},
+  {"code": "invalid_event_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The event id is not valid."},
+  {"code": "unsupported_schema_version", "retry_after_update": true, "learner": "The app and the server are on different versions. This record is still on this device.", "admin": "The server does not accept this event schema version."},
+  {"code": "invalid_device_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The device id is not valid."},
+  {"code": "invalid_device_sequence", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The device sequence number is not valid."},
+  {"code": "invalid_course_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The course id is missing or too long."},
+  {"code": "invalid_event_type", "retry_after_update": true, "learner": "The app and the server are on different versions. This record is still on this device.", "admin": "The server does not accept this event type."},
+  {"code": "invalid_package_hash", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The package hash is not in the expected form."},
+  {"code": "invalid_item_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The item id is missing or too long."},
+  {"code": "invalid_outcome", "retry_after_update": true, "learner": "The app and the server are on different versions. This record is still on this device.", "admin": "The server does not accept this outcome value."},
+  {"code": "invalid_mode", "retry_after_update": true, "learner": "The app and the server are on different versions. This record is still on this device.", "admin": "The server does not accept this mode value."},
+  {"code": "invalid_occurred_at", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The event time is not text."},
+  {"code": "occurred_at_out_of_range", "retry_after_update": true, "learner": "The time on this record is not possible. Check this device's date and time.", "admin": "The event time is before 2020 or more than one day ahead of the server."},
+  {"code": "invalid_event", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The event holds a value the server could not store."},
+  {"code": "conflict", "retry_after_update": false, "learner": "This record clashes with one already sent. It is still on this device.", "admin": "The event id or the device sequence number is already used. It does not say by which record or by whom."},
+  {"code": "forbidden_field:tenant_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The client sent tenant_id, which only the server may decide."},
+  {"code": "forbidden_field:learner_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The client sent learner_id, which only the server may decide."},
+  {"code": "forbidden_field:membership_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The client sent membership_id, which only the server may decide."},
+  {"code": "forbidden_field:user_id", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The client sent user_id, which only the server may decide."},
+  {"code": "forbidden_field:role", "retry_after_update": false, "learner": "This activity record could not be read by the server. It is still on this device.", "admin": "The client sent role, which only the server may decide."}
+ ],
+ "requests": [
+  {"status": 400, "error": "bad_request", "action": "stop", "learner": "Your work is saved on this device. It could not be sent; the app may need an update."},
+  {"status": 401, "error": "unauthorized", "action": "sign_in", "learner": "Your work is saved on this device. Sign in again to send it."},
+  {"status": 403, "error": "forbidden", "action": "stop", "learner": "Your work is saved on this device. This account cannot send it to this organisation."},
+  {"status": 404, "error": "not_found", "action": "stop", "learner": "Your work is saved on this device. It could not be sent; the app may need an update."},
+  {"status": 405, "error": "method_not_allowed", "action": "stop", "learner": "Your work is saved on this device. It could not be sent; the app may need an update."},
+  {"status": 413, "error": "too_large", "action": "split", "learner": "Your work is saved on this device. It will be sent in smaller parts."},
+  {"status": 415, "error": "json_required", "action": "stop", "learner": "Your work is saved on this device. It could not be sent; the app may need an update."},
+  {"status": 429, "error": "rate_limited", "action": "wait", "learner": "Your work is saved on this device. Sending will be tried again later."},
+  {"status": 500, "error": "internal", "action": "retry", "learner": "Your work is saved on this device. Sending will be tried again."},
+  {"status": 503, "error": "unavailable", "action": "retry", "learner": "Your work is saved on this device. Sending will be tried again."}
+ ],
+ "not_checked_at_sync": ["stale_package_hash", "entitlement", "assignment_validity"]
+}
