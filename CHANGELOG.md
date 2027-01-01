@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- PKG-21.N01: define a versioned outcome-skill mapping bundle with provenance, review-state and fail-closed reference checks; no live UG-001 mappings or learner data added.
 - BASE-13.N01: public claims register; the page description, footer and README now state what the app does and does not do with data. Wording only.
 - BASE-01 repository hygiene: ignore local environment and package-manager credential files, plus common private-key/certificate containers; preserve safe example templates. Adds `git check-ignore` regression tests. This is preventive only and does not scan Git history or revoke previously committed credentials.
 - API-06/API-05: a new assignment must name a published, current release of a course the organisation has been granted (`409 release_not_available`). Migration `0019_assignment_release_check`. Not deployed.
