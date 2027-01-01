@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (RT-01b): unit tests read the app through one helper, so code can move into separate files (ADR-0005). No app change.
 
 ### Added
+- Review sampling for later course waves (PKG-18 part, proposed): `tools/review-sample.mjs` (`olib-review-sample/1`) picks at least 10% of a wave repeatably and reports whether the sample has been reviewed; `docs/REVIEW-WORKFLOW.md` section 11. No courses generated; app unchanged. Rollback: revert.
+- Usability session kit (PKG-16 preparation, proposed): `docs/USABILITY-SESSION-KIT.md` and `tools/usability-report.mjs` (`olib-usability-sessions/1`) check session records and draft the pilot report figures. No session has been run and the app is unchanged. Rollback: revert.
 - Delete a profile (T2.3): under Profile, after a confirmation that offers a backup. Deletes that profile's progress and study history; its courses, hidden ones included, move to a profile you pick. The last profile cannot be deleted. No format change. Rollback: revert the commit; deleted data returns only from a backup made before.
 - Rename a profile (T2.3): under Profile, the current profile's name can be changed. Progress, history and backups are tied to the profile's id, so they stay. No stored data format change. Rollback: revert the commit; a new name stays.
 - Simpler header (T2.3, first part): My learning, Achievements, Profile and Manage. The profile picker, new profile and History open under Profile; Import, Export, Backup and Help open under Manage. "Library" is now "My learning". No stored data changes. Rollback: revert the commit.
