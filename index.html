@@ -2418,7 +2418,7 @@ function bar(){
     mb=(m,label,ids)=>`<button data-a="menu" data-id="${m}" aria-expanded="${V.mm===m}" aria-controls="m-${m}" class="${ids.includes(V.n)?'has':''}">${label} ▾</button>`;
   $('#bar').innerHTML=nb('lib','My learning')+nb('ach','Achievements'," data-help='achievements'")+mb('prof','Profile',['hist'])+mb('man','Manage',['imp','exp','bk','help'])+
     `<div class="menu" id="m-prof"${V.mm==='prof'?'':' hidden'}><label class="mut">Profile <select id="pf">${S.profiles.map(p=>`<option value="${esc(p.id)}"${p.id===S.active?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
-  <input id="np" placeholder="New profile name" aria-label="New profile name" size="14"><button data-a="addp">Add profile</button><input id="rn" aria-label="Name of this profile" maxlength="40" size="14" value="${esc((S.profiles.find(p=>p.id===S.active)||{}).name||'')}"><button data-a="renp">Rename</button>${nb('hist','History'," data-help='history'")}</div><div class="menu" id="m-man"${V.mm==='man'?'':' hidden'}>${nb('imp','Import')}${nb('exp','Export')}${nb('bk','Backup')}${nb('help','Help')}</div>`;
+  <input id="np" placeholder="New profile name" aria-label="New profile name" size="14"><button data-a="addp">Add profile</button><input id="rn" aria-label="Name of this profile" maxlength="40" size="14" value="${esc((S.profiles.find(p=>p.id===S.active)||{}).name||'')}"><button data-a="renp">Rename</button>${delProfileHTML()}${nb('hist','History'," data-help='history'")}</div><div class="menu" id="m-man"${V.mm==='man'?'':' hidden'}>${nb('imp','Import')}${nb('exp','Export')}${nb('bk','Backup')}${nb('help','Help')}</div>`;
 }
 function pct(c){const m=c.secs.filter(s=>s.kind==='module'),d=CP(c.id).done;return m.length?Math.round(100*m.filter(s=>d[s.id]).length/m.length):0}
 // T2.4: where a card stands. sid = where "Continue" opens; null keeps the usual start.
@@ -3053,6 +3053,29 @@ async function renameProfile(){
   p.name=n;await save();
   bar();if(!V.run)render(); // a test in progress is left as it is
   const b=$('#bar [data-a=renp]');if(b)b.focus();say('Profile renamed.')}
+// T2.3c: delete the current profile. Its courses move to another profile; its progress and study history go.
+function delProfileHTML(){
+  const note=V.pmsg?`<p class="toast" style="flex-basis:100%">${esc(V.pmsg)}</p>`:'',p=S.profiles.find(x=>x.id===S.active),others=S.profiles.filter(x=>x.id!==S.active);
+  if(!p||!others.length)return note;
+  if(V.pdel!==p.id)return`<button data-a="delp">Delete profile…</button>`+note;
+  const own=S.courses.filter(c=>c.owner===p.id),hid=own.filter(c=>c.vis==='private').length;
+  return`<div id="delbox" role="group" aria-label="Delete profile" style="flex-basis:100%"><p class="wn">Delete the profile <b>${esc(p.name)}</b>? Its progress, test scores and study history on this device are deleted for good. Backup files made earlier still hold them.</p>`
+    +(own.length?`<p>Its ${plr(own.length,'course','courses')} ${own.length===1?'is':'are'} kept and moved to <label>profile <select id="delto">${others.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>${hid?`. <b>${plr(hid,'course is','courses are')} hidden</b>: that profile will be able to see ${hid===1?'it':'them'}`:''}.</p>`:'')
+    +(V.bkmsg?`<p class="toast${V.bkmsg.ok?'':' w'}">${esc(V.bkmsg.t)}</p>`:'')
+    +`<div class="row"><button data-a="delbk">Download a backup first</button><button data-a="delyes">Delete for good</button><button data-a="delno">Keep it</button></div></div>`}
+async function deleteProfile(){
+  const p=S.profiles.find(x=>x.id===S.active);
+  if(V.pbusy||!p||V.pdel!==p.id||S.profiles.length<2||!mayLeave())return;
+  V.pbusy=true;
+  const want=$('#delto'),to=S.profiles.find(x=>x.id!==p.id&&(!want||x.id===want.value))||S.profiles.find(x=>x.id!==p.id);
+  const before={profiles:S.profiles,prog:S.prog[p.id],unl:S.unl[p.id]},moved=S.courses.filter(c=>c.owner===p.id);
+  S.profiles=S.profiles.filter(x=>x.id!==p.id);delete S.prog[p.id];delete S.unl[p.id];moved.forEach(c=>{c.owner=to.id});switchProfile(to.id);
+  if(!await save()){ // nothing was written: put everything back, and leave the history alone
+    S.profiles=before.profiles;if(before.prog)S.prog[p.id]=before.prog;if(before.unl)S.unl[p.id]=before.unl;moved.forEach(c=>{c.owner=p.id});S.active=p.id;
+    V.pmsg='The profile was not deleted, because the change could not be saved.'}
+  else{const x=await evS().remove(p.id),gone=x.ok||x.code==='NO_STORAGE';
+    V.pmsg='Profile '+p.name+' deleted. Now using '+to.name+'.'+(gone?'':' Its study history could not be deleted: try again on the Backup screen.')}
+  V.pdel=V.bkmsg=null;V.pbusy=false;render();say(V.pmsg)}
 function netState(){
   const off=navigator.onLine===false,el=$('#net'),t=off?'You are offline. Courses saved on this device still work.':'';
   if(!el||el.hidden===!off)return;el.hidden=!off;el.textContent=t;say(t||'You are online again.')}
@@ -3147,7 +3170,7 @@ document.addEventListener('click',async e=>{
   if(a==='oldmerge'&&OLD){const b=buildBackup(OLD,{now:Date.now()});
     V.imp={name:'the older copy on this device',kind:'backup',older:OLD,r:b.ok?validateBackup(JSON.stringify(b.backup)):{ok:false,err:b.err}};V.bkmode='merge';V.bkc=false;V.bkdone=null;render()}
   else if(a==='menu'){setMenu(V.mm===id?'':id)}
-  else if(a==='nav'){V.mm='';V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}
+  else if(a==='nav'){V.mm='';V.pdel=V.pmsg=null;V.pk=null;V.pkv=null;V.n=id;V.res=null;V.run=null;V.bkmsg=null;V.bkdone=null;if(V.imp&&V.imp.kind==='backup'){V.imp=null;V.bkc=false;V.bkmode='merge'}if(id==='help')V.hp='';V.hist=null;V.hmsg=null;render();if(id==='bk'){refreshStorage();refreshStudyHist()}}
   else if(a==='speak')await toggleReading();
   else if(a==='open'){V.n='course';V.cid=id;V.tab='read';V.sid=b.dataset.sid||null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(id,s0.id,!b.dataset.sid))save();render()}
   else if(a==='homerev'){const d=homeData(),y=d&&d.h.due[0];if(y){V.n='course';V.cid=y.c.id;V.tab='rev';V.sid=null;V.f='';V.res=null;V.run=null;V.dq=0;V.dres=null;V.fc=null;V.vp=0;V.cf=0;V.fi=0;const c0=C(),s0=c0&&cur(c0);if(s0&&markPos(y.c.id,s0.id,true))save();render()}}
@@ -3158,6 +3181,9 @@ document.addEventListener('click',async e=>{
   else if(a==='info'){V.n='help';V.hp=id;render()}
   else if(a==='sec'){V.sid=id;V.tab='read';V.fi=0;const c1=C(),s1=c1&&c1.secs.find(x=>x.id===id);if(s1&&unl(c1,s1)){markPos(V.cid,id);save()}render();window.scrollTo(0,0)}
   else if(a==='done'){const cp=CP(V.cid),d=cp.done;d[id]?delete d[id]:(d[id]=1,cp.dt[id]??=Date.now());markPos(V.cid,id);await save();render()}
+  else if(a==='delp'||a==='delno'){V.pdel=a==='delp'?S.active:null;V.pmsg=V.bkmsg=null;bar();const f=$(a==='delp'?'#bar [data-a=delno]':'#bar [data-a=delp]');if(f)f.focus()}
+  else if(a==='delbk'){await bkMake();bar();const f=$('#bar [data-a=delbk]');if(f)f.focus()}
+  else if(a==='delyes'){await deleteProfile()}
   else if(a==='renp'){await renameProfile()}
   else if(a==='addp'){const n=$('#np').value.trim();if(n&&mayLeave()){const p={id:'p'+Date.now(),name:n.slice(0,40)};S.profiles.push(p);switchProfile(p.id);await save();render()}}
   else if(a==='commit'&&V.imp.kind==='cats'){V.imp.r.cats.forEach(x=>{const i=S.cats.findIndex(y=>y.id===x.id);i>=0?S.cats[i]=x:S.cats.push(x)});await save();V.imp=null;V.n='lib';render()}
