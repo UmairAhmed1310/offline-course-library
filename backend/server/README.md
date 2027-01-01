@@ -47,6 +47,15 @@ details is left out of the answer. An unknown `before`, or one whose entry was p
 page. Reading the log is not itself logged. No filters or search. There is no support-operator access,
 and package publishing is not logged (there is no package registry yet, API-05).
 
+## Package registry (API-05)
+
+For any active member; row security returns only courses the tenant has been granted (`ops/REGISTRY.md`).
+
+- `GET /v1/tenants/{tenantId}/releases` — the newest signed statement of each granted course: `course_id`, `course_version`, `sequence`, `status`, `min_runtime`, `package_hash`, `issued_at`. At most 500.
+- `GET /v1/tenants/{tenantId}/releases/{courseId}/{sequence}` — `envelope` and `manifest` (base64). `404` if not published or not granted, `410 withdrawn` if a later withdrawal covers it.
+
+The client must verify the signature and hashes itself. Asset files are not served.
+
 ## Order of checks
 
 1. Verify the token and look up the user. A user row is made only by redeeming a valid invitation (limits: `identity_invite`, 10 attempts per 15 minutes per signed-in identity; `address_invite`, 100 refused codes per 15 minutes per address). Only **failures** count against the network address (`address_signin`), so a class behind one address is not slowed by normal use.

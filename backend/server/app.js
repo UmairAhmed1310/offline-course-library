@@ -41,6 +41,8 @@ const ROUTES = [
   { name: 'assessment', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/assignments/(${UUID})/assessment$`), memberLimit: 'member_request' },
   { name: 'syncHealth', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/reports/sync-health$`), memberLimit: 'member_request' },
   { name: 'audit', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/audit$`), memberLimit: 'member_request' },
+  { name: 'releases', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/releases$`), memberLimit: 'member_request' },
+  { name: 'release', method: 'GET', path: new RegExp(`^/v1/tenants/(${UUID})/releases/([a-z0-9][a-z0-9-]{0,62})/([1-9][0-9]{0,14})$`), memberLimit: 'member_request' },
   // No tenant in the path: the caller is not a member of one yet.
   { name: 'redeem', method: 'POST', path: /^\/v1\/invitations\/redeem$/ },
 ];
@@ -415,6 +417,27 @@ export function createHandler({ db, verify, allowedIssuers, allowedOrigins = [],
 
     // Newest first, 500 at a time; `before` is the last id seen. The internal user id is left out of
     // `detail`: no other route shows it, and it is the same across organisations.
+    // Package registry (API-05). Row security gives only the courses the tenant may use. Each course
+    // is listed by its newest signed statement, which may say that it is withdrawn.
+    async releases(req, res, { userId, tenantId, cors }) {
+      const releases = await rowsAs(userId, tenantId,
+        `select distinct on (course_id) course_id, course_version, sequence::float8 as sequence, status, min_runtime, package_hash, issued_at
+           from app.releases order by course_id, sequence desc limit 500`);
+      send(res, 200, { releases }, cors);
+    },
+
+    // The signed statement and the manifest bytes. The client verifies both (ADR-0004).
+    async release(req, res, { userId, tenantId, params, cors }) {
+      const [row] = await rowsAs(userId, tenantId,
+        `select r.envelope, r.manifest, exists (select 1 from app.releases w
+                  where w.course_id = r.course_id and w.status = 'withdrawn' and w.sequence > r.sequence) as withdrawn
+           from app.releases r where r.course_id = $1 and r.sequence = $2`, [params[1], params[2]]);
+      // Not published and not entitled look the same.
+      if (!row) throw new Refusal(404, 'not_found');
+      if (row.withdrawn) throw new Refusal(410, 'withdrawn');
+      send(res, 200, { envelope: row.envelope, manifest: Buffer.from(row.manifest).toString('base64') }, cors);
+    },
+
     async audit(req, res, { userId, tenantId, role, cors }) {
       onlyAdmins(role);
       const before = new URL(req.url, 'http://x').searchParams.get('before');
