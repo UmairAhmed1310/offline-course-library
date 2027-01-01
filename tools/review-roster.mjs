@@ -25,8 +25,9 @@ export function validateRoster(roster) {
       if (Object.keys(a).some(k => !allowed.includes(k)) || !REF.test(a.person_ref || '') ||
           !ROLES.includes(a.role) || !text(a.appointment_ref) || typeof a.active !== 'boolean' ||
           !['cleared','declared','not-assessed'].includes(a.conflict_status)) errors.push('bad_appointment');
-      if (seen.has(a.person_ref)) errors.push('duplicate_person_ref');
-      seen.add(a.person_ref);
+      const appointmentKey = [a.person_ref, a.role].join(':');
+      if (seen.has(appointmentKey)) errors.push('duplicate_person_role');
+      seen.add(appointmentKey);
       if (['subject-reviewer','independent-reviewer'].includes(a.role) &&
           (!Array.isArray(a.subject_areas) || !a.subject_areas.length ||
            a.subject_areas.some(x => !text(x)) || !text(a.credential_evidence_ref))) errors.push('reviewer_scope_or_evidence_missing');
