@@ -32,10 +32,10 @@ describe('PKG-19 reviewer roster contract', () => {
     assert.ok(errors.includes('active_roster_needs_subject_reviewer'));
   });
   it('rejects duplicate references and unverified conflicts on active appointments', () => {
-    const r = base(); r.status = 'active'; r.appointments[1].person_ref = r.appointments[0].person_ref;
+    const r = base(); r.status = 'active'; r.appointments.push({ ...r.appointments[0] });
     r.appointments[0].conflict_status = 'not-assessed';
     const errors = validateRoster(r);
-    assert.ok(errors.includes('duplicate_person_ref'));
+    assert.ok(errors.includes('duplicate_person_role'));
     assert.ok(errors.includes('active_appointment_conflict_not_cleared'));
   });
   it('requires subject scope and credential evidence for reviewer appointments', () => {
