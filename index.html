@@ -765,7 +765,7 @@ function pkValidate(entries){
   const a11yReviewer=typeof meta.accessibility_reviewed_by==='string'?meta.accessibility_reviewed_by.trim():'';
   const a11yDate=typeof meta.accessibility_reviewed_on==='string'?meta.accessibility_reviewed_on.trim():'';
   if(meta.accessibility_review_status==='in-review'&&!a11yReviewer)add('A11Y_REVIEWER_REQUIRED','course.md','An accessibility review in progress needs an assigned reviewer.');
-  if(['reviewed','rejected'].includes(meta.accessibility_review_status)&&(!a11yReviewer||!/^\\d{4}-\\d{2}-\\d{2}$/.test(a11yDate)||Number.isNaN(Date.parse(a11yDate))))add('A11Y_REVIEW_EVIDENCE','course.md','A completed accessibility review needs a reviewer and valid YYYY-MM-DD date.');
+  if(['reviewed','rejected'].includes(meta.accessibility_review_status)&&(!a11yReviewer||!/^\d{4}-\d{2}-\d{2}$/.test(a11yDate)||Number.isNaN(Date.parse(a11yDate))))add('A11Y_REVIEW_EVIDENCE','course.md','A completed accessibility review needs a reviewer and valid YYYY-MM-DD date.');
   const reviewer=typeof meta.reviewed_by==='string'?meta.reviewed_by.trim():'';
   const reviewedOn=typeof meta.reviewed_on==='string'?meta.reviewed_on.trim():'';
   const placeholder=v=>!v||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(v);
@@ -822,6 +822,13 @@ function pkValidate(entries){
    else if(x==='html'){for(const [r,w] of PK.simBad)if(r.test(t))add('SIM_UNSAFE',p,'The simulation contains '+w+'.');if(t.indexOf('olib-sim')<0||t.indexOf('postMessage')<0)add('SIM_PROTOCOL',p,'A simulation must use the olib-sim postMessage protocol.')}
    else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
    else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
+ for(const ent of m.activities){
+  if(!ent||!ent.file||!F[ent.file])continue;
+  const activity=pkJson(F[ent.file].data);
+  if(activity.err||!activity.v||activity.v.type!=='media'||!activity.v.data||typeof activity.v.data.captions!=='string'||!activity.v.data.captions)continue;
+  const captionPath=activity.v.data.captions;
+  if(!sSeen[captionPath]||pkExt(captionPath)!=='vtt')add('ACT_CAPTIONS_MISSING',ent.file,'captions must reference a VTT asset listed in manifest.json.');
+ }
  for(const f of sFiles)if(!sSeen[f])add('ASSET_UNLISTED',f,'The file is not listed in manifest.json.');
  R.assets=Object.keys(sSeen);
  // resources and diagnostic: shape only (their content rules stay with the generator and later tasks)
@@ -860,7 +867,7 @@ function pkAct(a,ent,mods,add){
  if(!Array.isArray(a.hints)||a.hints.length>3||a.hints.some(h=>typeof h!=='string'))bad('ACT_HINTS','hints must be a list of at most 3 texts.');
  if(!a.feedback||typeof a.feedback!=='object'||typeof a.feedback.correct!=='string'||!a.feedback.correct.trim()||typeof a.feedback.incorrect!=='string'||!a.feedback.incorrect.trim())bad('ACT_FEEDBACK','feedback needs non-empty correct and incorrect texts.');
  if(!a.a11y||typeof a.a11y!=='object'||a.a11y.keyboard_ok!==true||typeof a.a11y.text_alternative!=='string'||typeof a.a11y.read_aloud!=='boolean')bad('ACT_A11Y','a11y needs keyboard_ok true, text_alternative text and read_aloud true or false.');
- if(a.type==='media'&&a.data&&['audio','video'].includes(a.data.kind)&&!(typeof a.data.transcript==='string'&&a.data.transcript.trim().length>=20)&&!(typeof a.data.captions==='string'&&/^assets\\/[a-z0-9-]+\\.vtt$/.test(a.data.captions)))bad('ACT_MEDIA_TEXT','Audio/video media needs a transcript or a VTT captions asset path.');
+ if(a.type==='media'&&a.data&&['audio','video'].includes(a.data.kind)&&!(typeof a.data.transcript==='string'&&a.data.transcript.trim().length>=20)&&!(typeof a.data.captions==='string'&&/^assets\/[a-z0-9-]+\.vtt$/.test(a.data.captions)))bad('ACT_MEDIA_TEXT','Audio/video media needs a transcript or a VTT captions asset path.');
  if(typeof a.fallback_text!=='string'||a.fallback_text.length<40)bad('ACT_FALLBACK','fallback_text must be at least 40 characters.');
  if(!a.data||typeof a.data!=='object'||Array.isArray(a.data))bad('ACT_DATA','data must be an object.');
  if(a.solution!==null&&(typeof a.solution!=='object'||Array.isArray(a.solution)))bad('ACT_SOLUTION','solution must be an object or null.');
