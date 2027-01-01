@@ -161,3 +161,14 @@ node tools/course-review.mjs status *.json
 
 **Limits.** The role is what the person running the command types: the tool does not identify anyone, and it cannot tell whether a reviewer is an expert. A record can be written by hand; the tool checks that it is consistent, not that it is true. It is not a signature. The app still shows review state only as the course file states it, and says it cannot verify it. It does not yet do the 10% wave sampling (section 7).
 
+
+## 11. Choosing the sample of a later wave (PKG-18, proposed)
+
+```
+node tools/review-sample.mjs pick  wave-1.json ids.txt --wave wave-1 --seed <text>
+node tools/review-sample.mjs check wave-1.json records/ courses/
+```
+
+`pick` takes at least 10% of the wave, rounded up (`--percent` can raise it, never lower it). The same wave, seed and course list always give the same sample. **Proposed:** the coordinator writes the seed down before the course list is final, or uses a value nobody chooses (for example the generator commit), so the sample cannot be steered. The tool cannot enforce this: whoever picks the seed could try several.
+
+`check` counts a sampled course only when its record (section 10) applies to the files as they are. It lists rejected courses and failed areas, and exits 0 only when every sampled course is `reviewed`. The plan gives no acceptable failure rate, so none is set here: any rejection is for a person to judge. A clean sample says nothing about the courses not sampled; they stay `not-reviewed`. The pilot gets a full review, not a sample.
