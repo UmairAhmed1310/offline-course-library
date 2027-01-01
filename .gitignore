@@ -1,9 +1,29 @@
 # Build outputs
 .vercel
-.env*
 coverage/
 playwright-report/
 test-results/
+
+# Local environment files (keep example templates reviewable)
+.env*
+!.env.example
+!.env.*.example
+
+# Local package-manager credentials/config
+.npmrc
+!.npmrc.example
+
+# Private keys and certificate containers
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
 
 # OS / editor
 .DS_Store
