@@ -756,6 +756,13 @@ function pkValidate(entries){
  const mods={};
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
+  const reviewStates=['not-reviewed','in-review','reviewed','rejected'];
+  if(reviewStates.indexOf(meta.review_status)<0)add('REVIEW_STATUS','course.md','review_status must be not-reviewed, in-review, reviewed or rejected.');
+  const reviewer=typeof meta.reviewed_by==='string'?meta.reviewed_by.trim():'';
+  const reviewedOn=typeof meta.reviewed_on==='string'?meta.reviewed_on.trim():'';
+  const placeholder=v=>!v||/^(unknown|tbd|n\\/?a|none|—|-)$/i.test(v);
+  if(meta.review_status==='in-review'&&placeholder(reviewer))add('REVIEWER_REQUIRED','course.md','An in-review course needs an assigned reviewer.');
+  if((meta.review_status==='reviewed'||meta.review_status==='rejected')&&(placeholder(reviewer)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(reviewedOn)||Number.isNaN(Date.parse(reviewedOn))))add('REVIEW_EVIDENCE','course.md','A reviewed or rejected course needs a reviewer and a valid YYYY-MM-DD review date.');
   for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
   // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
   if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
@@ -791,8 +798,7 @@ function pkValidate(entries){
   for(const k of Object.keys(a))if(['path','sha256','bytes','mime','licence','source','alt','note'].indexOf(k)<0)add('ASSET_FIELD',p,'Unknown field in an assets entry: '+String(k).slice(0,40)+'.');
   if(a.mime!==PK.mime[x])wr('ASSET_MIME',p,'mime should be '+PK.mime[x]+'. The importer uses the file extension, never this field.');
   if(PK.lic.indexOf(a.licence)<0)add('ASSET_LICENCE',p,'licence is missing or not one the format allows.');
-  else if(PK.needSrc.indexOf(a.licence)>=0&&(typeof a.source!=='string'||!a.source.trim()))add('ASSET_SOURCE',p,'This licence needs a source text.');
-  if(typeof a.source!=='string')add('ASSET_SOURCE',p,'source must be a text (may be empty for original or cc0).');
+  if(typeof a.source!=='string'||!a.source.trim()||/^(unknown|tbd|n\\/?a|none|—|-)$/i.test(typeof a.source==='string'?a.source.trim():''))add('ASSET_SOURCE',p,'source must identify the creator, source or rights/permission record; blank and placeholder values are not allowed.');
   if(typeof a.sha256!=='string'||!/^[0-9a-f]{64}$/.test(a.sha256))add('ASSET_HASH',p,'sha256 must be 64 lowercase hex digits.');
   else R.hashes.push({path:p,sha256:a.sha256});
   if(PK.kind[x]==='image'&&(typeof a.alt!=='string'||a.alt.trim().length<5))add('ASSET_ALT',p,'Images need alt text of at least 5 characters.');
