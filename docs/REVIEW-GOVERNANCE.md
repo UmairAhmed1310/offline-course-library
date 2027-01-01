@@ -28,7 +28,7 @@ The existing `olib-course-review/1` record retains `not-reviewed`, `in-review`, 
 ## Evidence and audit
 Every completed decision must retain course/package ID, version and SHA-256; roster ID/version and reviewer reference; expertise scope and conflict check; checklist results and evidence references; decision, UTC timestamp and rationale; rejection reason and failed items where applicable; and links to corrections/new review rounds.
 
-The current CLI records course version/hash, checklist, reviewer string, date and rejection reason. It does **not** bind a roster ID/person reference or store a full append-only audit chain. Until integrated, the coordinator must retain a restricted cross-reference between the CLI record and roster appointment. The CLI does not authenticate a reviewer.
+The current CLI records course version/hash, checklist, reviewer string, date and rejection reason. It does **not** bind a roster ID/person reference, enforce independent-review appointments or store a full append-only audit chain. Until integrated, the coordinator must retain a restricted cross-reference between the CLI record and roster appointment. The CLI does not authenticate a reviewer.
 
 ## High-risk and conflict handling
 - High-stakes, contested or safety-sensitive content requires both a subject reviewer and an independent reviewer.
