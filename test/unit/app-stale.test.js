@@ -8,11 +8,12 @@ const html = appSource().replace(/\r\n?/g, '\n');
 const ctx = createContext({});
 runInContext(html.slice(html.indexOf('/*CORE*/') + 8, html.indexOf('/*ENDCORE*/')) + '\n;globalThis.appStale=appStale', ctx);
 const stale = ctx.appStale;
-const mine = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+// The app script is the inline script that holds the core; other local scripts may load before it.
+const mine = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('/*CORE*/'));
 
 describe('RT-07 appStale', () => {
   it('the app script is not cut short: no closing script tag inside it', () => {
-    assert.equal((html.match(/<\/script/gi) || []).length, (html.match(/^<script>$/gm) || []).length);
+    assert.equal((html.match(/<\/script/gi) || []).length, (html.match(/^[ \t]*<script>$/gm) || []).length);
     assert.ok(mine.includes('/*ENDCORE*/') && mine.includes('(async()=>{'));
   });
   it('the same page is not stale, also with Windows line ends', () => {
