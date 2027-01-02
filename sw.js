@@ -18,7 +18,7 @@ const PREFIX = 'olib-shell-';
 const CACHE = PREFIX + 'v' + VERSION;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/tenant-brand.js', '/icon.svg', '/pk-worker.js', '/examples/sample-course.md'];
 // Tenant manifests are public, host-specific files. This worker is origin-scoped, so each tenant's cache stays on its own origin.
-const TENANT_MANIFEST = /^\\/tenants-public\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\\.webmanifest$/;
+const TENANT_MANIFEST = /^\/tenants-public\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.webmanifest$/;
 const NAV_TIMEOUT_MS = 4000;
 const OFFLINE_HTML = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title>' +
   '<body style="font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>You are offline</h1>' +
