@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- BASE-03: the frozen QA baseline matrix, and records that the Chromium and Firefox live baselines were blocked and not run.
 - PKG-19.N01: add a role-based reviewer roster contract, governance policy and structural validation tests. Institution-specific appointments remain unpopulated pending Owner action.
 
 ### Changed
