@@ -1,3 +1,6 @@
+## 2027-01-02 — CFG-02.N02
+- Wired the existing tenant-brand loader into the app header and versioned offline shell; automated wiring tests added. Browser/device acceptance remains outstanding.
+
 # Changelog
 
 All notable changes to this project will be documented in this file.
