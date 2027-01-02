@@ -14,9 +14,10 @@ Check the registry and generate artifacts into a deployment staging directory:
 
 ```sh
 node tools/hosted-tenant.mjs check config/hosting/tenants.example.json [previous-registry.json]
-node tools/hosted-tenant.mjs brand config/hosting/tenants.example.json example-centre
+mkdir -p ./tenants-public
+node tools/hosted-tenant.mjs brand config/hosting/tenants.example.json example-centre > ./tenants-public/learn.example.org.json
 node tools/hosted-tenant.mjs manifest config/hosting/tenants.example.json example-centre
-node tools/hosted-tenant.mjs manifest config/hosting/tenants.example.json example-centre --out ./public/tenants-public
+node tools/hosted-tenant.mjs manifest config/hosting/tenants.example.json example-centre --out ./tenants-public
 ```
 
 The final command writes `<host>.webmanifest` (for the example, `learn.example.org.webmanifest`) into the explicit output directory. Publish only generated public artifacts such as `<host>.json` and `<host>.webmanifest` under `/tenants-public/`. Never publish the registry or tenant config files. The command only generates an artifact for an active tenant; pending, retired, invalid and unknown tenants fail closed.
