@@ -1,4 +1,4 @@
-// DEP-02b: shows a hosted tenant's name and browser colour. NOT HOOKED UP: no page loads this file yet (docs/HOSTED-TENANT.md).
+// DEP-02: applies validated same-origin tenant branding and selects its generated PWA manifest.
 // It reads only /tenants-public/<this host>.json, so a visitor is never sent the list of customers.
 // Branding only, never authorisation. Any problem leaves the standard app as it is.
 (function () {
@@ -40,6 +40,7 @@
     doc.title = b.name;
     doc.querySelectorAll('[data-brand-name]').forEach(function (e) { e.textContent = b.name; });
     doc.querySelectorAll('meta[name="theme-color"]').forEach(function (e) { e.setAttribute('content', b.color); });
+    doc.querySelectorAll('link[rel="manifest"]').forEach(function (e) { e.setAttribute('href', '/tenants-public/' + b.host + '.webmanifest'); });
     // The app's own blue keeps its separate light and dark shades.
     if (doc.documentElement && b.color.toLowerCase() !== '#1f5fbf') doc.documentElement.style.setProperty('--ac', accent(b.color));
     // Elements marked for a logo stay hidden without one. The path is always on this same site.
@@ -50,7 +51,11 @@
     doc.querySelectorAll('[data-brand-attribution]').forEach(function (e) { e.hidden = b.attribution === false; });
   }
 
-  // The saved copy keeps the name when offline. A 404 or a bad file removes it; a network or server error does not.
+  function resetManifest(doc) {
+    doc.querySelectorAll('link[rel="manifest"]').forEach(function (e) { e.setAttribute('href', '/manifest.webmanifest'); });
+  }
+
+  // The saved copy keeps the name and manifest when offline. A 404 or a bad file removes both on next load.
   async function start(env) {
     var host = String(env.hostname).toLowerCase().replace(/\.$/, '');
     if (!HOST.test(host)) return 'none';
@@ -65,6 +70,7 @@
     } catch (e) { return saved ? 'saved' : 'none'; }
     if (!valid(fresh, host)) {
       try { env.storage.removeItem(key); } catch (e) { /* storage blocked */ }
+      resetManifest(env.document);
       return 'none'; // a name already shown goes away on the next load
     }
     apply(env.document, fresh);
