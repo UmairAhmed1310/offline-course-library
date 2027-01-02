@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- DEP-02.N02: generate active-tenant PWA manifest artifacts into an explicit public output directory, select them only after a valid same-origin brand file loads, and cache them within their own origin. No customer registry or live host is included.
 - INT-13.N01: an acceptance contract for the first-party offline handoff. Not implemented or tested.
 - INT-04.N01: an acceptance contract for a customer subdomain and TLS. Not implemented or tested.
 - BASE-14.N01: a cross-browser visual and interaction regression protocol. It has not been run.
