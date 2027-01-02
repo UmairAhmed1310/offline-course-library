@@ -136,7 +136,7 @@ function main([cmd, file, arg, outFlag, outDir]) {
     const r = checkTenant(reg, arg, t && validateRegistry(reg).ok ? load(t) : null, schema);
     if (!r.staticOk || t.status !== 'active') { report(cmd, { ...r, staticOk: false }); return 1; }
     const out = cmd === 'brand' ? brandFor(t.host, r.config) : manifestFor(json(join(root, 'manifest.webmanifest')), r.config);
-    const body = JSON.stringify(out, null, 2) + '\\n';
+    const body = JSON.stringify(out, null, 2) + '\n';
     if (cmd === 'manifest' && outFlag === '--out' && typeof outDir === 'string' && outDir) {
       mkdirSync(outDir, { recursive: true });
       const target = join(outDir, t.host + '.webmanifest');
