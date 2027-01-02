@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- INT-13.N01: an acceptance contract for the first-party offline handoff. Not implemented or tested.
+- INT-04.N01: an acceptance contract for a customer subdomain and TLS. Not implemented or tested.
+- BASE-14.N01: a cross-browser visual and interaction regression protocol. It has not been run.
+- Staff workflow discovery protocol (BASE-12.N01): add a versioned five-step administrator/instructor session script and de-identified observation template; no staff sessions run and no product behavior changed.
+- Learner usability protocol (BASE-11.N01): add a versioned Stage A journey script and de-identified observation template; no sessions run and no app behavior changed.
+- BASE-15.N01: a release evidence folder with a record template. No release smoke run has been recorded.
 - BASE-03: the frozen QA baseline matrix, and records that the Chromium and Firefox live baselines were blocked and not run.
 - DEP-02.N01: connect the hosted tenant brand loader to the app with validated brand-name and optional logo targets; cache the loader in the offline shell. Branding only, not tenant authorisation; no customer registry or live hosted domain is included.
 - PKG-19.N01: add a role-based reviewer roster contract, governance policy and structural validation tests. Institution-specific appointments remain unpopulated pending Owner action.
