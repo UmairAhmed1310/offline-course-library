@@ -54,7 +54,7 @@ No attempt was made to install Firefox because package downloads would require t
 
 ## 4. Test matrix disposition
 
-The frozen matrix in `subtasks/BASE-03-N01-freeze-qa-matrix/QA-BASELINE-MATRIX.md` is the authority for cases and evidence. Since Firefox could not launch or reach the application, the disposition is:
+The frozen matrix in `docs/qa/QA-BASELINE-MATRIX.md` is the authority for cases and evidence. Since Firefox could not launch or reach the application, the disposition is:
 
 | Case | Area | Result | Reason |
 |---|---|---|---|
