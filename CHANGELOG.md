@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- DEP-02.N01: connect the hosted tenant brand loader to the app with validated brand-name and optional logo targets; cache the loader in the offline shell. Branding only, not tenant authorisation; no customer registry or live hosted domain is included.
 - PKG-19.N01: add a role-based reviewer roster contract, governance policy and structural validation tests. Institution-specific appointments remain unpopulated pending Owner action.
 
 ### Changed
