@@ -613,7 +613,7 @@ const PK={schema:'olib-package/2',act:'olib-activity/1',diag:'olib-diagnostic/1'
  auto:['quiz','match','sort','categorize','label','worksheet','chart','flowchart','sheet-check','code','sim','game'],none:['task','template','media','reflection'],
  lic:['original','cc0','public-domain','cc-by','cc-by-sa','permission'],needSrc:['public-domain','cc-by','cc-by-sa','permission'],modes:['quick','standard','full'],
  auds:['early-childhood','primary-lower','primary-upper','lower-secondary','upper-secondary','tertiary-adult'],
- mfKeys:['package_schema','course_id','course_version','title','language','audience','mode','generated_on','generator','course_file','budget_mb','activities','assets'],
+ mfKeys:['package_schema','course_id','course_version','title','language','direction','audience','mode','generated_on','generator','course_file','budget_mb','activities','assets'],
  actReq:['schema','id','type','module','bloom','title','instructions','est_minutes','scored','points','hints','feedback','a11y','fallback_text','data','solution'],actOpt:['outcome','task_ref'],
  simBad:[[/https?:\/\//i,'an http(s) address'],[/\bfetch\s*\(/,'fetch'],[/XMLHttpRequest/,'XMLHttpRequest'],[/\bWebSocket\b/,'WebSocket'],[/importScripts/,'importScripts'],[/\beval\s*\(/,'eval'],[/new\s+Function\s*\(/,'new Function'],[/\blocalStorage\b/,'localStorage'],[/\bsessionStorage\b/,'sessionStorage'],[/\bindexedDB\b/,'indexedDB'],[/document\.cookie/,'document.cookie'],[/window\.top\b/,'window.top'],[/parent\.document/,'parent.document'],[/<iframe/i,'an iframe'],[/<script[^>]+\bsrc\s*=/i,'an external script']],
  svgTags:['svg','g','defs','title','desc','metadata','rect','circle','ellipse','line','polyline','polygon','path','text','tspan','textPath','use','symbol','marker','linearGradient','radialGradient','stop','clipPath','mask','pattern','style','a','switch','filter','feGaussianBlur','feOffset','feMerge','feMergeNode','feDropShadow','feFlood','feComposite','feColorMatrix','feBlend']};
@@ -734,7 +734,7 @@ function pkValidate(entries){
  if(mj.err){add('MANIFEST_JSON','manifest.json','manifest.json is '+mj.err+'.');return R}
  const m=mj.v;
  if(!m||typeof m!=='object'||Array.isArray(m)){add('MANIFEST_SHAPE','manifest.json','manifest.json must be an object.');return R}
- for(const k of PK.mfKeys)if(!(k in m))add('MANIFEST_FIELD','manifest.json','Missing field: '+k+'.');
+ for(const k of PK.mfKeys)if(!(k in m)&&k!=='direction')add('MANIFEST_FIELD','manifest.json','Missing field: '+k+'.');
  for(const k of Object.keys(m))if(PK.mfKeys.indexOf(k)<0)add('MANIFEST_FIELD','manifest.json','Unknown field: '+String(k).slice(0,40)+'.');
  if(m.package_schema!==PK.schema)add('MANIFEST_SCHEMA','manifest.json','This importer reads '+PK.schema+' only.');
  if(typeof m.course_id!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(m.course_id)||m.course_id.length<3||m.course_id.length>60)add('MANIFEST_FIELD','manifest.json','course_id must be 3 to 60 lowercase letters, digits and hyphens.');
@@ -756,7 +756,24 @@ function pkValidate(entries){
  const mods={};
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
-  for(const k of ['course_id','course_version','title','language','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
+  const reviewStates=['not-reviewed','in-review','reviewed','rejected'];
+  if(meta.review_status===undefined)wr('REVIEW_STATUS','course.md','No review_status; the course counts as not reviewed.');
+  else if(reviewStates.indexOf(meta.review_status)<0)add('REVIEW_STATUS','course.md','review_status must be not-reviewed, in-review, reviewed or rejected.');
+  if(typeof meta.language!=='string'||!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(meta.language))wr('A11Y_LANGUAGE','course.md','language must be a valid BCP 47 language tag.');
+  if(meta.direction!==undefined&&!['ltr','rtl','auto'].includes(meta.direction))add('A11Y_DIRECTION','course.md','direction must be ltr, rtl or auto.');
+  const a11yStates=['not-reviewed','in-review','reviewed','rejected'];
+  if(meta.accessibility_review_status===undefined)wr('A11Y_REVIEW_STATUS','course.md','No accessibility_review_status; the course counts as not reviewed.');
+  else if(!a11yStates.includes(meta.accessibility_review_status))add('A11Y_REVIEW_STATUS','course.md','accessibility_review_status must be not-reviewed, in-review, reviewed or rejected.');
+  const a11yReviewer=typeof meta.accessibility_reviewed_by==='string'?meta.accessibility_reviewed_by.trim():'';
+  const a11yDate=typeof meta.accessibility_reviewed_on==='string'?meta.accessibility_reviewed_on.trim():'';
+  if(meta.accessibility_review_status==='in-review'&&!a11yReviewer)add('A11Y_REVIEWER_REQUIRED','course.md','An accessibility review in progress needs an assigned reviewer.');
+  if(['reviewed','rejected'].includes(meta.accessibility_review_status)&&(!a11yReviewer||!/^\d{4}-\d{2}-\d{2}$/.test(a11yDate)||Number.isNaN(Date.parse(a11yDate))))add('A11Y_REVIEW_EVIDENCE','course.md','A completed accessibility review needs a reviewer and valid YYYY-MM-DD date.');
+  const reviewer=typeof meta.reviewed_by==='string'?meta.reviewed_by.trim():'';
+  const reviewedOn=typeof meta.reviewed_on==='string'?meta.reviewed_on.trim():'';
+  const placeholder=v=>!v||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(v);
+  if(meta.review_status==='in-review'&&placeholder(reviewer))add('REVIEWER_REQUIRED','course.md','An in-review course needs an assigned reviewer.');
+  if((meta.review_status==='reviewed'||meta.review_status==='rejected')&&(placeholder(reviewer)||!/^\d{4}-\d{2}-\d{2}$/.test(reviewedOn)||Number.isNaN(Date.parse(reviewedOn))))add('REVIEW_EVIDENCE','course.md','A reviewed or rejected course needs a reviewer and a valid YYYY-MM-DD review date.');
+  for(const k of ['course_id','course_version','title','language','direction','audience','mode'])if(meta[k]!==m[k])add('META_MISMATCH','course.md',k+' in course.md ("'+String(meta[k]).slice(0,40)+'") differs from manifest.json.');
   // F6: the heading, not the table, decides the library course, so it must be the title the package is listed under
   if((ct.replace(/\r\n?/g,'\n').split('\n').find(l=>/^# /.test(l))||'').slice(2).trim()!==m.title)add('TITLE_MISMATCH','course.md','The first "# " heading of course.md must be the same as the title in manifest.json.');
   ct.replace(/^\| (mod-[a-z0-9-]+) \| module \| Module (\d+) \|/gm,(_,id,n)=>{mods[id]=+n;return _});
@@ -788,14 +805,19 @@ function pkValidate(entries){
   if(!F[p]){add('ASSET_MISSING',p,'Listed in the manifest but not in the package.');continue}
   const x=pkExt(p),u=F[p].data;
   if(a.bytes!==F[p].size)add('ASSET_BYTES',p,'bytes in the manifest differ from the file size.');
-  for(const k of Object.keys(a))if(['path','sha256','bytes','mime','licence','source','alt','note'].indexOf(k)<0)add('ASSET_FIELD',p,'Unknown field in an assets entry: '+String(k).slice(0,40)+'.');
+  for(const k of Object.keys(a))if(['path','sha256','bytes','mime','licence','source','alt','decorative','note'].indexOf(k)<0)add('ASSET_FIELD',p,'Unknown field in an assets entry: '+String(k).slice(0,40)+'.');
   if(a.mime!==PK.mime[x])wr('ASSET_MIME',p,'mime should be '+PK.mime[x]+'. The importer uses the file extension, never this field.');
   if(PK.lic.indexOf(a.licence)<0)add('ASSET_LICENCE',p,'licence is missing or not one the format allows.');
-  else if(PK.needSrc.indexOf(a.licence)>=0&&(typeof a.source!=='string'||!a.source.trim()))add('ASSET_SOURCE',p,'This licence needs a source text.');
-  if(typeof a.source!=='string')add('ASSET_SOURCE',p,'source must be a text (may be empty for original or cc0).');
+  if(typeof a.source!=='string')add('ASSET_SOURCE',p,'source must be a text.');
+  else if(!a.source.trim()||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(a.source.trim()))(PK.needSrc.indexOf(a.licence)>=0?add:wr)('ASSET_SOURCE',p,'source should identify the creator, source or rights record; it is blank or a placeholder.');
   if(typeof a.sha256!=='string'||!/^[0-9a-f]{64}$/.test(a.sha256))add('ASSET_HASH',p,'sha256 must be 64 lowercase hex digits.');
   else R.hashes.push({path:p,sha256:a.sha256});
-  if(PK.kind[x]==='image'&&(typeof a.alt!=='string'||a.alt.trim().length<5))add('ASSET_ALT',p,'Images need alt text of at least 5 characters.');
+  if(PK.kind[x]==='image'){
+   if(a.decorative!==undefined&&typeof a.decorative!=='boolean')add('ASSET_ALT',p,'decorative must be true or false.');
+   if(a.decorative===true){if(a.alt!=='')add('ASSET_ALT',p,'A decorative image must use empty alt text.')}
+   else if(typeof a.alt!=='string'||a.alt.trim().length<5)add('ASSET_ALT',p,'A non-decorative image needs alt text of at least 5 characters.');
+   else if(/^(image|photo|picture|graphic|unknown|tbd)$/i.test(a.alt.trim()))wr('ASSET_ALT',p,'The alt text is a placeholder.');
+  }
   if(!pkMagic(x,u))add('ASSET_SIGNATURE',p,'The file does not start like a .'+x+' file.');
   if(x==='svg'||x==='html'||x==='vtt'||x==='csv'||x==='md'||x==='txt'){
    const t=pkText(u);
@@ -804,6 +826,13 @@ function pkValidate(entries){
    else if(x==='html'){for(const [r,w] of PK.simBad)if(r.test(t))add('SIM_UNSAFE',p,'The simulation contains '+w+'.');if(t.indexOf('olib-sim')<0||t.indexOf('postMessage')<0)add('SIM_PROTOCOL',p,'A simulation must use the olib-sim postMessage protocol.')}
    else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
    else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
+ for(const ent of m.activities){
+  if(!ent||typeof ent.file!=='string'||!F[ent.file])continue;
+  const activity=pkJson(F[ent.file].data);
+  if(activity.err||!activity.v||activity.v.type!=='media'||!activity.v.data||typeof activity.v.data.captions!=='string'||!activity.v.data.captions)continue;
+  const captionPath=activity.v.data.captions;
+  if(!sSeen[captionPath]||pkExt(captionPath)!=='vtt')add('ACT_CAPTIONS_MISSING',ent.file,'captions must reference a VTT asset listed in manifest.json.');
+ }
  for(const f of sFiles)if(!sSeen[f])add('ASSET_UNLISTED',f,'The file is not listed in manifest.json.');
  R.assets=Object.keys(sSeen);
  // resources and diagnostic: shape only (their content rules stay with the generator and later tasks)
@@ -842,6 +871,7 @@ function pkAct(a,ent,mods,add){
  if(!Array.isArray(a.hints)||a.hints.length>3||a.hints.some(h=>typeof h!=='string'))bad('ACT_HINTS','hints must be a list of at most 3 texts.');
  if(!a.feedback||typeof a.feedback!=='object'||typeof a.feedback.correct!=='string'||!a.feedback.correct.trim()||typeof a.feedback.incorrect!=='string'||!a.feedback.incorrect.trim())bad('ACT_FEEDBACK','feedback needs non-empty correct and incorrect texts.');
  if(!a.a11y||typeof a.a11y!=='object'||a.a11y.keyboard_ok!==true||typeof a.a11y.text_alternative!=='string'||typeof a.a11y.read_aloud!=='boolean')bad('ACT_A11Y','a11y needs keyboard_ok true, text_alternative text and read_aloud true or false.');
+ if(a.type==='media'&&a.data&&['audio','video'].includes(a.data.kind)&&!(typeof a.data.transcript==='string'&&a.data.transcript.trim().length>=20)&&!(typeof a.data.captions==='string'&&/^assets\/[a-z0-9-]+\.vtt$/.test(a.data.captions)))bad('ACT_MEDIA_TEXT','Audio/video media needs a transcript or a VTT captions asset path.');
  if(typeof a.fallback_text!=='string'||a.fallback_text.length<40)bad('ACT_FALLBACK','fallback_text must be at least 40 characters.');
  if(!a.data||typeof a.data!=='object'||Array.isArray(a.data))bad('ACT_DATA','data must be an object.');
  if(a.solution!==null&&(typeof a.solution!=='object'||Array.isArray(a.solution)))bad('ACT_SOLUTION','solution must be an object or null.');
@@ -1648,7 +1678,7 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
    local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
    nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
    not then tried on the page. */
-const PKJ_V='4016533832f3f078'; // set by tools/pk-worker.mjs
+const PKJ_V='522814a0077f5d08'; // set by tools/pk-worker.mjs
 const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
 function pkJob(make,local,msg,transfer,opts){
   const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;

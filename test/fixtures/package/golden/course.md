@@ -237,6 +237,7 @@ Scoring: 6 of 7 is a good first run; the real exam is scaled.
 | course_version | 1.0 |
 | title | Safe Browsing Basics Mastery Course |
 | language | en |
+| direction | ltr |
 | category | Cybersecurity |
 | level | beginner |
 | audience | tertiary-adult |
@@ -253,6 +254,9 @@ Scoring: 6 of 7 is a good first run; the real exam is scaled.
 | risk_profile | none |
 | ai_generated | yes |
 | review_status | not-reviewed |
+| accessibility_review_status | not-reviewed |
+| accessibility_reviewed_by |  |
+| accessibility_reviewed_on |  |
 | reviewed_by |  |
 | reviewed_on |  |
 | generator | mastery-course-builder 0.7.0 |

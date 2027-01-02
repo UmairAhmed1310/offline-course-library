@@ -127,7 +127,7 @@
       "bytes": 392,
       "mime": "image/svg+xml",
       "licence": "original",
-      "source": "",
+      "source": "Synthetic fixture asset; original work by the fixture author.",
       "alt": "A browser address bar with a padlock, a web address and a menu button."
     },
     {
@@ -136,7 +136,7 @@
       "bytes": 116,
       "mime": "text/markdown",
       "licence": "original",
-      "source": ""
+      "source": "Synthetic fixture asset; original work by the fixture author."
     },
     {
       "path": "assets/risk-template.csv",
@@ -144,7 +144,7 @@
       "bytes": 71,
       "mime": "text/csv",
       "licence": "original",
-      "source": ""
+      "source": "Synthetic fixture asset; original work by the fixture author."
     },
     {
       "path": "sims/lockout-sim.html",
@@ -152,7 +152,8 @@
       "bytes": 1402,
       "mime": "text/html",
       "licence": "original",
-      "source": ""
+      "source": "Synthetic fixture asset; original work by the fixture author."
     }
-  ]
+  ],
+  "direction": "ltr"
 }
