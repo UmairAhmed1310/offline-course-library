@@ -210,6 +210,18 @@ describe('shell files (manifest, icon)', () => {
     assert.ok(env.cache(cur()).has(key('/icon.svg')));
     env = makeEnv(); const e2 = env.fetch('/icon.svg'); assert.equal((await e2.responded).type, 'error');
   });
+  it('caches a valid host-specific manifest only within this origin', async () => {
+    const path = '/tenants-public/learn.example.org.webmanifest';
+    env.net = () => Promise.resolve(res('{"name":"Example Centre"}', { headers: { 'Content-Type': 'application/manifest+json' } }));
+    const e = env.fetch(path); assert.equal(await text(await e.responded), '{"name":"Example Centre"}');
+    await settle(e);
+    assert.ok(env.cache(cur()).has(key(path)));
+    env = makeEnv();
+    env.seed(cur(), path, res('{"name":"Example Centre"}', { headers: { 'Content-Type': 'application/manifest+json' } }));
+    const offline = env.fetch(path);
+    assert.equal(await text(await offline.responded), '{"name":"Example Centre"}');
+    assert.equal(env.calls.fetch.length, 1); // background refresh only; cache key is origin-scoped
+  });
   it('does not replace the saved copy with an error, a partial or a private answer', async () => {
     env.seed(cur(), '/manifest.webmanifest', res('{"ok":1}'));
     for (const bad of [res('x', { status: 500 }), res('x', { status: 404 }), res('x', { status: 206 }), res('x', { headers: { 'Cache-Control': 'no-store' } })]) {
@@ -228,6 +240,11 @@ describe('requests the worker must leave alone', () => {
     untouched(env.fetch('/icon.svg', { headers: { Authorization: 'Bearer x' } }));
     untouched(env.fetch('/icon.svg', { headers: { Range: 'bytes=0-9' } }));
     untouched(env.fetch('/', { mode: 'navigate', headers: { Authorization: 'Bearer x' } }));
+  });
+  it('does not intercept invalid tenant manifest paths', () => {
+    untouched(env.fetch('/tenants-public/../learn.example.org.webmanifest'));
+    untouched(env.fetch('/tenants-public/localhost.webmanifest'));
+    untouched(env.fetch('/tenants-public/learn.example.org.webmanifest?v=2'));
   });
   it('files that are not in the shell list, and shell files with a query string', () => {
     untouched(env.fetch('/anything.json')); untouched(env.fetch('/examples/sample-categories.md')); untouched(env.fetch('/icon.svg?v=2')); untouched(env.fetch('/?update-check')); // RT-07
