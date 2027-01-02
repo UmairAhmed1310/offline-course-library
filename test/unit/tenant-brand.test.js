@@ -17,7 +17,7 @@ const KEY = 'olib-brand:' + HOST;
 const brand = (over = {}) => ({ schema: 'olib-brand/1', host: HOST, name: 'Example Centre', color: '#14532d', ...over });
 function env({ status = 200, body = brand(), fail = false, saved, hostname = HOST } = {}) {
   const el = () => ({ textContent: 'Library', content: '#ffffff', setAttribute(k, v) { this[k] = v; } });
-  const names = [el(), el()], metas = [el(), el()], manifests = [el()], store = new Map(saved ? [[KEY, saved]] : []), asked = [];
+  const names = [el(), el()], metas = [el(), el()], manifests = [Object.assign(el(), { href: '/manifest.webmanifest' })], store = new Map(saved ? [[KEY, saved]] : []), asked = [];
   return {
     names, metas, manifests, store, asked, hostname,
     document: { title: 'Library', querySelectorAll: q => (q === '[data-brand-name]' ? names : q === 'meta[name="theme-color"]' ? metas : q === 'link[rel="manifest"]' ? manifests : []) },
@@ -51,7 +51,7 @@ describe('DEP-02b: tenant brand loader', () => {
       const e = env({ body });
       assert.equal(await start(e), 'none', JSON.stringify(body));
       assert.equal(e.document.title, 'Library');
-      assert.equal(e.manifests[0].href, undefined);
+      assert.equal(e.manifests[0].href, '/manifest.webmanifest');
       const old = env({ body, saved: JSON.stringify(brand()) });
       await start(old);
       assert.equal(old.store.has(KEY), false);
@@ -84,7 +84,7 @@ describe('DEP-02b: tenant brand loader', () => {
   it('uses the platform manifest for an unknown host and when an active brand file is removed', async () => {
     const unknown = env({ hostname: 'unknown.example.org', status: 404 });
     assert.equal(await start(unknown), 'none');
-    assert.equal(unknown.manifests[0].href, undefined);
+    assert.equal(unknown.manifests[0].href, '/manifest.webmanifest');
     const old = env({ status: 404, saved: JSON.stringify(brand()) });
     assert.equal(await start(old), 'none');
     assert.equal(old.manifests[0].href, '/manifest.webmanifest');
