@@ -169,8 +169,9 @@ describe('manifest', () => {
     assert.ok(codes(pkValidate(put(golden(), 'manifest.json', new Uint8Array([0xff, 0xfe, 0x00])))).includes('MANIFEST_JSON'));
   });
   it('validates language, text direction and explicit accessibility review state', () => {
-    const setCourse = (from, to) => put(golden(), 'course.md', text(golden(), 'course.md').replace(from, to));
-    assert.ok(codes(setCourse('| language | en |', '| language | english |')).includes('A11Y_LANGUAGE'));
+    const setCourse = (from, to) => pkValidate(put(golden(), 'course.md', text(golden(), 'course.md').replace(from, to)));
+    const warned = (r) => r.warnings.map((w) => w.code);
+    assert.ok(warned(setCourse('| language | en |', '| language | english |')).includes('A11Y_LANGUAGE'));
     assert.ok(codes(setCourse('| direction | ltr |', '| direction | sideways |')).includes('A11Y_DIRECTION'));
     assert.ok(codes(setCourse('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | pending |')).includes('A11Y_REVIEW_STATUS'));
     assert.ok(codes(setCourse('| accessibility_review_status | not-reviewed |', '| accessibility_review_status | in-review |')).includes('A11Y_REVIEWER_REQUIRED'));
@@ -193,9 +194,10 @@ describe('manifest', () => {
   it('requires meaningful alt text unless an image is explicitly decorative', () => {
     const p = 'manifest.json';
     const noAlt = edit(golden(), p, (m) => { m.assets[0].alt = 'image'; });
-    assert.ok(codes(pkValidate(noAlt)).includes('ASSET_ALT'));
+    assert.ok(pkValidate(noAlt).warnings.some((w) => w.code === 'ASSET_ALT'));
+    assert.ok(codes(pkValidate(edit(golden(), p, (m) => { m.assets[0].alt = 'x'; }))).includes('ASSET_ALT'));
     const decorative = edit(golden(), p, (m) => { m.assets[0].decorative = true; m.assets[0].alt = ''; });
-    assert.equal(pkValidate(decorative).ok, true);
+    assert.deepEqual(codes(pkValidate(decorative)), []);
     const badDecorative = edit(golden(), p, (m) => { m.assets[0].decorative = true; m.assets[0].alt = 'not empty'; });
     assert.ok(codes(pkValidate(badDecorative)).includes('ASSET_ALT'));
   });
@@ -260,9 +262,16 @@ describe('assets and simulations', () => {
     m((a) => { a.bytes = 1; }, 'ASSET_BYTES');
     m((a) => { a.extra = 1; }, 'ASSET_FIELD');
     m((a) => { a.licence = 'all-rights-reserved'; }, 'ASSET_LICENCE');
-    for (const value of ['', 'unknown', 'TBD', 'n/a', '—']) m((a) => { a.source = value; }, 'ASSET_SOURCE');
+    for (const value of ['', 'unknown', 'TBD', 'n/a', '—']) m((a) => { a.licence = 'cc-by'; a.source = value; }, 'ASSET_SOURCE');
     m((a) => { a.sha256 = 'ABC'; }, 'ASSET_HASH');
     m((a) => { a.alt = ''; }, 'ASSET_ALT');
+  });
+  it('still accepts a package without the newer fields, with warnings', () => {
+    const c = text(golden(), 'course.md').replace(/^\| (direction|review_status|accessibility_review\w*|accessibility_reviewed\w*) \|.*\n/gm, '');
+    const es = edit(put(golden(), 'course.md', c), 'manifest.json', (m) => { delete m.direction; for (const a of m.assets) a.source = ''; });
+    const r = pkValidate(es);
+    assert.deepEqual(codes(r), []);
+    for (const code of ['REVIEW_STATUS', 'A11Y_REVIEW_STATUS', 'ASSET_SOURCE']) assert.ok(r.warnings.some((w) => w.code === code), code);
   });
   it('requires an explicit course review state and reviewer evidence for completed decisions', () => {
     const c = text(golden(), 'course.md');

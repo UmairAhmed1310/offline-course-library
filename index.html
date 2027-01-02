@@ -734,7 +734,7 @@ function pkValidate(entries){
  if(mj.err){add('MANIFEST_JSON','manifest.json','manifest.json is '+mj.err+'.');return R}
  const m=mj.v;
  if(!m||typeof m!=='object'||Array.isArray(m)){add('MANIFEST_SHAPE','manifest.json','manifest.json must be an object.');return R}
- for(const k of PK.mfKeys)if(!(k in m))add('MANIFEST_FIELD','manifest.json','Missing field: '+k+'.');
+ for(const k of PK.mfKeys)if(!(k in m)&&k!=='direction')add('MANIFEST_FIELD','manifest.json','Missing field: '+k+'.');
  for(const k of Object.keys(m))if(PK.mfKeys.indexOf(k)<0)add('MANIFEST_FIELD','manifest.json','Unknown field: '+String(k).slice(0,40)+'.');
  if(m.package_schema!==PK.schema)add('MANIFEST_SCHEMA','manifest.json','This importer reads '+PK.schema+' only.');
  if(typeof m.course_id!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(m.course_id)||m.course_id.length<3||m.course_id.length>60)add('MANIFEST_FIELD','manifest.json','course_id must be 3 to 60 lowercase letters, digits and hyphens.');
@@ -757,11 +757,13 @@ function pkValidate(entries){
  if(ct!==null){
   const meta={};ct.replace(/^\| (\w+) \| (.*?) \|\s*$/gm,(_,k,v)=>{if(!(k in meta))meta[k]=v.trim();return _});
   const reviewStates=['not-reviewed','in-review','reviewed','rejected'];
-  if(reviewStates.indexOf(meta.review_status)<0)add('REVIEW_STATUS','course.md','review_status must be not-reviewed, in-review, reviewed or rejected.');
-  if(typeof meta.language!=='string'||!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(meta.language))add('A11Y_LANGUAGE','course.md','language must be a valid BCP 47 language tag.');
-  if(!['ltr','rtl','auto'].includes(meta.direction))add('A11Y_DIRECTION','course.md','direction must be ltr, rtl or auto.');
+  if(meta.review_status===undefined)wr('REVIEW_STATUS','course.md','No review_status; the course counts as not reviewed.');
+  else if(reviewStates.indexOf(meta.review_status)<0)add('REVIEW_STATUS','course.md','review_status must be not-reviewed, in-review, reviewed or rejected.');
+  if(typeof meta.language!=='string'||!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(meta.language))wr('A11Y_LANGUAGE','course.md','language must be a valid BCP 47 language tag.');
+  if(meta.direction!==undefined&&!['ltr','rtl','auto'].includes(meta.direction))add('A11Y_DIRECTION','course.md','direction must be ltr, rtl or auto.');
   const a11yStates=['not-reviewed','in-review','reviewed','rejected'];
-  if(!a11yStates.includes(meta.accessibility_review_status))add('A11Y_REVIEW_STATUS','course.md','accessibility_review_status must be not-reviewed, in-review, reviewed or rejected.');
+  if(meta.accessibility_review_status===undefined)wr('A11Y_REVIEW_STATUS','course.md','No accessibility_review_status; the course counts as not reviewed.');
+  else if(!a11yStates.includes(meta.accessibility_review_status))add('A11Y_REVIEW_STATUS','course.md','accessibility_review_status must be not-reviewed, in-review, reviewed or rejected.');
   const a11yReviewer=typeof meta.accessibility_reviewed_by==='string'?meta.accessibility_reviewed_by.trim():'';
   const a11yDate=typeof meta.accessibility_reviewed_on==='string'?meta.accessibility_reviewed_on.trim():'';
   if(meta.accessibility_review_status==='in-review'&&!a11yReviewer)add('A11Y_REVIEWER_REQUIRED','course.md','An accessibility review in progress needs an assigned reviewer.');
@@ -806,13 +808,15 @@ function pkValidate(entries){
   for(const k of Object.keys(a))if(['path','sha256','bytes','mime','licence','source','alt','decorative','note'].indexOf(k)<0)add('ASSET_FIELD',p,'Unknown field in an assets entry: '+String(k).slice(0,40)+'.');
   if(a.mime!==PK.mime[x])wr('ASSET_MIME',p,'mime should be '+PK.mime[x]+'. The importer uses the file extension, never this field.');
   if(PK.lic.indexOf(a.licence)<0)add('ASSET_LICENCE',p,'licence is missing or not one the format allows.');
-  if(typeof a.source!=='string'||!a.source.trim()||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(typeof a.source==='string'?a.source.trim():''))add('ASSET_SOURCE',p,'source must identify the creator, source or rights/permission record; blank and placeholder values are not allowed.');
+  if(typeof a.source!=='string')add('ASSET_SOURCE',p,'source must be a text.');
+  else if(!a.source.trim()||/^(unknown|tbd|n\/?a|none|—|-)$/i.test(a.source.trim()))(PK.needSrc.indexOf(a.licence)>=0?add:wr)('ASSET_SOURCE',p,'source should identify the creator, source or rights record; it is blank or a placeholder.');
   if(typeof a.sha256!=='string'||!/^[0-9a-f]{64}$/.test(a.sha256))add('ASSET_HASH',p,'sha256 must be 64 lowercase hex digits.');
   else R.hashes.push({path:p,sha256:a.sha256});
   if(PK.kind[x]==='image'){
    if(a.decorative!==undefined&&typeof a.decorative!=='boolean')add('ASSET_ALT',p,'decorative must be true or false.');
    if(a.decorative===true){if(a.alt!=='')add('ASSET_ALT',p,'A decorative image must use empty alt text.')}
-   else if(typeof a.alt!=='string'||a.alt.trim().length<5||/^(image|photo|picture|graphic|unknown|tbd)$/i.test(a.alt.trim()))add('ASSET_ALT',p,'A non-decorative image needs meaningful alt text of at least 5 characters.');
+   else if(typeof a.alt!=='string'||a.alt.trim().length<5)add('ASSET_ALT',p,'A non-decorative image needs alt text of at least 5 characters.');
+   else if(/^(image|photo|picture|graphic|unknown|tbd)$/i.test(a.alt.trim()))wr('ASSET_ALT',p,'The alt text is a placeholder.');
   }
   if(!pkMagic(x,u))add('ASSET_SIGNATURE',p,'The file does not start like a .'+x+' file.');
   if(x==='svg'||x==='html'||x==='vtt'||x==='csv'||x==='md'||x==='txt'){
@@ -823,7 +827,7 @@ function pkValidate(entries){
    else if(x==='vtt'&&t.indexOf('WEBVTT')!==0)add('ASSET_SIGNATURE',p,'A .vtt file must start with WEBVTT.');
    else if((x==='csv'||x==='md'||x==='txt')&&u.indexOf(0)>=0)add('ASSET_TEXT',p,'A text file contains a NUL byte.')}}
  for(const ent of m.activities){
-  if(!ent||!ent.file||!F[ent.file])continue;
+  if(!ent||typeof ent.file!=='string'||!F[ent.file])continue;
   const activity=pkJson(F[ent.file].data);
   if(activity.err||!activity.v||activity.v.type!=='media'||!activity.v.data||typeof activity.v.data.captions!=='string'||!activity.v.data.captions)continue;
   const captionPath=activity.v.data.captions;
@@ -1674,7 +1678,7 @@ function obStatus(box,log,courses){ // counts for the screen: held = saved on th
    local() runs on the page, and only when the worker never became ready (none, not cached offline, or from another release), so
    nothing has been handed over yet. Once the job is sent, a failure or a timeout is an error: a file that broke the worker is
    not then tried on the page. */
-const PKJ_V='fa8e992db949ec6d'; // set by tools/pk-worker.mjs
+const PKJ_V='522814a0077f5d08'; // set by tools/pk-worker.mjs
 const PKJ={readyMs:10000,runMs:120000}; // not measured on phones yet
 function pkJob(make,local,msg,transfer,opts){
   const o=opts||{},st=o.setTimeout||setTimeout,ct=o.clearTimeout||clearTimeout;
