@@ -145,3 +145,13 @@ describe('CFG-02: brand theme', () => {
     assert.deepEqual(e.props, {});
   });
 });
+
+
+describe('DEP-02.N01: hosted brand loader hookup', () => {
+  it('loads the same-origin loader and exposes safe name and optional logo targets', () => {
+    const html = readFileSync(join(root, 'index.html'), 'utf8');
+    assert.match(html, /<script src="\/tenant-brand\.js" defer><\/script>/);
+    assert.match(html, /<span data-brand-name>Offline Course Library<\/span>/);
+    assert.match(html, /<img data-brand-logo hidden/);
+  });
+});
