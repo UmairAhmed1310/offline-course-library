@@ -8,7 +8,7 @@
    - A redirected response is never served to a page load (browsers refuse it); it is stored as a clean copy.
    - Page loads: network first; if the network fails, is slow, or answers 5xx, the saved copy is used.
      If nothing is saved yet, a short offline page is shown instead of a browser error.
-   - The shell files (manifest, icon): the saved copy is served at once and refreshed in the background.
+   - The shell files (platform manifest, icon): the saved copy is served at once and refreshed in the background; host manifests are cached per origin on first fetch.
    - Everything else (other files, /api/, requests with Authorization or Range, other methods, other sites)
      is not touched by this worker.
    - Old caches of this app are deleted on activate; caches that belong to anything else are left alone.
