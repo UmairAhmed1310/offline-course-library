@@ -17,10 +17,10 @@ const KEY = 'olib-brand:' + HOST;
 const brand = (over = {}) => ({ schema: 'olib-brand/1', host: HOST, name: 'Example Centre', color: '#14532d', ...over });
 function env({ status = 200, body = brand(), fail = false, saved, hostname = HOST } = {}) {
   const el = () => ({ textContent: 'Library', content: '#ffffff', setAttribute(k, v) { this[k] = v; } });
-  const names = [el(), el()], metas = [el(), el()], store = new Map(saved ? [[KEY, saved]] : []), asked = [];
+  const names = [el(), el()], metas = [el(), el()], manifests = [el()], store = new Map(saved ? [[KEY, saved]] : []), asked = [];
   return {
-    names, metas, store, asked, hostname,
-    document: { title: 'Library', querySelectorAll: q => (q === '[data-brand-name]' ? names : q === 'meta[name="theme-color"]' ? metas : []) },
+    names, metas, manifests, store, asked, hostname,
+    document: { title: 'Library', querySelectorAll: q => (q === '[data-brand-name]' ? names : q === 'meta[name="theme-color"]' ? metas : q === 'link[rel="manifest"]' ? manifests : []) },
     storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
     fetch: async url => { asked.push(url); if (fail) throw new Error('offline'); return { ok: status === 200, status, json: async () => { if (body === 'bad') throw new Error('x'); return body; } }; },
   };
@@ -34,6 +34,7 @@ describe('DEP-02b: tenant brand loader', () => {
     assert.equal(e.document.title, 'Example Centre');
     assert.ok(e.names.every(n => n.textContent === 'Example Centre'));
     assert.ok(e.metas.every(m => m.content === '#14532d'));
+    assert.ok(e.manifests.every(m => m.href === '/tenants-public/learn.example.org.webmanifest'));
     assert.ok(e.store.has(KEY));
   });
   it('never builds a path from an odd host name', async () => {
@@ -50,9 +51,11 @@ describe('DEP-02b: tenant brand loader', () => {
       const e = env({ body });
       assert.equal(await start(e), 'none', JSON.stringify(body));
       assert.equal(e.document.title, 'Library');
+      assert.equal(e.manifests[0].href, undefined);
       const old = env({ body, saved: JSON.stringify(brand()) });
       await start(old);
       assert.equal(old.store.has(KEY), false);
+      assert.equal(old.manifests[0].href, '/manifest.webmanifest');
     }
   });
   it('keeps the saved brand when offline or on a server error, and forgets it on 404', async () => {
@@ -77,6 +80,14 @@ describe('DEP-02b: tenant brand loader', () => {
     e.storage = null;
     assert.equal(await start(e), 'fresh');
     assert.equal(e.document.title, 'Example Centre');
+  });
+  it('uses the platform manifest for an unknown host and when an active brand file is removed', async () => {
+    const unknown = env({ hostname: 'unknown.example.org', status: 404 });
+    assert.equal(await start(unknown), 'none');
+    assert.equal(unknown.manifests[0].href, undefined);
+    const old = env({ status: 404, saved: JSON.stringify(brand()) });
+    assert.equal(await start(old), 'none');
+    assert.equal(old.manifests[0].href, '/manifest.webmanifest');
   });
   it('accepts what the brand command prints', async () => {
     const run = spawnSync(process.execPath, ['tools/hosted-tenant.mjs', 'brand', 'config/hosting/tenants.example.json', 'example-centre'], { cwd: root, encoding: 'utf8' });
