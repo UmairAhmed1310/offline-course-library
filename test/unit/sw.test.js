@@ -234,7 +234,7 @@ describe('shell files (manifest, icon)', () => {
 describe('requests the worker must leave alone', () => {
   const untouched = (e) => { assert.equal(e.responded, undefined, 'respondWith must not be called'); assert.equal(env.calls.fetch.length, 0); };
   it('other methods', () => { for (const m of ['POST', 'PUT', 'DELETE', 'HEAD']) untouched(env.fetch('/icon.svg', { method: m })); });
-  it('other sites', () => { untouched(env.fetch('https://cdn.example/x.js')); untouched(env.fetch('https://cdn.example/', { mode: 'navigate' })); });
+  it('other sites', () => { untouched(env.fetch('https://cdn.example/x.js')); untouched(env.fetch('https://cdn.example/', { mode: 'navigate' })); untouched(env.fetch('https://learn.example.org/tenants-public/learn.example.org.webmanifest')); });
   it('/api/ paths, even as a page load', () => { untouched(env.fetch('/api/me')); untouched(env.fetch('/api/', { mode: 'navigate' })); });
   it('requests with Authorization or Range', () => {
     untouched(env.fetch('/icon.svg', { headers: { Authorization: 'Bearer x' } }));
