@@ -17,6 +17,8 @@ const VERSION = 5;
 const PREFIX = 'olib-shell-';
 const CACHE = PREFIX + 'v' + VERSION;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/tenant-brand.js', '/icon.svg', '/pk-worker.js', '/examples/sample-course.md'];
+// Tenant manifests are public, host-specific files. This worker is origin-scoped, so each tenant's cache stays on its own origin.
+const TENANT_MANIFEST = /^\\/tenants-public\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\\.webmanifest$/;
 const NAV_TIMEOUT_MS = 4000;
 const OFFLINE_HTML = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title>' +
   '<body style="font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>You are offline</h1>' +
@@ -72,7 +74,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || request.headers.has('Authorization') || request.headers.has('Range')) return;
   if (request.mode === 'navigate') { event.respondWith(navigate(event)); return; }
-  if (SHELL.includes(url.pathname) && !url.search) event.respondWith(shellAsset(event));
+  if ((SHELL.includes(url.pathname) || TENANT_MANIFEST.test(url.pathname)) && !url.search) event.respondWith(shellAsset(event));
 });
 
 // Pages: network first so a new deploy is picked up; the saved copy when the network fails, is slow or answers 5xx.
