@@ -145,3 +145,15 @@ describe('CFG-02: brand theme', () => {
     assert.deepEqual(e.props, {});
   });
 });
+
+
+describe('CFG-02 app wiring', () => {
+  it('loads the local brand loader and provides safe name, logo and attribution targets', () => {
+    const page = readFileSync(join(root, 'index.html'), 'utf8');
+    assert.ok(page.includes('<script src="/tenant-brand.js" defer></script>'));
+    assert.ok(page.includes('data-brand-name'));
+    assert.ok(page.includes('data-brand-logo hidden'));
+    assert.ok(page.includes('data-brand-attribution hidden'));
+    assert.ok(!/<script[^>]+src=["']https?:/i.test(page));
+  });
+});
