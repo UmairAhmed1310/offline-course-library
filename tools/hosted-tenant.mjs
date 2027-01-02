@@ -1,7 +1,7 @@
 // DEP-02: hosted branded tenants, contract olib-hosted-tenants/1 (docs/HOSTED-TENANT.md).
 // The functions are pure; only the command line at the end reads files. Nothing in the app uses this yet.
 // A host name picks branding only. It is never proof of who the user is or which data they may see.
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from '../config/tenant/tenant-config.mjs';
@@ -112,7 +112,7 @@ export function checkTenant(reg, id, rawConfig, schema) {
   return out(c);
 }
 
-function main([cmd, file, arg]) {
+function main([cmd, file, arg, outFlag, outDir]) {
   const json = p => JSON.parse(readFileSync(p, 'utf8'));
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const reg = json(file);
@@ -134,12 +134,21 @@ function main([cmd, file, arg]) {
   if (cmd === 'manifest' || cmd === 'brand') {
     const t = reg.tenants?.find(x => x.id === arg);
     const r = checkTenant(reg, arg, t && validateRegistry(reg).ok ? load(t) : null, schema);
-    if (!r.staticOk || t.status === 'retired') { report(cmd, { ...r, staticOk: false }); return 1; }
+    if (!r.staticOk || t.status !== 'active') { report(cmd, { ...r, staticOk: false }); return 1; }
     const out = cmd === 'brand' ? brandFor(t.host, r.config) : manifestFor(json(join(root, 'manifest.webmanifest')), r.config);
-    console.log(JSON.stringify(out, null, 2));
+    const body = JSON.stringify(out, null, 2) + '\\n';
+    if (cmd === 'manifest' && outFlag === '--out' && typeof outDir === 'string' && outDir) {
+      mkdirSync(outDir, { recursive: true });
+      const target = join(outDir, t.host + '.webmanifest');
+      writeFileSync(target, body, { flag: 'w', mode: 0o644 });
+      console.log(target);
+    } else if (outFlag !== undefined) {
+      console.error('usage: manifest <registry.json> <active-tenant-id> [--out <public-dir>]');
+      return 2;
+    } else console.log(body.trimEnd());
     return 0;
   }
-  console.log('usage: hosted-tenant.mjs check <registry.json> [previous.json] | manifest|brand <registry.json> <tenant-id>');
+  console.log('usage: hosted-tenant.mjs check <registry.json> [previous.json] | manifest <registry.json> <active-tenant-id> [--out <public-dir>] | brand <registry.json> <active-tenant-id>');
   return 2;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
