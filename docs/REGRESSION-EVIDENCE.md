@@ -92,7 +92,7 @@ Label evidence explicitly:
 
 ## 7. Relationship to existing records
 
-- `docs/QA-MATRIX.md` (BASE-03.N01) defines the live QA journey and target/device record.
+- `docs/qa/QA-BASELINE-MATRIX.md` (BASE-03.N01) defines the live QA journey and target/device record.
 - `docs/QA-BROWSER-MATRIX.md` remains the manual device checklist.
 - `docs/QA-SCREEN-READER.md` remains the manual assistive-technology checklist.
 - `docs/release-evidence/run-template.yml` (where present in the application repository) records release identity and summary evidence.
