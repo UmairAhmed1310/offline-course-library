@@ -36,6 +36,6 @@ The run-level status is not an average. Use `pass` only when every required chec
 - [QA browser matrix](../QA-BROWSER-MATRIX.md) — target matrix and run-record requirements.
 - [Service-worker QA](../QA-SERVICE-WORKER.md) — manual offline/update checks.
 - [Storage persistence](../STORAGE-PERSISTENCE.md) — persistence and backup limitations.
-- Evidence ledger schema: `docs/evidence/ledger.yml` (introduced separately under BASE-13.N02; it may not yet be present on `main`). Add only real ledger IDs when available.
+- [Evidence ledger](../evidence/ledger.yml) (BASE-13.N02). Add only real ledger IDs.
 
 The release record is a traceable test artifact, not a certification, customer acceptance or learner-outcome claim.
