@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- INT-13.N01: an acceptance contract for the first-party offline handoff. Not implemented or tested.
 - INT-04.N01: an acceptance contract for a customer subdomain and TLS. Not implemented or tested.
 - BASE-14.N01: a cross-browser visual and interaction regression protocol. It has not been run.
 - Staff workflow discovery protocol (BASE-12.N01): add a versioned five-step administrator/instructor session script and de-identified observation template; no staff sessions run and no product behavior changed.
