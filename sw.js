@@ -13,7 +13,7 @@
      is not touched by this worker.
    - Old caches of this app are deleted on activate; caches that belong to anything else are left alone.
    - Bump VERSION when the shell list or a rule above changes. */
-const VERSION = 5;
+const VERSION = 6;
 const PREFIX = 'olib-shell-';
 const CACHE = PREFIX + 'v' + VERSION;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/tenant-brand.js', '/icon.svg', '/pk-worker.js', '/examples/sample-course.md'];
