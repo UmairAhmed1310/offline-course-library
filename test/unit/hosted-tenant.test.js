@@ -129,6 +129,17 @@ describe('DEP-02: command line', () => {
     assert.equal(run('check', file).status, 0);
     assert.equal(JSON.parse(run('manifest', file, 'example-centre').stdout).name, 'Example Learning Centre');
   });
+  it('writes only the active tenant manifest to an explicit public output directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dep02-manifest-'));
+    try {
+      const r = run('manifest', file, 'example-centre', '--out', dir);
+      assert.equal(r.status, 0, r.stderr);
+      const output = JSON.parse(readFileSync(join(dir, 'learn.example.org.webmanifest'), 'utf8'));
+      assert.equal(output.name, 'Example Learning Centre');
+      assert.equal(output.theme_color, '#14532d');
+      assert.equal(readFileSync(join(dir, 'learn.example.org.webmanifest'), 'utf8').includes('tenants'), false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it('exits non-zero on failure or misuse', () => {
     assert.equal(run('check', file, file).status, 1); // same revision twice
     assert.equal(run('manifest', file, 'nobody').status, 1);
@@ -141,7 +152,9 @@ describe('DEP-02: command line', () => {
       writeFileSync(join(dir, 'r.json'), JSON.stringify(reg([entry('a', 'a.example.org', 'retired'), entry('b', 'b.example.org')])));
       writeFileSync(join(dir, 'tenants/a.json'), JSON.stringify(cfg()));
       writeFileSync(join(dir, 'tenants/b.json'), JSON.stringify(cfg({ password: 'x' })));
-      for (const id of ['a', 'b']) {
+      writeFileSync(join(dir, 'r.json'), JSON.stringify(reg([entry('a', 'a.example.org', 'retired'), entry('b', 'b.example.org'), entry('c', 'c.example.org', 'pending')])));
+      writeFileSync(join(dir, 'tenants/c.json'), JSON.stringify(cfg()));
+      for (const id of ['a', 'b', 'c']) {
         const r = run('manifest', join(dir, 'r.json'), id);
         assert.equal(r.status, 1, id);
         assert.doesNotMatch(r.stdout, /start_url/);
