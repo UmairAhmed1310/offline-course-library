@@ -25,7 +25,7 @@ describe('RT-01 appSource', () => {
   });
   it('every unit test that names index.html reads it through the helper', () => {
     const dir = new URL('.', import.meta.url);
-    const own = ['app-source.test.js', 'security-headers.test.js', 'sw.test.js']; // these are about the file as served
+    const own = ['app-source.test.js', 'security-headers.test.js', 'sw.test.js', 'tenant-brand.test.js']; // these are about the file as served
     const bad = readdirSync(dir).filter((f) => f.endsWith('.js') && !own.includes(f))
       .filter((f) => { const s = readFileSync(new URL(f, dir), 'utf8'); return /index\.html/.test(s) && !s.includes("from '../helpers/app-source.js'"); });
     assert.deepEqual(bad, []);
